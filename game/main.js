@@ -7,6 +7,7 @@ import { BOOTH, CINE, POSTER, SLOTS } from "./cine-art.mjs";
 import { MARTES, MARTES_LANES, paintStorm } from "./martes-art.mjs";
 import { CHARACTERS } from "./characters-art.mjs";
 import { POSTERS } from "./posters-art.mjs";
+import { DOOR_SIGN, DVD_COVER, POSTER_TEXT, SHELF_BAND, SHELF_SLOTS, TITLE_ART, TV_KNOBS, TV_SCREEN } from "./title-art.mjs";
 import { LEVELS, levelStates, loadProgress, saveProgress, say } from "./levels.mjs";
 import { buildingOf, partsOf } from "./martes-parts.mjs";
 import { heardLines, loadCharlas, OWN, rememberHeard, speaker } from "./charlas.mjs";
@@ -53,7 +54,7 @@ const glow = postfx(canvas, { effects: ["lights", "bloom", "vignette"], layout: 
 if (glow.canvas) glow.canvas.style.imageRendering = "pixelated";
 
 // --- Painting: every thing is painted once, pixel by pixel, into a bitmap, and let go when a frame goes by without it ---
-const ART = { ...KINDS, ...MARTES, ...LEVEL_ART, ...CINE, ...CHARACTERS, ...POSTERS };
+const ART = { ...KINDS, ...MARTES, ...LEVEL_ART, ...CINE, ...CHARACTERS, ...POSTERS, ...TITLE_ART };
 const easel = new OffscreenCanvas(1, 1), ec = easel.getContext("2d", { willReadFrequently: true });
 const paint = (w, h, draw) => { easel.width = w; easel.height = h; draw(ec); return easel.transferToImageBitmap(); }; // in pixels
 const painted = new Set();
@@ -212,25 +213,110 @@ function drawHero(sim, sheet = SMALL) {
   ctx.drawImage(sheet.image, f.x, f.y, f.w, f.h, snap(p.x + p.w / 2) - w / 2 / view.art, snap(p.y + p.h) - feet / view.art, w / view.art, h / view.art);
 }
 
-// --- Title ---
+// --- Title: a living room at night. Kino, seen from behind, watches an old TV, and the room is the menu: the TV's screen plays
+// (its dial changes channel: Play, Go to the cinema; the other knob mutes), the poster on the wall goes for a walk, the door
+// leaves, and the video-store shelf holds the films this person watched in Kino (the library, read after their first tap).
 const title = (() => {
-  let top = null;
-  const m = menu({ fit: view, style, gap: 26, anchor: "bottom", onBack: () => kino.app.exit() });
-  m.add(button(t({ es: "Jugar", en: "Play" }), () => manager.switch("films", null, { type: "fade", duration: 250 })));
-  m.add(button(t({ es: "Ir al cine", en: "Go to the cinema" }), () => manager.switch("cine", null, { type: "fade", duration: 250 })));
-  m.add(button(t({ es: "Pasear", en: "Walk" }), () => manager.switch("walk", null, { type: "fade", duration: 250 })));
-  m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
+  const DW = 2200; // the room is composed this wide and painted smaller, pixel-crisp, when the screen is narrower
+  const at = { room: [0, 0], shelf: [580, 20], poster: [1110, 10], door: [1940, 24], plant: [20, 520], lamp: [470, 240], cat: [1010, 778], kino: [819, 385], sofa: [644, 520], tv: [1240, 240] };
+  const piece = (kind, more = {}) => ({ kind, w: TITLE_ART[kind].w, h: TITLE_ART[kind].h, ...more });
+  const room = { kind: "livingRoom", w: DW, h: 864 }, P = { shelf: piece("shelf"), poster: piece("posterWalk"), door: piece("door"), plant: piece("plant"), lamp: piece("floorLamp"), cat: piece("cat"), kino: piece("kinoBack"), kino2: piece("kinoBack2"), sofa: piece("sofa"), tv: piece("tvSet"), logo: piece("logo"), dvd: piece("dvdCase"), blank: piece("dvdCaseBlank") };
+  const statics = [1, 2, 3, 4].map((seed) => ({ kind: "staticCover", w: 240, h: 360, seed }));
+  const CHANNELS = [{ es: "Jugar", en: "Play", go: "films" }, { es: "Ir al cine", en: "Go to the cinema", go: "cine" }];
+  let k = 1, ox = 0, oy = 0, ch = 0, noise = 0, clock = 0, top = null, shelf = [], asked = false, note = null;
+  const cache = new Map(); // painted pieces for this size
+  const layout = () => { k = Math.min(1, view.viewW / DW); ox = (view.viewW - DW * k) / 2; oy = H - 864 * k; };
+  /** A piece at design coordinates, painted at this screen's scale (crisp pixels, never stretched). */
+  function put(o, x, y, w = o.w, h = o.h) {
+    const key = `${view.art * k}`;
+    let c = cache.get(o);
+    if (c?.key !== key) { c = { key, img: paint(Math.ceil(w * view.art * k), Math.ceil(h * view.art * k), (g) => ART[o.kind].paint(pen(g, view.art * k), o)) }; cache.set(o, c); }
+    ctx.drawImage(c.img, snap(ox + x * k), snap(oy + y * k), c.img.width / view.art, c.img.height / view.art);
+  }
+  const sx = (x) => ox + x * k, sy = (y) => oy + y * k;
+  const inRect = (q, x, y, w, h) => q.x >= sx(x) && q.x <= sx(x + w) && q.y >= sy(y) && q.y <= sy(y + h);
+  async function loadShelf(list) {
+    shelf = (Array.isArray(list) ? list : []).slice(0, 10).map((f) => ({ title: typeof f?.title === "string" ? f.title : "", poster: f?.poster, img: null })).filter((f) => f.title);
+    for (const f of shelf) if (typeof f.poster === "string" && /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/[\w-]+\.(jpg|png)$/.test(f.poster)) {
+      imageUrl({ remote: f.poster, maxBytes: 200000 }).then(async (u) => { const im = new Image(); im.src = u; await im.decode(); const c = new OffscreenCanvas(Math.round(DVD_COVER.w * view.art * k), Math.round(DVD_COVER.h * view.art * k)), g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height); f.img = c.transferToImageBitmap(); }).catch(() => {});
+    }
+  }
+  function go(i) {
+    const c = CHANNELS[i];
+    manager.switch(c.go, null, { type: "fade", duration: 300 });
+  }
+  const zap = (d) => { ch = (ch + d + CHANNELS.length) % CHANNELS.length; noise = 260; sound.play("bump"); };
   return {
-    enter() { top = null; best.top().then((l) => { top = l[0] ?? null; }); },
-    update: (dt) => m.update(dt),
-    draw() {
-      drawBackdrop();
-      { const m = img.mascot; ctx.drawImage(m, snap(20 + inset("left")), snap(H - 20) - m.height / view.art, m.width / view.art, m.height / view.art); }
-      drawText("Kinoverse", view.viewW / 2, 190, 110, "center");
-      if (top !== null) { const r = decodeScore(top); drawText(`${t({ es: "Mejor", en: "Best" })}: ${r.coins} ${t({ es: "latas", en: "reels" })} · ${fmtTime(r.timeMs)}`, view.viewW / 2, 260, 40, "center"); }
-      m.draw(ctx, view.viewW, H);
+    enter() {
+      top = null; best.top().then((l) => { top = l[0] ?? null; });
+      kino.storage.get("salta.shelf").then((v) => loadShelf(JSON.parse(v || "[]")), () => {});
     },
-    input: (e) => m.handle(e),
+    update(dt) { clock += dt; noise = Math.max(0, noise - dt); if (note) { note.t -= dt; if (note.t <= 0) note = null; } },
+    draw() {
+      layout();
+      ctx.fillStyle = "#171230"; ctx.fillRect(0, 0, view.viewW + 4, H); // the ceiling above the room, when it is painted smaller
+      ctx.fillStyle = "#2b2150"; ctx.fillRect(0, snap(oy - 14), view.viewW + 4, 14);
+      put(room, 0, 0);
+      put(P.shelf, ...at.shelf);
+      SHELF_SLOTS.forEach((sl, i) => {
+        const x = at.shelf[0] + sl.x, y = at.shelf[1] + sl.y, f = shelf[i];
+        if (!f) return put(P.blank, x, y);
+        put(P.dvd, x, y);
+        if (f.img) ctx.drawImage(f.img, snap(sx(x + DVD_COVER.x)), snap(sy(y + DVD_COVER.y)), f.img.width / view.art, f.img.height / view.art);
+        else { ctx.font = "bold 16px sans-serif"; drawText(f.title.slice(0, 10), sx(x + 40), sy(y + 66), 15 * k, "center", "#ffe9b8"); }
+      });
+      drawText(t({ es: "TU COLECCIÓN", en: "YOUR COLLECTION" }), sx(at.shelf[0] + SHELF_BAND.x + SHELF_BAND.w / 2), sy(at.shelf[1] + SHELF_BAND.y + 30), 30 * k, "center", "#fff4fb");
+      put(P.poster, ...at.poster);
+      drawText(t({ es: "Pasear", en: "Take a walk" }), sx(at.poster[0] + POSTER_TEXT.x + POSTER_TEXT.w / 2), sy(at.poster[1] + POSTER_TEXT.y + 36), 34 * k, "center", "#ffe9b8");
+      put(P.door, ...at.door);
+      drawText(t({ es: "SALIR", en: "EXIT" }), sx(at.door[0] + DOOR_SIGN.x + DOOR_SIGN.w / 2), sy(at.door[1] + DOOR_SIGN.y + 30), 30 * k, "center", "#fff4f0");
+      put(P.plant, ...at.plant); put(P.lamp, ...at.lamp); put(P.cat, ...at.cat);
+      put(clock % 2600 > 2300 ? P.kino2 : P.kino, ...at.kino); put(P.sofa, ...at.sofa); put(P.tv, ...at.tv);
+      // The TV's screen: the channel, or a burst of static while it changes.
+      const scr = { x: at.tv[0] + TV_SCREEN.x, y: at.tv[1] + TV_SCREEN.y, w: TV_SCREEN.w, h: TV_SCREEN.h }, cxs = sx(scr.x + scr.w / 2);
+      if (noise > 0) { const st = statics[Math.floor(clock / 60) % statics.length]; ctx.save(); ctx.beginPath(); ctx.rect(snap(sx(scr.x)), snap(sy(scr.y)), scr.w * k, scr.h * k); ctx.clip(); put(st, scr.x, scr.y, 240, 360); put(st, scr.x + 230, scr.y, 240, 360); ctx.restore(); }
+      else {
+        drawText(`CH ${ch + 1}`, sx(scr.x + 24), sy(scr.y + 40), 26 * k, "left", "#7cff9a");
+        if (ch === 0) {
+          put(P.logo, scr.x + 20, scr.y + 50);
+          if (Math.floor(clock / 500) % 2 === 0) drawText(t({ es: "▶  JUGAR", en: "▶  PLAY" }), cxs, sy(scr.y + 250), 54 * k, "center", "#ffffff");
+          if (top !== null) { const rr = decodeScore(top); drawText(`${t({ es: "Mejor", en: "Best" })}: ${rr.coins} ${t({ es: "latas", en: "reels" })} · ${fmtTime(rr.timeMs)}`, cxs, sy(scr.y + 310), 24 * k, "center", "#cfc8e0"); }
+        } else {
+          drawText(t({ es: "EL CINE", en: "THE CINEMA" }), cxs, sy(scr.y + 120), 56 * k, "center", "#ffc53d");
+          drawText(t({ es: "La cartelera de hoy, con ClaudIA", en: "Today's films, with ClaudIA" }), cxs, sy(scr.y + 180), 28 * k, "center", "#ffffff");
+          if (Math.floor(clock / 500) % 2 === 0) drawText(t({ es: "▶  ENTRAR", en: "▶  GO IN" }), cxs, sy(scr.y + 260), 48 * k, "center", "#ffffff");
+        }
+        ctx.fillStyle = "rgba(0,0,0,0.18)"; for (let y = 0; y < scr.h; y += 8) ctx.fillRect(snap(sx(scr.x)), snap(sy(scr.y + y)), scr.w * k, 1 / view.art); // scanlines
+      }
+      drawText(t({ es: "Toca la pantalla del televisor · la perilla cambia de canal", en: "Tap the TV screen · the dial changes channel" }), view.viewW / 2, H - 16, 24, "center", "#8f86a8");
+      if (note) bubble(note.text, note.x, note.y);
+      // The TV lights the room, and Kino's back.
+      glow.lights.clear(); glow.set("lights", { ambient: 0.5 });
+      glow.lights.add({ x: cxs, y: sy(scr.y + scr.h / 2), radius: 900 * k, color: noise > 0 ? "#dddddd" : "#9fc4ff", intensity: 1.1 });
+      glow.lights.add({ x: sx(at.lamp[0] + 75), y: sy(at.lamp[1] + 40), radius: 420 * k, color: "#ffcf7a", intensity: 1 });
+      glow.lights.add({ x: sx(at.door[0] + 200), y: sy(at.door[1] + 400), radius: 360 * k, color: "#ffd98a", intensity: 0.9 });
+      glow.lights.add({ x: sx(at.shelf[0] + 260), y: sy(at.shelf[1] + 30), radius: 380 * k, color: "#ff7ad9", intensity: 0.6 });
+    },
+    input(e) {
+      if (e.type === "swipe" && (e.dir === "left" || e.dir === "right")) return zap(e.dir === "left" ? 1 : -1);
+      if (e.type === "down") { if (e.key === "left") zap(-1); else if (e.key === "right") zap(1); else if (e.key === "ok") go(ch); return; }
+      if (e.type !== "tap") return;
+      const q = toLogical(e.x, e.y);
+      // The first tap is the person's own press: now Kino lets the game read what they watched, for the shelf.
+      if (!asked) { asked = true; kino.script.call("shelf", {}).then((list) => { if (Array.isArray(list)) { loadShelf(list); kino.storage.set("salta.shelf", JSON.stringify(list.map(({ title, poster }) => ({ title, poster })))).catch(() => {}); } }, () => {}); }
+      const [tx, ty] = at.tv, scr = TV_SCREEN;
+      if (inRect(q, tx + scr.x, ty + scr.y, scr.w, scr.h)) return go(ch);
+      if (TV_KNOBS[0] && Math.hypot(q.x - sx(tx + TV_KNOBS[0].x), q.y - sy(ty + TV_KNOBS[0].y)) < 70 * k) return zap(1);
+      if (TV_KNOBS[1] && Math.hypot(q.x - sx(tx + TV_KNOBS[1].x), q.y - sy(ty + TV_KNOBS[1].y)) < 70 * k) { sound.setMuted(!sound.muted); note = { text: sound.muted ? t({ es: "🔇 Sin sonido", en: "🔇 Sound off" }) : t({ es: "🔊 Con sonido", en: "🔊 Sound on" }), x: sx(tx + 600), y: sy(ty + 330), t: 1500 }; return; }
+      if (inRect(q, ...at.poster, P.poster.w, P.poster.h)) return manager.switch("walk", null, { type: "fade", duration: 300 });
+      if (inRect(q, ...at.door, P.door.w, P.door.h)) return kino.app.exit();
+      SHELF_SLOTS.forEach((sl, i) => {
+        if (!inRect(q, at.shelf[0] + sl.x, at.shelf[1] + sl.y, sl.w, sl.h)) return;
+        const f = shelf[i];
+        note = { text: f ? `«${f.title}»` : t({ es: "Aquí van las películas que ves en Kino", en: "The films you watch in Kino go here" }), x: sx(at.shelf[0] + sl.x + 40), y: sy(at.shelf[1] + sl.y), t: 3000 };
+        if (f) comments(globalThis.kino?.plugins || { call: () => Promise.reject(new Error("none")) }, [{ title: f.title }]).then(([line]) => { if (note?.text.startsWith(`«${f.title}»`)) note = { ...note, text: `«${f.title}» ${line}`, t: 5000 }; }, () => {});
+      });
+    },
   };
 })();
 
@@ -879,6 +965,6 @@ loop({ update: (dt) => { manager.update(dt); keys.endFrame(); }, draw() {
   frame++; spare = 1;
   uiCtx.setTransform(1, 0, 0, 1, 0, 0); uiCtx.clearRect(0, 0, ui.width, ui.height);
   manager.draw(ctx);
-  if (manager.current === "play" && glow.available) glow.render(); else if (glow.canvas) glow.canvas.style.display = "none";
+  if ((manager.current === "play" || manager.current === "title") && glow.available) glow.render(); else if (glow.canvas) glow.canvas.style.display = "none";
   for (const o of painted) if (o.seen !== frame) drop(o); // out of sight: painted again if it comes back
 } });
