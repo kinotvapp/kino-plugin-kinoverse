@@ -64,7 +64,7 @@ add("slide", 5668, part("cinema", 0).y, 200, 20, { dx: -60, period: 4000, hold: 
 add("sag", 1236, part("diner1", 0).y - 12, 300, 12, { sag: 40 }); // clothesline from the diner roof to the barber wall
 for (const [x, y] of [[6480, FLOOR - 150], [6610, FLOOR - 300], [6740, FLOOR - 450]]) add("crumble", x, y, 120, 34, { delay: 600, respawn: 3000 }); // flower boxes up to the flats roof
 // the skate that starts the chase: right after checkpoint 3 (10360); the truck pulls him over the first chase stretch
-const SKATE_X = 10620, TRUCK_X = 10850, TO_X = 13300;
+const SKATE_X = 10620, TRUCK_X = 10850, TO_X = 24000; // about 23 s of ride, ending on clear street (between the 21300 spark and the 24768 trench) at 560: he jumps the chase trenches, sparks and monsters on the board
 const truck = add("truck", TRUCK_X, FLOOR - 194, 270, 24, { toX: TO_X, speed: 560, trigger: 450 });
 add("skate", SKATE_X, FLOOR - 24, 90, 24, { truck: truck.id });
 

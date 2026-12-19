@@ -16,8 +16,7 @@ import { loadHomage } from "./homage.mjs";
 import { comments, loadCartelera, recommend } from "./cartelera.mjs";
 import { smoke } from "./smoke.mjs";
 import { postfx } from "./kit/postfx.mjs";
-import { audio } from "./kit/audio.mjs";
-import { SONGS, renderSong, toWav } from "./music.mjs";
+import { SONGS, renderSong } from "./music.mjs";
 import { KINDS, paintSky } from "./street-art.mjs";
 import { createStreet, createTraffic, FLOOR, LANES, rng } from "./street.mjs";
 import { autoRun, createSim, encodeScore, decodeScore, TUNING } from "./sim.mjs";
@@ -122,19 +121,34 @@ const assets = await loadAssets({
 });
 const img = assets.images, sound = assets.sound, BIG = assets.sheets.hero72, SMALL = assets.sheets.hero54;
 const keys = input();
-// Music: composed in code (game/music.mjs), rendered to a WAV blob once, played by the engine's music channel (loops,
-// crossfades, mute with the TV knob, pause with the app). Rendered after the first frames so start-up is not held up.
-let tunes = null; const songs = {};
-try { tunes = audio(sound, { music: songs }); } catch { /* no Web Audio: the game runs without music */ }
-const renderTune = (name) => { if (!songs[name]) songs[name] = URL.createObjectURL(new Blob([toWav(renderSong(SONGS[name]))], { type: "audio/wav" })); };
+// Music: composed in code (game/music.mjs), rendered once to PCM and looped straight in Web Audio like the effects. Not an
+// <audio> element: playing one makes the WebView take the audio focus from the game, Kino tells the page "loss" and the
+// music pauses for good. Rendered after the first frames so start-up is not held up; muted with the TV knob, paused with the app.
+const RATE = 22050, MUSIC_VOL = 0.55, songs = {}, ac = sound.ac;
+sound.onMute = () => { if (sound.master) sound.master.gain.value = sound.muted ? 0 : 1; };
+sound.onMute();
+const renderTune = (name) => {
+  if (songs[name] || !ac?.createBuffer) return;
+  const pcm = renderSong(SONGS[name], RATE), buf = ac.createBuffer(1, pcm.length, RATE);
+  buf.getChannelData(0).set(pcm); songs[name] = buf;
+};
+let tune = null; // { name, src, gain }
+const playTune = (name, ms) => {
+  const now = ac.currentTime, end = now + ms / 1000;
+  if (tune) { const g = tune.gain.gain; g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0, end); tune.src.stop(end + 0.05); }
+  const src = ac.createBufferSource(), gain = ac.createGain();
+  src.buffer = songs[name]; src.loop = true; src.connect(gain); gain.connect(sound.master || ac.destination);
+  gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(MUSIC_VOL, end);
+  src.start(); tune = { name, src, gain };
+};
 const SCENE_TUNE = { play: "martes", pause: null, over: null, win: null }; // null: keep what is playing
 let tunesReady = false;
 setTimeout(() => { try { renderTune("sala"); } catch { /* no music on this device */ } setTimeout(() => { try { renderTune("martes"); } catch { /* idem */ } tunesReady = true; }, 400); }, 600);
-let tapped = false; // Android's WebView only starts media from a touch: the first track starts inside one
+let tapped = false; // the WebView's audio starts from a touch: the first track starts inside one
 const followTune = () => {
-  if (!tunesReady || !tapped || !tunes) return;
+  if (!tunesReady || !tapped || !ac) return;
   const want = manager.current in SCENE_TUNE ? SCENE_TUNE[manager.current] : "sala";
-  if (want && songs[want] && tunes.music.name !== want) tunes.music.crossfade(want, 1200);
+  if (want && songs[want] && tune?.name !== want) { ac.resume?.(); try { playTune(want, 1200); } catch { /* no music */ } }
 };
 // After every touch (bubbling, so the scene has already reacted): start or switch the track while the gesture counts.
 addEventListener("pointerup", () => { tapped = true; setTimeout(followTune, 0); });

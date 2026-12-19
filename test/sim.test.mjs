@@ -441,6 +441,19 @@ test("skate: touching the trigger behind the truck makes him ride; jumping works
   assert.ok(!sim.player.skating && off.includes("skateOff")); assert.equal(tr.x, 2300);
 });
 
+test("skate: a rewind while riding puts him back on the board, since the truck never rewinds", async () => {
+  const objs = [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "truck", col: 10, row: 6, w: 288, h: 96, props: { toX: 4000, speed: 300, trigger: 900 } },
+    { type: "skate", col: 8, row: 6, props: { truck: 2 } }];
+  const sim = createSim(await build(FLOOR(60), objs), { viewW: 5000, powers: { rewind: true } }); let n = 0;
+  while (!sim.player.skating && n++ < 400) sim.step({ right: true }, STEP);
+  run(sim, 300, {}); // longer on the board than the rewind window, so it lands on a riding moment
+  sim.useRewind(); const evs = [];
+  for (let i = 0; i < 400 && (sim.rewind.active || !evs.includes("rewindEnd")); i++) { sim.step({}, STEP); evs.push(...types(sim)); }
+  assert.ok(evs.includes("rewindEnd") && !evs.includes("skateOff") && sim.player.skating, "still riding: " + evs.join(","));
+  run(sim, 2, {});
+  const tr = sim.movers[0]; assert.ok(Math.abs(sim.player.x - (tr.x - sim.player.w - 10)) < 1, "behind the truck again");
+});
+
 test("reels count like coins", async () => {
   const m = await build(FLOOR(30), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "reel", col: 4, row: 6, w: 64, h: 64 }, { type: "coin", col: 6, row: 6, w: 64, h: 64 }]);
   const sim = createSim(m, { viewW: 5000 }); const all = [];

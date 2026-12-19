@@ -163,7 +163,8 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     const o = sample(rw.n - 1), fatal = autoFall || ring[o + 2] > levelH;
     p.x = ring[o + 1]; p.y = ring[o + 2]; p.vx = fatal ? 0 : ring[o + 3]; p.vy = fatal ? 0 : ring[o + 4]; p.facing = ring[o + 5];
     p.grounded = ring[o + 6] === 1; p.contacts = { ground: p.grounded, ceiling: false, left: false, right: false }; p._gr = p.grounded; p.body._on = null;
-    if (p.skating) { p.skating = false; sim.skating = null; emit("skateOff", p.x, p.y); }
+    // rewound onto the board: the truck never rewinds, so while it still drives he lands back on it
+    if (p.skating && !(ring[o + 7] === 1 && sim.skating?.moving && !fatal)) { p.skating = false; sim.skating = null; emit("skateOff", p.x, p.y); }
     jumping = false; prevBottom = p.y + p.h; stand = prevBottom; p.safe = SAFE_MS; rw.active = false; rw.progress = 0;
     const ar = sim.boss?.arena; if (ar?.locked) p.x = Math.max(ar.x0 + 8, Math.min(ar.x1 - p.w - 8, p.x)); // never outside the walls
     if (sim.chase?.active) sim.chase.x = Math.min(sim.chase.x, p.x - CHASE_GAP - sim.chase.w); // never on top of him
