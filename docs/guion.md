@@ -1,4 +1,4 @@
-# Kino Salta: guion, primera versión
+# Kinoverse: guion, primera versión
 
 **Idea en una frase:** Kino va al cine un día cualquiera y termina entrando a las películas para que no desaparezcan.
 

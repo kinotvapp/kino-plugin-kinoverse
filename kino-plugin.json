@@ -1,6 +1,6 @@
 {
   "id": "kino-salta",
-  "name": "Kino Salta",
+  "name": "Kinoverse",
   "version": "0.1.0",
   "apiVersion": 41,
   "entry": "plugin.js",
@@ -16,8 +16,8 @@
     "games"
   ],
   "screen": {
-    "label": "Kino Salta",
-    "labelEn": "Kino Salta",
+    "label": "Kinoverse",
+    "labelEn": "Kinoverse",
     "icon": "play",
     "web": {
       "entry": "game/index.html",
@@ -26,7 +26,7 @@
       "index": {
         "path": "kino-files.json",
         "bytes": 7743,
-        "sha256": "87c6a37ac5a80533309d4d54fc2f8fdf0e31b49957d4abb280985036f99f29f2"
+        "sha256": "d53600355ebf1b2730730463533ed0fa424c1394d94508e3b5fb72da73cf38ab"
       }
     }
   },

@@ -1,4 +1,4 @@
-# Kino Salta: mecánicas y poderes
+# Kinoverse: mecánicas y poderes
 
 Documento vivo: qué sabe hacer Kino, qué aprende en cada película y qué piezas tiene cada nivel. Se actualiza a medida que se diseña.
 

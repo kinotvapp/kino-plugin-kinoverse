@@ -52,13 +52,28 @@
     },
     {
       "path": "game/cartelera.mjs",
-      "bytes": 7328,
-      "sha256": "652a7027fb4c479a62d6edf0a05d7891fc84a47d876facb635ec1aad358e3b01"
+      "bytes": 7901,
+      "sha256": "b1eb2a861e5d4b3ed23854d18cb2ccaf8c9b3c3ae3fbda2b296a4d379ba509a2"
+    },
+    {
+      "path": "game/characters-art.mjs",
+      "bytes": 24085,
+      "sha256": "9df5788c82eb9ab60ff6c6d8c6cbb5ab928513443cd71710e69b93de4ce41bbc"
+    },
+    {
+      "path": "game/charlas.mjs",
+      "bytes": 7767,
+      "sha256": "fb11f4797932ba457ad99a33019a85ae09e3a54e9dd20a9190f5c0b179cf5c29"
     },
     {
       "path": "game/cine-art.mjs",
       "bytes": 4099,
       "sha256": "2e9619f545c0b4807bea03d405ef6d55dcf246c86665340827bec68381619ea5"
+    },
+    {
+      "path": "game/homage.mjs",
+      "bytes": 2542,
+      "sha256": "45a0b5f7febba4f1726b623ac3b6d22a74d063e1bf3aee1a1ec72b240fafc189"
     },
     {
       "path": "game/index.html",
@@ -182,18 +197,18 @@
     },
     {
       "path": "game/level-art.mjs",
-      "bytes": 9539,
-      "sha256": "cd7e00a7967471dc0bbbc62b24a6a7bd28ad2cf16bed61592b4c1c1ab7e71571"
+      "bytes": 21000,
+      "sha256": "cf63d2bd7b40654a0b6ccadc22177c558899b1566560fb50e9a745867514c605"
     },
     {
       "path": "game/main.js",
-      "bytes": 50766,
-      "sha256": "c01d122873019c57bf3dc0d53760c1b6a850146c6bf054bd4b7f4b2644b1ee1c"
+      "bytes": 50282,
+      "sha256": "a20a0a10f65b605739da6d234ea6c48361a0a78f5a7edc6e4bf54f1eea405646"
     },
     {
       "path": "game/martes-art.mjs",
-      "bytes": 16866,
-      "sha256": "a6e445db1caf5fab80034a7c242c87ffab6c088504a961db19aa84b557505b44"
+      "bytes": 24134,
+      "sha256": "77740ddfe85b61095096f8cb98f71d00f395f549ecdf9da1ff95eca7cbccb33b"
     },
     {
       "path": "game/pixel-pen.mjs",
@@ -202,8 +217,8 @@
     },
     {
       "path": "game/sim.mjs",
-      "bytes": 16870,
-      "sha256": "586ddbd848b62424cdc573928fb8c5a768e67ea41db57675e611c1072f656752"
+      "bytes": 20241,
+      "sha256": "463e07b7098c3eee6bcf77db9d456ca3e2917e03eda686e6cfc5a68e797ea071"
     },
     {
       "path": "game/smoke.mjs",

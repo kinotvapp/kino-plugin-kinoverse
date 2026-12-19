@@ -1,4 +1,4 @@
-// Kino Salta: a side-scrolling platformer for the phone, landscape only, with on-screen touch buttons.
+// Kinoverse: a side-scrolling platformer for the phone, landscape only, with on-screen touch buttons.
 // The rules live in sim.mjs (pure, tested in Node); this file loads the assets and draws, plays sounds and reads touch/keys.
 import { box, box as box_, dialogue, imageUrl, input, loadAssets, loadTiled, loop, particles, pointers, menu, button, label, panel, records, scenes, t, kinoTheme, world } from "./kit/index.mjs";
 import { INK, pen } from "./pixel-pen.mjs";
@@ -217,7 +217,7 @@ const title = (() => {
     draw() {
       drawBackdrop();
       { const m = img.mascot; ctx.drawImage(m, snap(20 + inset("left")), snap(H - 20) - m.height / view.art, m.width / view.art, m.height / view.art); }
-      drawText("Kino Salta", view.viewW / 2, 190, 110, "center");
+      drawText("Kinoverse", view.viewW / 2, 190, 110, "center");
       if (top !== null) { const r = decodeScore(top); drawText(`${t({ es: "Mejor", en: "Best" })}: ${r.coins} ${t({ es: "monedas", en: "coins" })} · ${fmtTime(r.timeMs)}`, view.viewW / 2, 260, 40, "center"); }
       m.draw(ctx, view.viewW, H);
     },

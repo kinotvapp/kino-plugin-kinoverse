@@ -1,4 +1,4 @@
-// Kino Salta simulation: pure logic, no DOM, canvas or kino access, so it runs in Node.
+// Kinoverse simulation: pure logic, no DOM, canvas or kino access, so it runs in Node.
 // createSim(map, { viewW }) takes the map from loadTiled (minX / width may be infinite: the endless street); step(input, dtMs) advances one fixed step and returns the events it caused.
 // sim.viewW is the logical view width (it may change when the screen does).
 // Collision and gravity come from the kit: map.world (tile colliders from loadTiled) + physics() + controller().
