@@ -754,7 +754,19 @@ const play = (() => {
   async function pictures() { // the wall posters: the homaged film's pictures, at the size they are shown
     if (homage) return;
     homage = await loadHomage({ plugins: kino.plugins, script: kino.script }, HOMAGE, { thumbW: 96, bigW: 320, lang: (kino.device.lang || "es").slice(0, 2) }) || { pictures: [] };
-    const shrink = async (url, w, h) => { const im = new Image(); im.src = await imageUrl({ remote: url, maxBytes: 600000 }); await im.decode(); const c = new OffscreenCanvas(Math.round(w * view.art), Math.round(h * view.art)), g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height); return c.transferToImageBitmap(); };
+    // A picture never stretched: "cover" crops it to fill w x h (the wall frames); "fit" keeps all of it inside w x h, at its own
+    // shape (the reading sign), and says the size it took.
+    const shrink = async (url, w, h, mode = "cover") => {
+      const im = new Image(); im.src = await imageUrl({ remote: url, maxBytes: 600000 }); await im.decode();
+      const ar = im.naturalWidth / im.naturalHeight || 1;
+      if (mode === "fit") { if (ar > w / h) h = w / ar; else w = h * ar; }
+      const c = new OffscreenCanvas(Math.round(w * view.art), Math.round(h * view.art)), g = c.getContext("2d");
+      g.imageSmoothingQuality = "high";
+      let sw = im.naturalWidth, sh = im.naturalHeight;
+      if (mode === "cover") { if (ar > w / h) sw = sh * (w / h); else sh = sw / (w / h); }
+      g.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+      const b = c.transferToImageBitmap(); b.lw = w; b.lh = h; return b;
+    };
     for (const p of posters) { const pic = homage.pictures[p.n % Math.max(1, homage.pictures.length)]; if (pic) shrink(pic.thumb, 120, 180).then((b) => { p.img = b; p.pic = pic; }, () => {}); }
     homage.shrink = shrink;
   }
@@ -784,8 +796,9 @@ const play = (() => {
     const W = Math.min(view.viewW - 80, 1500), x0 = (view.viewW - W) / 2, y0 = 60, h = H - 120;
     ctx.fillStyle = "rgba(8,6,20,0.6)"; ctx.fillRect(0, 0, view.viewW + 4, H);
     drawBoard(x0, y0, W, h);
-    const pw = 360, ph = 540, px = x0 + 70, py = y0 + (h - ph) / 2;
-    if (p.big) ctx.drawImage(p.big, snap(px), snap(py), pw, ph); else if (p.img) ctx.drawImage(p.img, snap(px), snap(py), pw, ph); else blit(p.fake, px, py);
+    // The picture at its own shape: a still is wide, a poster tall. The text takes the rest of the sign.
+    const pic = p.big || p.img, pw = pic?.lw ?? 360, ph = pic?.lh ?? 540, px = x0 + 70, py = y0 + (h - ph) / 2;
+    if (pic) ctx.drawImage(pic, snap(px), snap(py), pw, ph); else blit(p.fake, px, py);
     const tx = px + pw + 60, tw = x0 + W - tx - 70;
     let y = y0 + 110;
     drawText(t({ es: "Dato de cine", en: "Movie fact" }), tx, y, 50, "left", "#ffc53d"); y += 70;
@@ -955,7 +968,7 @@ const play = (() => {
         const P0 = sim.player, q = toLogical(e.x, e.y), near = posters.find((p) => Math.abs(p.o.x + 60 - (P0.x + P0.w / 2)) < 110 && P0.y + P0.h > p.o.y && P0.y < p.o.y + 260);
         if (near && q.y < H - 280) {
           reading = near; near.fact = voices.rollo?.();
-          if (near.pic && !near.big && homage?.shrink) homage.shrink(near.pic.big, 360, 540).then((b) => { near.big = b; }, () => {});
+          if (near.pic && !near.big && homage?.shrink) homage.shrink(near.pic.big, 640, 540, "fit").then((b) => { near.big = b; }, () => {});
           return;
         }
       }
