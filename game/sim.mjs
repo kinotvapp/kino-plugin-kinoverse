@@ -7,8 +7,12 @@
 // v2: createSim(map, { viewW, parts }): parts(buildingObj) -> [{ x, y, w, h, type: solid|oneway|bounce, bounce? }] relative to the building's top-left (bounce = launch speed, default 1500; x1.15 with jump held). sim.buildings = [{ obj, parts:[{ x, y, w, h, type, squash }] }].
 // Moving map objects (all deterministic from time since reset): lift, swing, slide, sag, crumble, truck, skate (trigger; property `truck` = truck object id). sim.movers = [{ type, obj, x, y, w, h, phase, gone, occupied }], sim.skates; sim.player.skating.
 // Extra events: bounce { x, y, part }, crumble, skateOn, skateOff. `reel` objects count exactly like `coin`.
+// v3 Rewind (powers: { rewind: true }): sim.rewind = { enabled, charges, max, reelsPerCharge, active, progress 0..1 }; sim.useRewind() starts one by hand. The player travels back to where he was REWIND_BACK_MS ago over REWIND_MS while the world freezes; then sim.player.safe = SAFE_MS of invulnerability.
+// With a charge, a fatal hit or fall rewinds instead of costing a life. Events: rewindStart { auto? }, rewindEnd, charge { charges } (every reelsPerCharge reels, up to max).
 // input: { left, right, run, jumpPressed, jumpHeld }. Events: { type: jump|coin|stomp|bump|break|hurt|win|over, x, y }.
 
+export const REWIND_MS = 700, REWIND_BACK_MS = 3000, SAFE_MS = 1000;
+const RING = 512; // samples kept: > 3000 ms at any sane step size
 export const TUNING = {
   gravity: 2600, jumpSpeed: 1250, jumpCut: 450, maxFall: 1800,
   walkMax: 420, runMax: 640,
@@ -38,13 +42,16 @@ export function autoRun() {
   return (dir, dtMs) => { held = dir && dir === way ? held + dtMs : 0; way = dir; return held >= RUN_AFTER_MS; };
 }
 
-export function createSim(map, { viewW = 1920, parts } = {}) {
+export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   const minX = map.minX ?? 0, levelW = map.width, levelH = map.height, world = map.world;
   const phys = physics(world, { gravity: { x: 0, y: T.gravity } });
   const objs = (type) => map.objects.filter((o) => o.type === type);
   const spawnObj = objs("spawn")[0] || { x: 0, y: 0, w: 0, h: 0 };
 
   const sim = { map, viewW, levelW, levelH, events: [], lives: T.lives, timeMs: 0, state: "play", cam: { x: 0 } };
+  const rw = sim.rewind = { enabled: !!powers.rewind, charges: powers.rewindCharges ?? 1, max: 3, reelsPerCharge: 10, active: false, progress: 0, t: 0, onlyPlayer: true };
+  const ring = new Float64Array(RING * 8); // per sample: ts x y vx vy facing grounded skating
+  let head = 0, count = 0, given = 0, fromIdx = [], autoFall = false;
   const said = new Set(); // talk / npc objects already announced this run (survives deaths)
   let blocks, enemies, coins, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {};
 
@@ -92,6 +99,43 @@ export function createSim(map, { viewW = 1920, parts } = {}) {
     sim.player = p; sim.blocks = blocks; sim.enemies = enemies; sim.coinList = coins; sim.goal = goal;
     sim.coins = 0; sim.skating = null; sim.state = "play"; deathT = 0; jumping = false; prevBottom = p.y + p.h;
     sim.cam.x = camTarget();
+    p.safe = 0; rw.active = false; rw.progress = 0; given = 0; count = 0; record();
+  }
+
+  function record() {
+    const o = head * 8;
+    ring[o] = sim.timeMs; ring[o + 1] = p.x; ring[o + 2] = p.y; ring[o + 3] = p.vx; ring[o + 4] = p.vy; ring[o + 5] = p.facing; ring[o + 6] = p.grounded ? 1 : 0; ring[o + 7] = p.skating ? 1 : 0;
+    head = (head + 1) % RING; count = Math.min(count + 1, RING);
+  }
+  const sample = (k) => ((head - 1 - k + 2 * RING) % RING) * 8; // k = 0 newest
+
+  function startRewind(auto, fall) {
+    rw.charges--; rw.active = true; rw.t = 0; rw.progress = 0; autoFall = !!fall;
+    let n = 1; while (n < count && sim.timeMs - ring[sample(n)] <= REWIND_BACK_MS) n++;
+    rw.n = n; // samples in the window, newest first
+    const ev = { type: "rewindStart", x: p.x + p.w / 2, y: p.y }; if (auto) ev.auto = true;
+    sim.events.push(ev);
+  }
+  sim.useRewind = () => {
+    if (!rw.enabled || rw.charges <= 0 || rw.active || sim.state !== "play") return false;
+    startRewind(false, false); return true;
+  };
+  // A fatal hit or fall: rewind if a charge is left, else lose the life.
+  function hurt(hop, fall) { if (rw.enabled && rw.charges > 0 && !rw.active && sim.state === "play") startRewind(true, fall); else die(hop); }
+
+  function rewindStep(dtMs) {
+    rw.t += dtMs;
+    const u = Math.min(1, rw.t / REWIND_MS), f = u * (rw.n - 1), k = Math.floor(f), a = sample(k), b = sample(Math.min(rw.n - 1, k + 1)), w = f - k;
+    p.x = ring[a + 1] + (ring[b + 1] - ring[a + 1]) * w; p.y = ring[a + 2] + (ring[b + 2] - ring[a + 2]) * w;
+    p.facing = ring[b + 5]; rw.progress = u;
+    if (u < 1) return;
+    const o = sample(rw.n - 1), fatal = autoFall || ring[o + 2] > levelH;
+    p.x = ring[o + 1]; p.y = ring[o + 2]; p.vx = fatal ? 0 : ring[o + 3]; p.vy = fatal ? 0 : ring[o + 4]; p.facing = ring[o + 5];
+    p.grounded = ring[o + 6] === 1; p.contacts = { ground: p.grounded, ceiling: false, left: false, right: false }; p._gr = p.grounded; p.body._on = null;
+    if (p.skating) { p.skating = false; sim.skating = null; emit("skateOff", p.x, p.y); }
+    jumping = false; prevBottom = p.y + p.h; p.safe = SAFE_MS; rw.active = false; rw.progress = 0;
+    count = 0; record();
+    sim.events.push({ type: "rewindEnd", x: p.x + p.w / 2, y: p.y });
   }
 
   function camTarget() {
@@ -148,7 +192,7 @@ export function createSim(map, { viewW = 1920, parts } = {}) {
     if (p.contacts.ceiling) headHit();
     if (p.x < minX) { p.x = minX; p.vx = 0; }
     if (p.x + p.w > levelW) { p.x = levelW - p.w; p.vx = 0; }
-    if (p.y > levelH + 150) die(false);
+    if (p.y > levelH + 150) hurt(false, true);
   }
 
   function enemiesAfterPhysics(dt) {
@@ -161,12 +205,12 @@ export function createSim(map, { viewW = 1920, parts } = {}) {
       else if (e.grounded && !solidAt(e.dir > 0 ? e.x + e.w + 2 : e.x - 2, e.y + e.h + 4)) e.dir = -e.dir; // ledge ahead
       e.vx = e.dir * T.enemySpeed;
       if (e.y > levelH + 150) { e.dead = true; world.remove(e); continue; }
-      if (sim.state !== "play" || !ov(p, e)) continue;
+      if (sim.state !== "play" || rw.active || !ov(p, e)) continue;
       if (p.vy > 0 && prevBottom <= e.y + T.stompGrace) {
         e.flat = T.flatMs; e.vx = 0;
         p.vy = inp0.jumpHeld ? -T.stompBounceHeld : -T.stompBounce; jumping = !!inp0.jumpHeld; p.grounded = false; p.contacts.ground = false;
         emit("stomp", e.x + e.w / 2, e.y);
-      } else die(true);
+      } else if (!(p.safe > 0)) hurt(true, false);
     }
   }
 
@@ -216,8 +260,10 @@ export function createSim(map, { viewW = 1920, parts } = {}) {
     const dt = dtMs / 1000;
     inp0 = inp;
     for (const b of blocks) b.hitT = Math.max(0, b.hitT - dtMs);
-    if (sim.state === "play") {
+    if (rw.active) rewindStep(dtMs);
+    else if (sim.state === "play") {
       sim.timeMs += dtMs;
+      if (p.safe > 0) p.safe = Math.max(0, p.safe - dtMs);
       t += dtMs;
       updateMovers(dtMs);
       prePlayer(inp, dt);
@@ -232,7 +278,7 @@ export function createSim(map, { viewW = 1920, parts } = {}) {
       }
       syncMovers(dt);
       enemiesAfterPhysics(dt);
-      if (sim.state === "play") {
+      if (sim.state === "play" && !rw.active) {
         for (const c of coins) if (!c.got && ov(p, c)) { c.got = true; sim.coins++; emit("coin", c.x + c.w / 2, c.y + c.h / 2); }
         for (const f of frames) if (!f.got && ov(p, f)) {
           f.got = true; sim.frames++; sim.events.push({ type: "frame", x: f.x + f.w / 2, y: f.y + f.h / 2, count: sim.frames });
@@ -241,6 +287,10 @@ export function createSim(map, { viewW = 1920, parts } = {}) {
         for (const o of objs("talk")) if (!said.has(o) && ov(p, o)) { said.add(o); sim.events.push({ type: "talk", line: o.properties.line, x: o.x + o.w / 2, y: o.y + o.h / 2 }); }
         for (const n of sim.npcs) if (!said.has(n.src) && Math.abs(p.x + p.w / 2 - (n.x + n.w / 2)) < 300) { said.add(n.src); sim.events.push({ type: "npc", line: n.line, x: n.x + n.w / 2, y: n.y }); }
         if (goal && ov(p, goal)) { sim.state = "won"; emit("win", p.x + p.w / 2, p.y); }
+        if (rw.enabled) {
+          while (Math.floor(sim.coins / rw.reelsPerCharge) > given) { given++; if (rw.charges < rw.max) { rw.charges++; sim.events.push({ type: "charge", charges: rw.charges }); } }
+          record();
+        }
       }
     } else if (sim.state === "dying") {
       for (const e of enemies) if (!e.dead) e.vx = 0;
