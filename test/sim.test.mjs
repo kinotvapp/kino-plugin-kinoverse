@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { world } from "../game/kit/world.mjs";
+import { partsOf } from "../game/martes-parts.mjs";
 import { autoRun, createSim, encodeScore, decodeScore, RUN_AFTER_MS } from "../game/sim.mjs";
 
 const TS = 96, STEP = 1000 / 60;
@@ -206,29 +207,81 @@ test("he runs after two seconds going the same way; stopping or turning starts a
   go(0, 20); assert.equal(go(-1, 1000), false);
 });
 
-test("level1 can be completed by a simple bot in under 3 minutes", { skip: existsSync(LEVEL) ? false : "game/assets/level1.tmj does not exist yet" }, async () => {
+test("level1 (the town is the level) can be completed by a bot using only inputs, in under 4 minutes", { skip: existsSync(LEVEL) ? false : "game/assets/level1.tmj does not exist yet" }, async () => {
   const m = await loadTiled(LEVEL, { world: world({ cell: 1024 }), loadJson: async (u) => JSON.parse(readFileSync(new URL("../" + u, import.meta.url), "utf8")), loadImage: async () => ({ width: 1, height: 1 }) });
-  const sim = createSim(m, { viewW: 1920 }); let was = false, short = false; const runs = autoRun();
-  const bot = () => {
-    const p = sim.player, cx = p.x + p.w / 2, feet = p.y + p.h, ahead = (d) => cx + d;
-    const solidAt = (x, y) => { const c = Math.floor(x / TS), r = Math.floor(y / TS); const t = m.tileAt("ground", c, r)?.properties; return !!t && (t.solid === true || t.oneWay === true); };
-    const gap = !solidAt(ahead(70), feet + 20) && !solidAt(ahead(70), feet + 20 + TS) && !solidAt(ahead(70), feet + 20 + 2 * TS);
-    const wall = solidAt(ahead(p.w / 2 + 50), feet - 40) || solidAt(ahead(p.w / 2 + 50), feet - 40 - TS);
-    const foe = sim.enemies.some((e) => !e.dead && e.flat <= 0 && e.x > p.x && e.x - p.x < 260 && Math.abs(e.y - p.y) < 150);
-    // a platform top about two tiles above his feet, 0 to 2 tiles ahead, with room above it
-    const up = sim.frameList.some((f) => !f.got && f.x > p.x && f.x - p.x < 15 * TS && f.y < feet - 150); // an awning only when a frame is up there
-    const step = [0, 1, 2].some((k) => { const c = Math.floor(ahead(70 + 96 * k) / TS); return [...Array(9).keys()].some((r) => { const t = m.tileAt("ground", c, r)?.properties; const rise = feet - r * TS; return (t?.solid || (t?.oneWay && up)) && !m.tileAt("ground", c, r - 1)?.properties?.solid && rise > 150 && rise < 220; }); });
-    const want = p.grounded && (gap || wall || foe || step), airHold = !p.grounded && p.vy < 0;
-    const jumpPressed = want && !was, jumpPressedNow = jumpPressed; was = want;
-    if (jumpPressedNow) short = sim.lives < 3 && gap && !wall && [...Array(12).keys()].some((i) => solidAt(ahead(70 + 24 * i), feet + 20) && i < 9); // a gap under ~200 wide // after a death, cut gap jumps short to land before the enemy
-    return { right: true, run: runs(1, STEP), jumpPressed, jumpHeld: want || (airHold && !short) };
+  const sim = createSim(m, { viewW: 1920, parts: partsOf }); const runs = autoRun();
+  const FLOOR_Y = 7 * TS, lifts = sim.movers.filter((q) => q.type === "lift"), crumbles = sim.movers.filter((q) => q.type === "crumble"), box = (o) => ({ x: o.x, y: o.y, w: o.width, h: o.height });
+  const goal = sim.goal, B = (kind, i = 0) => sim.buildings.filter((b) => b.obj.properties.kind === kind)[i];
+  const frameOf = (i) => sim.frameList[i];
+  let stage = 0, was = false, st = {};
+  const parts = () => sim.buildings.flatMap((b) => b.parts);
+  // what he can stand on at x: the floor, building parts and moving platforms (rects with a top)
+  const tops = (x) => [FLOOR_Y, ...parts().filter((q) => x > q.x && x < q.x + q.w).map((q) => q.y), ...sim.movers.filter((q) => !q.gone && x > q.x && x < q.x + q.w).map((q) => q.y)];
+  const surfaceBelow = (x, y, drop) => tops(x).some((t) => t >= y - 4 && t <= y + drop);
+  const foeAhead = (dir, d = 260) => sim.enemies.some((e) => !e.dead && e.flat <= 0 && (e.x - sim.player.x) * dir > 0 && Math.abs(e.x - sim.player.x) < d && Math.abs(e.y - sim.player.y) < 150);
+  const frameAhead = (dir) => sim.frameList.some((f) => !f.got && (f.x - sim.player.x) * dir > 0 && Math.abs(f.x - sim.player.x) < 190 && f.y + f.h < sim.player.y + 10 && f.y + f.h > sim.player.y - 260);
+  const wallAhead = (dir) => { const p = sim.player, x = p.x + (dir > 0 ? p.w + 40 : -40), y = p.y + p.h - 50; return (sim.gate && sim.gate.x < x + 8 && x < sim.gate.x + sim.gate.w) || parts().some((q) => q.type === "solid" && x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h); };
+  // one frame of input: walk towards tx (jumping at walls, gaps on roofs, enemies and frames up ahead), or hold still when tx is null
+  const go = (tx, o = {}) => {
+    const p = sim.player, cx = p.x + p.w / 2, dir = tx === null ? 0 : Math.abs(tx - cx) < 12 ? 0 : Math.sign(tx - cx), feet = p.y + p.h, ahead = cx + dir * 70;
+    const gap = o.gaps && dir && !surfaceBelow(ahead, feet, 130);
+    const want = p.grounded && dir !== 0 && (wallAhead(dir) || gap || foeAhead(dir) || frameAhead(dir));
+    const jumpPressed = want && !was; was = want;
+    return { right: dir > 0, left: dir < 0, run: runs(dir, STEP), jumpPressed, jumpHeld: want || (!p.grounded && p.vy < 0 && !o.tap) };
   };
-  let steps = 0;
-  while (sim.state !== "won" && sim.state !== "over" && steps < 10800) { sim.step(bot(), STEP); steps++; }
-  assert.equal(sim.frames, 5, `frames ${sim.frames} state ${sim.state} x=${Math.round(sim.player.x / TS * 10) / 10} y=${Math.round(sim.player.y)} lives ${sim.lives} t=${(steps / 60).toFixed(0)}`);
-  assert.equal(sim.gate, null, "went through the gate");
-  assert.ok(steps < 10800, "under 3 minutes");
-  assert.equal(sim.state, "won", `bot ended ${sim.state} at x=${Math.round(sim.player.x)} of ${m.width} after ${(steps / 60).toFixed(1)}s, lives ${sim.lives}`);
+  const jump = (dir, hold = true) => { const p = sim.player, want = p.grounded; const jumpPressed = want && !was; was = want; return { right: dir > 0, left: dir < 0, jumpPressed, jumpHeld: hold }; };
+  const air = (o) => { was = false; return o; };
+  const onMover = (q) => q.occupied;
+  const landed = (x0, x1, top) => { const p = sim.player; return p.grounded && Math.abs(p.y + p.h - top) < 3 && p.x + p.w > x0 && p.x < x1; };
+  const L1 = lifts[0], L2 = lifts[1], FA = B("flats50", 0), FB = B("flats50", 1), TB = B("flats50", 2), GATE = sim.gate;
+  const roofY = (b) => b.parts[0].y, cxm = (q) => q.x + q.w / 2;
+  const stages = [
+    // 0: the street frame, then along the street to the first basket
+    () => { const f = frameOf(0); if (f.got) { stage++; return null; } return go(f.x + 32); },
+    () => (Math.abs(sim.player.x + 32 - (L1.obj.x + 100)) < 40 && sim.player.grounded ? (stage++, null) : go(L1.obj.x + 100)),
+    // 1: get on the basket when it is low, ride it up
+    () => { if (onMover(L1)) { stage++; return null; } const low = L1.y > FLOOR_Y - 160; return low && sim.player.grounded ? jump(0) : go(null); },
+    // 2: at the top jump for the frame above, drifting left onto the flats roof once past the apex
+    () => { const p = sim.player; if (p.grounded && p.y + p.h <= roofY(FA) + 3 && p.x + p.w > FA.obj.x && p.x < FA.obj.x + FA.obj.w) { stage++; return null; } if (!p.grounded) return air({ left: p.vy > 0 || p.y < 100, jumpHeld: p.vy < 0 }); return L1.phase > 0.93 ? jump(0) : go(null); },
+    // 3: along the roof to the roof frame, then off the right edge
+    () => { const f = frameOf(1); if (f.got) { stage++; return null; } return go(f.x + 32, { gaps: true }); },
+    () => (sim.player.x > FA.obj.x + FA.obj.w && sim.player.grounded ? (stage++, null) : go(FA.obj.x + FA.obj.w + 200)),
+    // 5: the flower boxes: walk under the first, then hop up each, then onto the flats roof
+    () => { const c = crumbles[0]; if (Math.abs(sim.player.x + 32 - cxm(c)) < 30 && sim.player.grounded) { stage++; return null; } return go(cxm(c)); },
+    () => { // hop c1 -> c2 -> c3 -> roof, one target at a time
+      const p = sim.player, seq = [...crumbles.map((c) => ({ x: cxm(c), top: c.obj.y })), { x: FB.obj.x + 80, top: roofY(FB) }];
+      st.i ??= 0; const t = seq[st.i];
+      if (landed(t.x - 60, t.x + 60, t.top)) { st.i++; if (st.i >= seq.length) { stage++; st = {}; return null; } }
+      const n = seq[st.i], dx = n.x - (p.x + 32);
+      return p.grounded ? jump(Math.abs(dx) < 30 ? 0 : Math.sign(dx)) : air({ right: dx > 20, left: dx < -20, jumpHeld: p.vy < 0 });
+    },
+    // 7: the chimney frame, then off the right edge of the roof
+    () => { const f = frameOf(3); if (f.got) { stage++; return null; } return go(f.x + 32, { gaps: true }); },
+    () => (sim.player.y + 88 > FLOOR_Y - 5 && sim.player.grounded && sim.player.x > FB.obj.x + FB.obj.w ? (stage++, null) : go(FB.obj.x + FB.obj.w + 150)),
+    // 9: the skate: along the street into its trigger, ride (jumping the monsters and the frame), and on after the truck stops
+    () => { if (sim.player.skating) st.rode = true; if (st.rode && !sim.player.skating) { stage++; st = {}; return null; } return go(sim.player.skating ? sim.player.x + 600 : sim.skates[0].x + 120); },
+    // 10: the rest of the street, to the second basket (the gate is open by now)
+    () => (Math.abs(sim.player.x + 32 - (L2.obj.x + 100)) < 40 && sim.player.grounded ? (stage++, null) : go(L2.obj.x + 100)),
+    () => { if (onMover(L2)) { stage++; return null; } const low = L2.y > FLOOR_Y - 160; return low && sim.player.grounded ? jump(0) : go(null); },
+    // 12: at the top, jump onto the tower roof and walk to the goal
+    () => { const p = sim.player; if (!p.grounded) return air({ right: true, jumpHeld: p.vy < 0 }); if (p.y + 88 < 200 && sim.state === "play") return go(goal.x + 48, { gaps: true }); return L2.phase > 0.93 ? jump(1) : go(null); },
+  ];
+  const log = process.env.TRACE ? (s) => console.log(s) : () => {};
+  let steps = 0, last = -1;
+  while (sim.state !== "won" && sim.state !== "over" && steps < 14400) {
+    if (stage >= stages.length) break;
+    let inp = stages[stage](); while (inp === null && stage < stages.length) inp = stages[stage]();
+    if (stage !== last) { log(`t=${(steps / 60).toFixed(1)} stage ${stage} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} frames=${sim.frames} lives=${sim.lives}`); last = stage; }
+    sim.step(inp || {}, STEP); steps++;
+    for (const e of sim.events) if (e.type === "hurt" || e.type === "frame" || e.type === "skateOn" || e.type === "skateOff") log(`  ${e.type} at t=${(steps / 60).toFixed(1)} x=${Math.round(e.x)} y=${Math.round(e.y)} stage ${stage}`);
+    if (process.env.TRACE2 && steps % 10 === 0 && steps / 60 > +process.env.TRACE2 && steps / 60 < +process.env.TRACE2 + 8) log(`  ${(steps / 60).toFixed(2)} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} vy=${Math.round(sim.player.vy)} g=${sim.player.grounded} c=${crumbles.map((c) => (c.gone ? "G" : "") + Math.round(c.y)).join(",")} ${sim.events.map((e) => e.type)} ${JSON.stringify(inp)}`);
+  }
+  const where = `stage ${stage} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} frames ${sim.frames} lives ${sim.lives} state ${sim.state} t=${(steps / 60).toFixed(0)}s`;
+  assert.equal(sim.frames, 5, "all five frames: " + where);
+  assert.equal(sim.gate, null, "the gate opened: " + where);
+  assert.equal(sim.state, "won", "reached the goal: " + where);
+  assert.ok(steps < 14400, "under 4 minutes: " + where);
+  assert.ok(sim.coins >= 8, "picked up some reels on the way: " + sim.coins);
 });
 
 // ---- level 1 v2: buildings, moving platforms, skate, reels ----
