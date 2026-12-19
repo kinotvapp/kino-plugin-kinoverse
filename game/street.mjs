@@ -50,12 +50,12 @@ export function createTraffic(seed) {
   };
 }
 
-export function createStreet(seed) {
-  const rows = LANES.map(() => ({ right: [], left: [], end: 0, start: 0 }));
+export function createStreet(seed, lanes = LANES, kinds = KINDS) {
+  const rows = lanes.map(() => ({ right: [], left: [], end: 0, start: 0 }));
   // shortcut: everything ever made stays in memory (a few numbers each, about 6 a second running); drop the far ends if walks last hours.
   function grow(i, side) {
-    const lane = LANES[i], row = rows[i], list = row[side], n = side === "right" ? list.length : -1 - list.length;
-    const r = rng(seed, i, n), { kind, gap } = lane.next(r, n, list), made = KINDS[kind].make(r);
+    const lane = lanes[i], row = rows[i], list = row[side], n = side === "right" ? list.length : -1 - list.length;
+    const r = rng(seed, i, n), { kind, gap } = lane.next(r, n, list), made = kinds[kind].make(r);
     const o = { ...made, kind, x: side === "right" ? row.end + gap : row.start - gap - made.w, y: lane.bottom(r) - made.h };
     if (side === "right") row.end = o.x + o.w; else row.start = o.x;
     list.push(o);

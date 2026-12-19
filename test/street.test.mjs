@@ -91,3 +91,27 @@ test("he can walk for minutes both ways on a floor that follows him", () => {
     assert.ok(Math.abs(sim.player.x - sim.cam.x) < 1920, "the camera follows");
   }
 });
+
+const { MARTES, MARTES_LANES, paintStorm } = await import("../game/martes-art.mjs");
+
+test("the Tuesday town paints on whole pixels, and its lanes never overlap and fit the screen", () => {
+  for (const art of [0.3125, 0.28, 0.35]) {
+    for (const [kind, k] of Object.entries(MARTES)) for (let n = 0; n < 25; n++) {
+      const c = grid(), o = k.make(rng(n, kind.length)); assert.ok(o.w > 0 && o.h > 0);
+      k.paint(pen(c, art, n % 2 ? o.w : 0), o); assert.ok(c.n > 0, kind);
+    }
+    for (const [kind, o] of Object.entries(LEVEL_ART)) { const c = grid(); o.paint(pen(c, art), { ...o, seed: 3 }); assert.ok(c.n > 0, kind); }
+    paintStorm(grid(), 575, 270, art, rng(1));
+  }
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = createStreet(seed, MARTES_LANES, MARTES);
+    MARTES_LANES.forEach((l, i) => {
+      const list = s.visible(i, -30000, 30000).sort((a, b) => a.x - b.x);
+      assert.ok(list.length > 10, l.name);
+      list.forEach((o, k) => {
+        assert.ok(o.y >= 0 && o.y + o.h <= 864, `${l.name} ${o.kind} y ${o.y} h ${o.h}`);
+        if (k) assert.ok(o.x - (list[k - 1].x + list[k - 1].w) >= 0, `${l.name} overlaps`);
+      });
+    });
+  }
+});

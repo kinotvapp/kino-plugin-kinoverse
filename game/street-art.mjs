@@ -10,16 +10,16 @@ export const between = (r, a, b) => Math.round(a + (b - a) * r());
 const WALLS = ["#e8b978", "#8fc1b5", "#e9a0a0", "#f0cf8e", "#6f9fb5", "#8a78b8", "#c98f6b", "#a9c77f", "#d9d0c3", "#c76f5c", "#9db4d6"];
 const ROOFS = ["#b8453f", "#5a4a78", "#3d5a73", "#7a4a3a", "#2f6b5e"];
 const TRIMS = ["#3f6fa8", "#b8453f", "#2f7d5b", "#7a4a8a", "#c9772e"];
-const bits = (r, n) => Array.from({ length: n }, () => r());
+export const bits = (r, n) => Array.from({ length: n }, () => r());
 
 /** A wall with its material, the light from the left and the shadow of what it carries above. */
-function wall(p, x, y, w, h, o, under = 14) {
+export function wall(p, x, y, w, h, o, under = 14) {
   const s = p.box(x, y, w, h, o.wall);
   if (o.finish === "plaster") p.plaster(s, o.wall, o.spots); else p[o.finish](s, o.wall);
   p.volume(s, o.wall); p.shadow(x + 5, y + 5, w - 10, under, o.wall);
 }
-const FINISH = ["bricks", "bricks", "planks", "plaster"];
-function windowPane(p, x, y, w, h, lit, curtain, arch) {
+export const FINISH = ["bricks", "bricks", "planks", "plaster"];
+export function windowPane(p, x, y, w, h, lit, curtain, arch) {
   p.box(x, y, w, h, CREAM, arch ? w / 2 : 0);
   const glass = lit ? GLOW : "#33405f", s = p.box(x + 7, y + 7, w - 14, h - 14, glass, arch ? w / 2 - 7 : 0, 3);
   p.rows(s, (a, b, py, j) => { // a slanted reflection, and darker glass towards the sill
@@ -31,7 +31,7 @@ function windowPane(p, x, y, w, h, lit, curtain, arch) {
   p.line([[x + w / 2, y + 10], [x + w / 2, y + h - 12]], CREAM); p.line([[x + 10, y + h / 2], [x + w - 12, y + h / 2]], CREAM);
   p.box(x - 6, y + h - 4, w + 12, 14, CREAM, 0, 4);
 }
-function door(p, x, y, w, h, color, glass) {
+export function door(p, x, y, w, h, color, glass) {
   p.volume(p.box(x, y, w, h, color), color, 2);
   if (glass) {
     const s = p.box(x + 13, y + 14, w - 26, h - 54, GLOW, 0, 4);
