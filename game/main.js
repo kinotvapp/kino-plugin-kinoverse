@@ -790,7 +790,8 @@ const play = (() => {
     homage.shrink = shrink;
   }
   const onEvent = (e) => {
-    sound.play(e.type === "frame" || e.type === "charge" ? "coin" : e.type === "bounce" ? "jump" : e.type === "rewindStart" ? "bump" : e.type);
+    const SFX = { frame: "coin", charge: "coin", bounce: "jump", rewindStart: "bump", jump: "jump", coin: "coin", stomp: "stomp", bump: "bump", break: "break", hurt: "hurt", win: "win", over: "over" };
+    if (SFX[e.type]) sound.play(SFX[e.type]); // events with their own sound below (checkpoint, chase, hazards) play it there
     if (e.type === "coin") pops.push({ x: e.x, y: e.y, t: 0 });
     else if (e.type === "frame") { fx.burst(e.x, e.y, { count: 16, speed: [120, 420], life: [400, 800], size: [10, 18], colors: ["#ffd23f", "#ffffff", "#ef4444"], gravity: 300 }); if (e.count === 1) tell("frame1"); if (e.count === 4) tell("frame4"); }
     else if (e.type === "gateOpen") tell("gateOpen");
@@ -798,6 +799,9 @@ const play = (() => {
     else if (e.type === "npc") { const n = sim.npcs.find((x) => x.line === e.line); pass(voices[e.line]?.(), n.x + n.w / 2, n.y); }
     else if (e.type === "bounce") for (let i = 0; i < 5; i++) fog.puff(e.x + (i - 2) * 22, e.y, { vx: (i - 2) * 60, vy: -40, size: 9, grow: 20, life: 450, color: "#d8c8b0" });
     else if (e.type === "crumble") fx.burst(e.x ?? sim.player.x, e.y ?? sim.player.y + 88, { count: 10, speed: [80, 260], life: [300, 600], size: [8, 14], gravity: 1800, colors: ["#b8653a", "#2f8f5b", "#ef4444"], fade: false });
+    else if (e.type === "checkpoint") { sound.play("coin"); fx.burst(e.x, e.y, { count: 14, speed: [100, 300], life: [300, 700], size: [8, 14], colors: ["#ffffff", "#ffc53d"], gravity: 200 }); pass(t({ es: "¡Corte! Si te pasa algo, volvemos aquí.", en: "Cut! If anything happens, we come back here." }), rollo.x + 45, rollo.y, 2500); }
+    else if (e.type === "chaseStart") { sound.play("hurt"); pass(t({ es: "¡La estática nos persigue! ¡Corre y no pares!", en: "The static is after us! Run and don't stop!" }), rollo.x + 45, rollo.y, 3500); }
+    else if (e.type === "chaseEnd") pass(t({ es: "¡La dejamos atrás! Uf.", en: "We left it behind! Phew." }), rollo.x + 45, rollo.y, 3000);
     else if (e.type === "hazardOn") sound.play(e.kind === "bolt" ? "hurt" : "bump");
     else if (e.type === "rewindStart" && e.auto && !said.has("saved")) { said.add("saved"); pass(t({ es: "¡Uf! Te rebobiné justo a tiempo.", en: "Phew! I rewound you just in time." }), rollo.x + 45, rollo.y, 3500); }
     else if (e.type === "hurt" && e.fall && !sim.rewind.enabled && !said.has("fell")) { said.add("fell"); pass(t({ es: "¡Cuidado con las caídas: una pantalla no rebota!", en: "Mind the falls: a screen doesn't bounce!" }), rollo.x + 45, rollo.y, 3500); }
@@ -950,6 +954,9 @@ const play = (() => {
         if (!vis({ x: x0 - 200, w: x1 - x0 + 400 })) continue;
         blit(thing.barrier, x0 - 180, 672 - 90); blit(thing.cone, x0 - 50, 672 - 64); blit(thing.cone, x1 + 6, 672 - 64); blit(thing.barrier, x1 + 40, 672 - 90);
       }
+      for (const c of sim.checkpoints ?? []) if (vis(c)) blit(c.on ? thing.checkpoint_on : thing.checkpoint, c.x + c.w / 2 - 45, c.y + c.h - 150);
+      const ch = sim.chase;
+      if (ch?.active) blit(thing["staticWall" + (Math.floor(clock / 70) % 3)], ch.x + ch.w / 2 - 150, cy - 48); // the wall chasing him, as tall as the view
       for (const z of sim.hazards ?? []) {
         if (!vis(z, 300)) continue;
         if (z.kind === "spark") {
@@ -1008,6 +1015,11 @@ const play = (() => {
       const lamps = MARTES_LANES.findIndex((l) => l.name === "props");
       for (const o of town.visible(lamps, cx - 200, cx + W + 200)) if (o.kind === "lamp50") light(o.x + o.w / 2 - cx, o.y + 94 - cy, 300, "#ffcf7a", 1.2);
       for (const b of bubbles) bubble(b.text, b.x - cx, b.y - cy);
+      const wall = sim.chase;
+      if (wall?.active && wall.x + wall.w < cx) { // the wall is off screen behind him: a static band on the left edge, thicker as it gets closer
+        const near = Math.max(0, 1 - (cx - wall.x - wall.w) / 900);
+        ctx.globalAlpha = 0.35 + near * 0.5; blit(thing["staticWall" + (Math.floor(clock / 70) % 3)], -300 + near * 90, -48); ctx.globalAlpha = 1;
+      }
       if (sim.gate && said.has("gate") && !finale) {
         const missing = sim.frameList.filter((f) => !f.got), f = missing.sort((a, b) => Math.abs(a.x - P0.x) - Math.abs(b.x - P0.x))[0];
         if (f && !vis(f, -40)) {

@@ -1,9 +1,23 @@
 // The traps of level 1, painted with the pixel pen: road-works cones and a barrier by the trenches, and the fallen cable of an
 // electric puddle. The puddle's sparks and the bolts are drawn live by the page.
 import { INK, shade } from "./pixel-pen.mjs";
+import { rng } from "./street.mjs";
 
+const STATIC = ["#4a4654", "#6d6878", "#6d6878", "#8f8a9c", "#b9b4c4", "#8a5a8a", "#4f8a94", "#ffffff"];
+/** One frame of the chasing wall of static: noise with ragged, fraying edges and darker scanlines. */
+const staticWall = (seed) => ({
+  w: 300, h: 960,
+  paint(p) {
+    const r = rng(seed, 77), s = p.box(40, 0, 220, 960, STATIC[0], 0, 0);
+    p.rows(s, (a, b, y) => {
+      const dim = r() < 0.1, left = a - Math.floor(r() * 40), right = b + Math.floor(r() * 40);
+      for (let x = left; x < right; x++) { if ((x < a || x >= b) && r() < 0.5) continue; const c = STATIC[Math.floor(r() * STATIC.length)]; p.rect(x, y, 1, 1, dim ? shade(c, 0.6) : c); }
+    });
+  },
+});
 const ORANGE = "#ff7a2f", WHITE = "#f3e9dc", RED = "#d23a3a";
 export const TRAPS_ART = {
+  staticWall0: staticWall(1), staticWall1: staticWall(2), staticWall2: staticWall(3),
   cone: {
     w: 44, h: 64,
     paint(p) {
