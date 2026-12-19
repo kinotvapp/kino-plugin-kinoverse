@@ -5,7 +5,7 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "build": "node sdk/game/build-files.mjs .",
-    "sign": "node sdk/game/build-files.mjs . --sign kino-author-key.pem --repo your-user/your-repo",
+    "sign": "node sdk/game/build-files.mjs . --sign kino-author-key.pem --repo kinotvapp/kino-plugin-kinoverse",
     "validate": "node sdk/validate.mjs .",
     "push": "node sdk/dev.mjs push"
   },
