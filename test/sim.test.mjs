@@ -556,8 +556,8 @@ test("the chase is armed by the skate: CHASE_DELAY_MS later the wall appears 700
   assert.equal(CHASE_DELAY_MS, 1200);
   assert.deepEqual(Object.keys(sim.chase), ["active", "armed", "x", "w", "speed", "from", "to", "done"]);
   assert.deepEqual({ ...sim.chase }, { active: false, armed: false, x: 2000, w: 300, speed: 0, from: 3000, to: 9000, done: false });
-  sim.player.x = 3100; collect(sim, 120, { right: true }, all); // walking past `from` without the skate starts nothing
-  assert.ok(!sim.chase.active && !sim.chase.armed && count(all, "chaseStart") === 0, "crossing `from` does not start it");
+  sim.player.x = 3100; collect(sim, 120, { right: true }, all); // walking past the skate without taking it: the wall comes anyway, so the chase cannot be skipped
+  assert.ok(sim.chase.armed || sim.chase.active, "skipping the skate still arms it");
   const s2 = createSim(await chaseMap(), { viewW: 5000 }), ev = []; let onAt = -1, startAt = -1;
   for (let i = 0; i < 900 && startAt < 0; i++) {
     collect(s2, 1, { right: true, run: true }, ev);

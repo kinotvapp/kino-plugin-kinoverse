@@ -207,8 +207,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 93223,
-      "sha256": "4aaa66e5d88985dfc6c2d4796e98e03c92d0d376d0e7c8b3df99e9dac88ebac6"
+      "bytes": 94981,
+      "sha256": "579536f59717242038d5bbe7781f44ccad24aed125d735d86219f35c9d726266"
     },
     {
       "path": "game/martes-art.mjs",
@@ -219,6 +219,11 @@
       "path": "game/martes-parts.mjs",
       "bytes": 2575,
       "sha256": "ec2f9295bbabd628bd7b9196821fa556e13021ee081879f7a3233f9c40cf80f3"
+    },
+    {
+      "path": "game/music.mjs",
+      "bytes": 6506,
+      "sha256": "23cf834eae3341e1231eb760385e0a8a40480e4d976cfa5b71195b80fa6ceff0"
     },
     {
       "path": "game/pixel-pen.mjs",
@@ -232,8 +237,8 @@
     },
     {
       "path": "game/sim.mjs",
-      "bytes": 31475,
-      "sha256": "77bfe53eaaa1e672e9f53ede23559733edc90e0cbd5867dc5dd1b1c17e9fc0fc"
+      "bytes": 31642,
+      "sha256": "12a8def37799dad16e9f84c6d8d6ed3c06f2ed674edace6c16108a8a9e0fa7bd"
     },
     {
       "path": "game/smoke.mjs",

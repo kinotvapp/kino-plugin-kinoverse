@@ -253,6 +253,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     const c = sim.chase;
     if (!c || sim.state !== "play" || rw.active) return;
     const cx = p.x + p.w / 2;
+    if (!c.armed && !c.active && !c.done && sim.skates[0] && cx > sim.skates[0].x + 600) { c.armed = true; armT = 0; } // he skipped the skate: the wall comes anyway
     if (c.armed && (armT += dtMs) >= CHASE_DELAY_MS) { c.armed = false; c.active = true; chaseT = 0; c.x = p.x - CHASE_GAP - c.w; emit("chaseStart", c.x + c.w, p.y + p.h); }
     if (!c.active && !c.done && cx >= c.to) { c.done = true; c.armed = false; }
     if (!c.active) return;

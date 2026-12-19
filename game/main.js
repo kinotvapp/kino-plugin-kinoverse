@@ -16,6 +16,8 @@ import { loadHomage } from "./homage.mjs";
 import { comments, loadCartelera, recommend } from "./cartelera.mjs";
 import { smoke } from "./smoke.mjs";
 import { postfx } from "./kit/postfx.mjs";
+import { audio } from "./kit/audio.mjs";
+import { SONGS, renderSong, toWav } from "./music.mjs";
 import { KINDS, paintSky } from "./street-art.mjs";
 import { createStreet, createTraffic, FLOOR, LANES, rng } from "./street.mjs";
 import { autoRun, createSim, encodeScore, decodeScore, TUNING } from "./sim.mjs";
@@ -120,6 +122,22 @@ const assets = await loadAssets({
 });
 const img = assets.images, sound = assets.sound, BIG = assets.sheets.hero72, SMALL = assets.sheets.hero54;
 const keys = input();
+// Music: composed in code (game/music.mjs), rendered to a WAV blob once, played by the engine's music channel (loops,
+// crossfades, mute with the TV knob, pause with the app). Rendered after the first frames so start-up is not held up.
+let tunes = null; const songs = {};
+try { tunes = audio(sound, { music: songs }); } catch { /* no Web Audio: the game runs without music */ }
+const renderTune = (name) => { if (!songs[name]) songs[name] = URL.createObjectURL(new Blob([toWav(renderSong(SONGS[name]))], { type: "audio/wav" })); };
+const SCENE_TUNE = { play: "martes", pause: null, over: null, win: null }; // null: keep what is playing
+let tunesReady = false;
+setTimeout(() => { try { renderTune("sala"); } catch { /* no music on this device */ } setTimeout(() => { try { renderTune("martes"); } catch { /* idem */ } tunesReady = true; }, 400); }, 600);
+let tapped = false; // Android's WebView only starts media from a touch: the first track starts inside one
+const followTune = () => {
+  if (!tunesReady || !tapped || !tunes) return;
+  const want = manager.current in SCENE_TUNE ? SCENE_TUNE[manager.current] : "sala";
+  if (want && songs[want] && tunes.music.name !== want) tunes.music.crossfade(want, 1200);
+};
+// After every touch (bubbling, so the scene has already reacted): start or switch the track while the gesture counts.
+addEventListener("pointerup", () => { tapped = true; setTimeout(followTune, 0); });
 const best = records("salta.records");
 const manager = scenes({ size: () => view });
 const fx = particles({ max: 300 });
@@ -825,6 +843,7 @@ const play = (() => {
       if (!said.has("skate")) tell("skate"); else pass(t({ es: "¡Otra vez a la patineta! ¡Rápido!", en: "Back on the board! Quick!" }), rollo.x + 45, rollo.y, 2500);
     }
     else if (e.type === "bossArena") bossTalk();
+    else if (e.type === "bossStun") { sound.play("break"); flash = 120; fx.burst(e.x, e.y, { count: 18, speed: [150, 450], life: [300, 700], size: [8, 14], colors: ["#b9b4c4", "#ffffff"], gravity: 400 }); }
     else if (e.type === "bossHit") { sound.play("stomp"); const b = sim.boss; pass(e.hp === 2 ? t({ es: "¡Eso no me dolió!", en: "That didn't hurt!" }) : e.hp === 1 ? t({ es: "¡Ahora sí me enojaste!", en: "Now you've made me mad!" }) : "", b.x + b.w / 2, b.y - 20, 2500); }
     else if (e.type === "bossDefeated") { sound.play("win"); fx.burst(sim.boss.x + sim.boss.w / 2, sim.boss.y + 80, { count: 40, speed: [150, 600], life: [500, 1200], size: [10, 20], colors: ["#b9b4c4", "#6d6878", "#ffffff", "#4f8a94"], gravity: 200 }); tell("bossDown"); }
     else if (e.type === "climbStart") { if (!said.has("climb")) tell("climb"); else pass(t({ es: "¡Otra vez! ¡Arriba, arriba!", en: "Again! Up, up!" }), rollo.x + 45, rollo.y, 2500); }
@@ -1109,7 +1128,7 @@ manager.switch("title");
 kino.input.on((e) => manager.input(e)); // input() above listens to kino.input itself for held keys
 P.onDown((q) => { const b = PAUSE(); if (Math.hypot(q.x - b.x, q.y - b.y) <= b.r * 1.4) openPause(); });
 kino.app.onResume?.(() => { if (manager.current === "cine") cine.refresh(); });
-loop({ update: (dt) => { manager.update(dt); keys.endFrame(); }, draw() {
+loop({ update: (dt) => { manager.update(dt); followTune(); keys.endFrame(); }, draw() {
   frame++; spare = 1;
   uiCtx.setTransform(1, 0, 0, 1, 0, 0); uiCtx.clearRect(0, 0, ui.width, ui.height);
   manager.draw(ctx);
