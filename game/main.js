@@ -731,10 +731,12 @@ const play = (() => {
       [ROLLO, "Aquí se sube por los edificios: toldos, balcones, escaleras de incendio. Busca los 5 fotogramas y ve a la torre del reloj.", "Here you climb the buildings: awnings, balconies, fire escapes. Find the 5 frames and head for the clock tower."]],
     frame1: [[ROLLO, "¡Eso! Mira, volvió el color.", "That's it! Look, the colour is back."]],
     frame4: [[ROLLO, "Falta uno. Está arriba. Siempre está arriba.", "One to go. It's up there. It's always up there."]],
-    gateOpen: [[ROLLO, "¡Los cinco! La Estática ya no puede tapar el camino.", "All five! The Static can't block the way any more."]],
+    gateOpen: [[ROLLO, "¡Los cinco! La Estática ya no puede tapar el camino.", "All five! The Static can't block the way any more."],
+      [ROLLO, "La torre del reloj está al final de la calle. Hay que subir hasta el techo, donde brilla el pararrayos.", "The clock tower is at the end of the street. We must climb to the roof, where the lightning rod shines."]],
     gate: [[STATIC, "Los finales se olvidan. Déjalo en gris.", "Endings are forgotten. Leave it grey."]],
     gateShut: [[ROLLO, "Sin los cinco fotogramas no pasamos.", "We can't get through without all five frames."]],
-    tower: [[ROLLO, "¡El rayo necesita un pararrayos! ¡Algo alto, de metal, con puntas!", "The lightning needs a lightning rod! Something tall, metal, with spikes!"], [KINO, "Ay, no.", "Oh, no."]],
+    tower: [[ROLLO, "¡El rayo necesita un pararrayos! ¡Algo alto, de metal, con puntas!", "The lightning needs a lightning rod! Something tall, metal, with spikes!"], [KINO, "Ay, no.", "Oh, no."],
+      [ROLLO, "¡Súbete a la canasta! ¡Arriba, hasta el techo de la torre!", "Get on the basket! Up, all the way to the tower's roof!"]],
     end: [[VENDOR, "¿Miércoles? ¡MIÉRCOLES! ¡No preparé nada para el miércoles!", "Wednesday? WEDNESDAY! I didn't bake anything for Wednesday!"],
       [ROLLO, "Kino, ese rayo te dejó algo. Mira tu control.", "Kino, that bolt left you something. Look at your remote."]],
     power: [[ROLLO, "Rebobinar: retrocedes 3 segundos. Y si caes o te golpean, rebobina solo mientras tengas carga. Cada 10 latas, una carga más.", "Rewind: you go back 3 seconds. And if you fall or get hit, it rewinds by itself while you have charge. Every 10 reels, one more charge."],
@@ -913,6 +915,10 @@ const play = (() => {
       for (const e of sim.enemies) if (!e.dead && vis(e)) blit(e.flat > 0 ? thing.enemyFlat : thing.enemy, e.x + e.w / 2 - 48, e.y + e.h - 96);
       if (sim.goal) blit(thing.goal, sim.goal.x + sim.goal.w / 2 - 72, sim.goal.y + sim.goal.h - 384);
       ctx.restore();
+      // Once the gate is open, the way up is shown: the rod beats with light and an arrow bounces over the tower's basket.
+      const upLift = sim.movers.find((m) => m.type === "lift" && m.obj.x > TOWER_X - 400);
+      if (!sim.gate && sim.goal && !finale && upLift && P0.x > TOWER_X - 1600 && Math.floor(clock / 400) % 2 === 0)
+        drawText("⬆", upLift.x + upLift.w / 2 - cx, Math.min(upLift.y - 60, 620) - Math.abs(Math.sin(clock / 180)) * 30, 90, "center", "#ffe27a");
       ctx.save(); ctx.translate(-cx, 0);
       const reel = REELS[Math.floor(clock / 110) % REELS.length];
       for (const k of sim.coinList) if (!k.got && vis(k)) blit(reel, k.x, k.y);
@@ -945,6 +951,7 @@ const play = (() => {
       light(P0.x + P0.w / 2 - cx, P0.y - 30, 220, "#9fc4ff", 0.55);
       light(rollo.x + 45 - cx, rollo.y + 45, 150, "#ffd98a", 0.8);
       for (const f of sim.frameList) if (!f.got && vis(f)) light(f.x + 32 - cx, f.y + 32, 170, "#ffc53d");
+      if (!sim.gate && sim.goal && vis(sim.goal, 400)) light(sim.goal.x + 48 - cx, sim.goal.y + 60, 260 + 80 * Math.sin(clock / 220), "#ffe27a", 1.3); // the rod calls
       const lamps = MARTES_LANES.findIndex((l) => l.name === "props");
       for (const o of town.visible(lamps, cx - 200, cx + W + 200)) if (o.kind === "lamp50") light(o.x + o.w / 2 - cx, o.y + 94, 300, "#ffcf7a", 1.2);
       for (const b of bubbles) bubble(b.text, b.x - cx, b.y);
