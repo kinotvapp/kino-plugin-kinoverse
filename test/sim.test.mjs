@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { world } from "../game/kit/world.mjs";
 import { partsOf } from "../game/martes-parts.mjs";
-import { autoRun, createSim, encodeScore, decodeScore, RUN_AFTER_MS, TUNING } from "../game/sim.mjs";
+import { autoRun, createSim, encodeScore, decodeScore, RUN_AFTER_MS, TUNING, CLIMB_LEAD_MS, CLIMB_SPEED, CLIMB_RESTART_MS, CHASE_DELAY_MS } from "../game/sim.mjs";
 
 const TS = 96, STEP = 1000 / 60;
 const prop = (name, value) => ({ name, type: "bool", value });
@@ -207,7 +207,7 @@ test("he runs after two seconds going the same way; stopping or turning starts a
   go(0, 20); assert.equal(go(-1, 1000), false);
 });
 
-test("level1 (the town is the level) can be completed by a bot using only inputs, in under 4 minutes", { skip: existsSync(LEVEL) ? false : "game/assets/level1.tmj does not exist yet" }, async () => {
+test("level1 (the town is the level) can be completed by a bot using only inputs, in under 5 minutes", { skip: existsSync(LEVEL) ? false : "game/assets/level1.tmj does not exist yet" }, async () => {
   const m = await loadTiled(LEVEL, { world: world({ cell: 1024 }), loadJson: async (u) => JSON.parse(readFileSync(new URL("../" + u, import.meta.url), "utf8")), loadImage: async () => ({ width: 1, height: 1 }) });
   const sim = createSim(m, { viewW: 1920, parts: partsOf }); const runs = autoRun();
   const FLOOR_Y = 7 * TS, lifts = sim.movers.filter((q) => q.type === "lift"), crumbles = sim.movers.filter((q) => q.type === "crumble"), box = (o) => ({ x: o.x, y: o.y, w: o.width, h: o.height });
@@ -265,9 +265,21 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
     // 7: the chimney frame, then off the right edge of the roof
     () => { const f = frameOf(3); if (f.got) { stage++; return null; } return go(f.x + 32, { gaps: true }); },
     () => (sim.player.y + 88 > FLOOR_Y - 5 && sim.player.grounded && sim.player.x > FB.obj.x + FB.obj.w ? (stage++, null) : go(FB.obj.x + FB.obj.w + 150)),
-    // 9: the skate: along the street into its trigger, ride (jumping the monsters and the frame), and on after the truck stops
-    () => { if (sim.player.skating) st.rode = true; if (st.rode && !sim.player.skating) { stage++; st = {}; return null; } return go(sim.player.skating ? sim.player.x + 600 : sim.skates[0].x + 120); },
-    // 10: the rest of the street to the clock tower (the gate is open by now), then up it ledge by ledge to the rod
+    // 9: the skate (it starts the chase): along the street into its trigger, ride (jumping the monsters and the trenches), and on after the truck stops
+    () => { if (sim.player.skating) st.rode = true; if (st.rode && !sim.player.skating) { stage++; st = {}; return null; } return go(sim.player.skating ? sim.player.x + 600 : sim.skates[0].x + 120, { gaps: true }); },
+    // 10: the rest of the chase street to the arena (the step loop plays the page's part: sim.bossStart() at bossArena)
+    () => (sim.boss.arena.locked ? (stage++, null) : go(sim.boss.arena.x0 + 400, { gaps: true })),
+    // 11: the Maton: wait at the end of the arena away from him, jump over the charge when he is close, stomp him while he is dizzy
+    () => {
+      const B = sim.boss, p = sim.player, a = B.arena, pcx = p.x + 32, bcx = B.x + B.w / 2, dx = bcx - pcx, ad = Math.abs(dx);
+      if (B.state === "gone") { stage++; st = {}; return null; }
+      if (!p.grounded) return air({ right: dx > 20 && (B.state === "stunned" || B.state === "hurt"), left: dx < -20 && (B.state === "stunned" || B.state === "hurt"), jumpHeld: p.vy < 0 });
+      if (B.state === "stunned") return ad < 230 ? jump(Math.sign(dx)) : go(bcx);
+      if (B.state === "charge" && Math.sign(pcx - bcx) === B.dir && ad < 340) return jump(0);
+      if (B.state === "windup" || B.state === "charge") return go(null); // he runs at where he is standing: hold the spot, jump when he is close
+      return go(bcx < (a.x0 + a.x1) / 2 ? a.x1 - 350 : a.x0 + 350);
+    },
+    // 12: the rest of the street to the clock tower (the gate is open by now); 13: up it ledge by ledge to the rod, racing the static
     () => (Math.abs(sim.player.x + 32 - (TW.obj.x + 85)) < 40 && sim.player.grounded ? (stage++, null) : go(TW.obj.x + 85, { gaps: true })),
     () => {
       // every ledge from the lowest up, one per height (the left one where there are two)
@@ -282,23 +294,31 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
     () => go(goal.x + 48),
   ];
   const log = process.env.TRACE ? (s) => console.log(s) : () => {};
-  let steps = 0, last = -1;
-  while (sim.state !== "won" && sim.state !== "over" && steps < 14400) {
+  let steps = 0, last = -1, climbFails = 0, cT = 0; const climbProfile = []; // [seconds since the climb started, feet height above the street]
+  while (sim.state !== "won" && sim.state !== "over" && steps < 18000) {
     if (stage >= stages.length) break;
     let inp = stages[stage](); while (inp === null && stage < stages.length) inp = stages[stage]();
     if (stage !== last) { log(`t=${(steps / 60).toFixed(1)} stage ${stage} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} frames=${sim.frames} lives=${sim.lives}`); last = stage; }
     sim.step(inp || {}, STEP); steps++;
-    for (const e of sim.events) if (e.type === "hurt" || e.type === "frame" || e.type === "skateOn" || e.type === "skateOff") log(`  ${e.type} at t=${(steps / 60).toFixed(1)} x=${Math.round(e.x)} y=${Math.round(e.y)} stage ${stage}`);
-    if (process.env.TRACE2 && steps % 10 === 0 && steps / 60 > +process.env.TRACE2 && steps / 60 < +process.env.TRACE2 + 8) log(`  ${(steps / 60).toFixed(2)} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} vy=${Math.round(sim.player.vy)} g=${sim.player.grounded} c=${crumbles.map((c) => (c.gone ? "G" : "") + Math.round(c.y)).join(",")} ${sim.events.map((e) => e.type)} ${JSON.stringify(inp)}`);
+    if (sim.climb.active) { const dtc = (cT += STEP) / 1000, up = FLOOR_Y - (sim.player.y + sim.player.h); climbProfile.push([dtc, up]); }
+    if (sim.events.some((e) => e.type === "bossArena")) sim.bossStart(); // the page does this after the conversation
+    for (const e of sim.events) if (e.type === "climbFail") { climbFails++; st = {}; was = false; }
+    for (const e of sim.events) if (e.type === "hurt" || e.type.startsWith("boss") || e.type.startsWith("climb") || e.type === "frame" || e.type === "skateOn" || e.type === "skateOff") log(`  ${e.type} at t=${(steps / 60).toFixed(1)} x=${Math.round(e.x)} y=${Math.round(e.y)} stage ${stage}`);
+    if (process.env.TRACE2 && steps % 10 === 0 && steps / 60 > +process.env.TRACE2 && steps / 60 < +process.env.TRACE2 + 8) log(`  ${(steps / 60).toFixed(2)} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} vy=${Math.round(sim.player.vy)} g=${sim.player.grounded} B=${sim.boss?.state}@${Math.round(sim.boss?.x)} c=${crumbles.map((c) => (c.gone ? "G" : "") + Math.round(c.y)).join(",")} ${sim.events.map((e) => e.type)} ${JSON.stringify(inp)}`);
   }
   const where = `stage ${stage} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} frames ${sim.frames} lives ${sim.lives} state ${sim.state} t=${(steps / 60).toFixed(0)}s`;
   assert.ok(sim.checkpoints.filter((k) => k.on).length >= 3 && sim.checkpoints[2].on && sim.checkpoints[3].on, "checkpoints touched (the bot bounces over the first ones): " + where + " " + sim.checkpoints.map((k) => k.x + ":" + k.on));
   assert.ok(sim.chase.done && !sim.chase.active, "the chase ended: " + where);
+  assert.equal(sim.boss.state, "gone", "the Maton is down: " + where);
+  assert.ok(sim.climb.done && climbFails === 0, "the timed climb made it first try: " + where);
+  const margin = Math.min(...climbProfile.filter(([t]) => t > 1).map(([t, up]) => (CLIMB_LEAD_MS / 1000 + up / CLIMB_SPEED) / t - 1)); // how much later than the bot the static would have reached each point
+  if (process.env.TRACE) console.log("climb " + (climbProfile.length / 60).toFixed(1) + " s, margin " + margin.toFixed(2));
+  assert.ok(margin > 0.2, "the bot beats the static with margin: " + margin);
   if (process.env.TRACE) console.log("won at " + (steps / 60).toFixed(1) + " s, lives " + sim.lives);
   assert.equal(sim.frames, 5, "all five frames: " + where);
   assert.equal(sim.gate, null, "the gate opened: " + where);
   assert.equal(sim.state, "won", "reached the goal: " + where);
-  assert.ok(steps < 14400, "under 4 minutes: " + where);
+  assert.ok(steps < 18000, "under 5 minutes: " + where);
   assert.ok(sim.coins >= 8, "picked up some reels on the way: " + sim.coins);
 });
 
@@ -525,60 +545,185 @@ test("the respawn gives a safe window at the checkpoint", async () => {
   assert.ok(respawned && sim.player.safe > 900);
 });
 
-const chaseMap = (extra = []) => build(FLOOR(120), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "chaser", col: 0, row: 0, w: 300, h: 9 * TS, props: { kind: "static", from: 3000, to: 9000 } }, ...extra]);
+// The chase street: a skate behind a delivery truck arms the wall. Object ids follow this order: spawn 1, chaser 2, truck 3, skate 4.
+const chaseMap = (extra = []) => build(FLOOR(120), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "chaser", col: 0, row: 0, w: 300, h: 9 * TS, props: { kind: "static", from: 3000, to: 9000 } },
+  { type: "truck", col: 9, row: 5, w: 270, h: 24, props: { toX: 3500, speed: 560, trigger: 450 } }, { type: "skate", col: 6, row: 6.75, w: 90, h: 24, props: { truck: 3 } }, ...extra]);
 const gapOf = (sim) => sim.player.x - (sim.chase.x + sim.chase.w);
+const untilEvent = (sim, type, inp, all = [], max = 1500) => { for (let i = 0; i < max && !all.some((e) => e.type === type); i++) collect(sim, 1, inp, all); return all; };
 
-test("the chase: the wall appears 700 behind at `from`, ramps 70% to 95% of the run speed, and stops and dissolves at `to`, each event once", async () => {
+test("the chase is armed by the skate: CHASE_DELAY_MS later the wall appears 700 behind, ramps 70% to 95% of the run speed, and stops and dissolves at `to`, each event once", async () => {
   const sim = createSim(await chaseMap(), { viewW: 5000 }), all = [];
-  assert.deepEqual(Object.keys(sim.chase), ["active", "x", "w", "speed", "from", "to", "done"]);
-  assert.deepEqual({ ...sim.chase }, { active: false, x: 2000, w: 300, speed: 0, from: 3000, to: 9000, done: false });
-  let started = 0;
-  while (!sim.chase.active && started++ < 600) collect(sim, 1, { right: true, run: true }, all);
-  assert.ok(sim.chase.active && count(all, "chaseStart") === 1);
-  assert.ok(sim.player.x + 32 > 3000 && Math.abs(gapOf(sim) - (700 - 448 / 60)) < 2, `700 behind, gap ${gapOf(sim)}`);
-  assert.ok(Math.abs(sim.chase.speed - 0.7 * TUNING.runMax) < 2, "starts at 70%");
-  const x0 = sim.chase.x; collect(sim, 6 * 60 - 2, { right: true, run: true }, all);
-  assert.ok(Math.abs(sim.chase.speed - 0.95 * TUNING.runMax) < 3, `ramped to ${sim.chase.speed}`);
-  assert.ok(sim.chase.x - x0 > 2600 && sim.chase.x - x0 < 3500, "moved with the ramp");
-  let top = 0, i = 0; while (sim.chase.active && i++ < 900) { collect(sim, 1, { right: true, run: true }, all); top = Math.max(top, sim.chase.speed); }
-  assert.ok(top <= 0.95 * TUNING.runMax + 1e-6); assert.equal(sim.lives, 3, "a running player is never caught");
-  assert.ok(!sim.chase.active && sim.chase.done && sim.chase.speed === 0);
-  assert.equal(count(all, "chaseStart"), 1); assert.equal(count(all, "chaseEnd"), 1);
-  const wx = sim.chase.x; collect(sim, 60, { right: true, run: true }, all);
-  assert.equal(sim.chase.x, wx, "stopped"); assert.equal(count(all, "chaseEnd"), 1); assert.equal(count(all, "chaseStart"), 1);
+  assert.equal(CHASE_DELAY_MS, 1200);
+  assert.deepEqual(Object.keys(sim.chase), ["active", "armed", "x", "w", "speed", "from", "to", "done"]);
+  assert.deepEqual({ ...sim.chase }, { active: false, armed: false, x: 2000, w: 300, speed: 0, from: 3000, to: 9000, done: false });
+  sim.player.x = 3100; collect(sim, 120, { right: true }, all); // walking past `from` without the skate starts nothing
+  assert.ok(!sim.chase.active && !sim.chase.armed && count(all, "chaseStart") === 0, "crossing `from` does not start it");
+  const s2 = createSim(await chaseMap(), { viewW: 5000 }), ev = []; let onAt = -1, startAt = -1;
+  for (let i = 0; i < 900 && startAt < 0; i++) {
+    collect(s2, 1, { right: true, run: true }, ev);
+    if (onAt < 0 && s2.events.some((e) => e.type === "skateOn")) { onAt = i; assert.ok(s2.chase.armed && !s2.chase.active, "armed, not started"); }
+    if (s2.events.some((e) => e.type === "chaseStart")) startAt = i;
+  }
+  assert.ok(onAt >= 0 && startAt > onAt); assert.ok(Math.abs((startAt - onAt) * STEP - CHASE_DELAY_MS) < 2 * STEP, `delay ${(startAt - onAt) * STEP}`);
+  assert.ok(s2.chase.active && !s2.chase.armed && count(ev, "chaseStart") === 1);
+  assert.ok(Math.abs(gapOf(s2) - (700 - 448 / 60)) < 15, `700 behind, gap ${gapOf(s2)}`);
+  assert.ok(Math.abs(s2.chase.speed - 0.7 * TUNING.runMax) < 2, "starts at 70%");
+  const x0 = s2.chase.x; collect(s2, 6 * 60 - 2, { right: true, run: true }, ev);
+  assert.ok(Math.abs(s2.chase.speed - 0.95 * TUNING.runMax) < 3, `ramped to ${s2.chase.speed}`);
+  assert.ok(s2.chase.x - x0 > 2600 && s2.chase.x - x0 < 3500, "moved with the ramp");
+  let top = 0, i = 0; while (s2.chase.active && i++ < 1500) { collect(s2, 1, { right: true, run: true }, ev); top = Math.max(top, s2.chase.speed); }
+  assert.ok(top <= 0.95 * TUNING.runMax + 1e-6); assert.equal(s2.lives, 3, "a running player is never caught");
+  assert.ok(!s2.chase.active && s2.chase.done && s2.chase.speed === 0);
+  assert.equal(count(ev, "chaseStart"), 1); assert.equal(count(ev, "chaseEnd"), 1);
+  const wx = s2.chase.x; collect(s2, 60, { right: true, run: true }, ev);
+  assert.equal(s2.chase.x, wx, "stopped"); assert.equal(count(ev, "chaseEnd"), 1); assert.equal(count(ev, "chaseStart"), 1);
 });
 
 test("the chase wall hurts on contact (a life), and a map without a chaser has none", async () => {
   const sim = createSim(await chaseMap(), { viewW: 5000 });
-  collect(sim, 60, { right: true, run: true }); sim.player.x = 3100; // inside the trigger
-  const all = collect(sim, 200, {});
-  assert.equal(count(all, "hurt"), 1); assert.equal(sim.lives, 2);
+  const all = collect(sim, 1500, (i) => (i < 200 ? { right: true } : {}));
+  assert.ok(count(all, "chaseStart") === 1 && count(all, "hurt") >= 1); assert.equal(sim.lives, 2);
   const plain = createSim(await build(FLOOR(20), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }]));
-  assert.equal(plain.chase, null); assert.deepEqual(plain.checkpoints, []);
+  assert.equal(plain.chase, null); assert.deepEqual(plain.checkpoints, []); assert.equal(plain.boss, null); assert.equal(plain.climb, null);
 });
 
 test("with a rewind charge the wall hurts into a rewind, and it is put back 700 behind him, never on top", async () => {
-  // right after a rewind the wall is behind him by at least 700
-  const sim2 = createSim(await chaseMap(), { viewW: 5000, powers: { rewind: true } }); collect(sim2, 60, {}); sim2.player.x = 3100; collect(sim2, 1, {});
-  while (!sim2.rewind.active) collect(sim2, 1, {});
-  let ended = false; for (let i = 0; i < 100 && !ended; i++) { sim2.step({}, STEP); ended = sim2.events.some((e) => e.type === "rewindEnd"); }
-  assert.ok(ended); assert.ok(gapOf(sim2) >= 700 - 1e-6, `gap after rewind ${gapOf(sim2)}`);
-  assert.equal(sim2.lives, 3);
+  const sim = createSim(await chaseMap(), { viewW: 5000, powers: { rewind: true } });
+  for (let i = 0; i < 1500 && !sim.rewind.active; i++) collect(sim, 1, i < 200 ? { right: true } : {});
+  assert.ok(sim.rewind.active && sim.chase.active);
+  let ended = false; for (let i = 0; i < 100 && !ended; i++) { sim.step({}, STEP); ended = sim.events.some((e) => e.type === "rewindEnd"); }
+  assert.ok(ended); assert.ok(gapOf(sim) >= 700 - 1e-6, `gap after rewind ${gapOf(sim)}`);
+  assert.equal(sim.lives, 3);
 });
 
-test("after a respawn the wall restarts 700 behind: from the checkpoint inside the chase, never on top of him", async () => {
-  const sim = createSim(await chaseMap([{ type: "checkpoint", col: 40, row: CP_Y, w: 64, h: 128 }]), { viewW: 5000 }); // x 3840: inside the chase
-  sim.player.x = 3700; collect(sim, 1, {});
-  assert.ok(sim.chase.active);
-  const all = collect(sim, 40, { right: true, run: true }); assert.ok(sim.checkpoints[0].on); assert.ok(sim.chase.active);
-  collect(sim, 1, {}); sim.player.y = 5000; // lose a life
+test("after a respawn the wall waits at its start and the chase begins again only when he takes the skate again (the skate is back at its start)", async () => {
+  const sim = createSim(await chaseMap([{ type: "checkpoint", col: 3, row: CP_Y, w: 64, h: 128 }]), { viewW: 5000 }), all = [];
+  untilEvent(sim, "chaseStart", { right: true, run: true }, all); assert.ok(sim.chase.active && sim.checkpoints[0].on);
+  sim.player.y = 5000; // lose a life
   for (let i = 0; i < 200 && !(sim.lives === 2 && sim.state === "play"); i++) collect(sim, 1, {}, all);
   assert.equal(sim.lives, 2); assert.equal(sim.state, "play");
-  collect(sim, 2, {}, all);
-  assert.ok(sim.chase.active && Math.abs(gapOf(sim) - 700) < 30, `restarted ${gapOf(sim)} behind`);
-  assert.ok(Math.abs(sim.player.x - 40 * TS) < 1);
-  assert.equal(count(all, "chaseStart"), 1, "it begins again after the respawn (the first start was before `all`)");
-  // and a death before the chase puts the wall at its start again
-  const s2 = createSim(await chaseMap(), { viewW: 5000 }); collect(s2, 1, {}); s2.player.y = 5000; collect(s2, 200, {});
-  assert.ok(!s2.chase.active && s2.chase.x === 2000);
+  assert.ok(Math.abs(sim.player.x - 3 * TS) < 1, "respawned at the checkpoint");
+  assert.ok(!sim.chase.active && !sim.chase.armed && sim.chase.x === 2000, "the wall is parked again");
+  assert.equal(sim.skates[0].truck.x, 9 * TS, "the truck and the skate are back at their start"); assert.ok(!sim.player.skating);
+  collect(sim, 90, {}, all); assert.equal(count(all, "chaseStart"), 1, "nothing starts by itself");
+  const again = []; untilEvent(sim, "chaseStart", { right: true, run: true }, again);
+  assert.equal(count(again, "skateOn"), 1); assert.equal(count(again, "chaseStart"), 1);
+  assert.ok(sim.chase.active && Math.abs(gapOf(sim) - 700) < 15, `restarted ${gapOf(sim)} behind`);
+});
+
+// ---- the Maton ----
+const ARENA = { x0: 20 * TS, x1: 20 * TS + 1800 }, BOSS_X = ARENA.x1 - 450 - 220;
+const bossMap = (extra = []) => build(FLOOR(60), [{ type: "spawn", col: 17, row: 7, w: 0, h: 0 }, { type: "checkpoint", col: 17, row: CP_Y, w: 64, h: 128 },
+  { type: "boss", col: BOSS_X / TS, row: (7 * TS - 260) / TS, w: 220, h: 260, props: { kind: "maton", x0: ARENA.x0, x1: ARENA.x1 } }, ...extra]);
+const enter = (sim, all = []) => { untilEvent(sim, "bossArena", { right: true }, all, 600); return all; }; // walk past x0 + 200
+const arenaSim = async (powers) => { const sim = createSim(await bossMap(), { viewW: 5000, powers }); enter(sim); sim.bossStart(); return sim; };
+const stateLog = (sim, ms, inp = {}) => { const seq = []; for (let i = 0; i < ms / STEP; i++) { sim.step(inp, STEP); if (seq.at(-1) !== sim.boss.state) seq.push(sim.boss.state); } return seq; };
+const dropOnBoss = (sim, state) => { const b = sim.boss; b.state = state; sim.player.x = b.x + b.w / 2 - 32; sim.player.y = b.y - 120; sim.player.vy = 900; sim.player.vx = 0; sim.player.safe = 0; collect(sim, 6, {}); };
+
+test("the Maton: the arena locks when he crosses x0 + 200; he waits in intro until bossStart, and the walls hold the player in", async () => {
+  const sim = createSim(await bossMap(), { viewW: 5000 }), all = [];
+  assert.deepEqual(Object.keys(sim.boss), ["x", "y", "w", "h", "hp", "maxHp", "state", "dir", "arena"]);
+  assert.deepEqual({ ...sim.boss, arena: { ...sim.boss.arena } }, { x: BOSS_X + 35, y: 7 * TS - 220, w: 150, h: 220, hp: 3, maxHp: 3, state: "intro", dir: -1, arena: { x0: ARENA.x0, x1: ARENA.x1, locked: false } });
+  collect(sim, 10, { right: true }, all); assert.equal(count(all, "bossArena"), 0);
+  enter(sim, all); assert.equal(count(all, "bossArena"), 1); assert.ok(sim.player.x > ARENA.x0 + 200 && sim.boss.arena.locked);
+  const x0 = sim.boss.x; collect(sim, 180, {}, all); assert.equal(sim.boss.x, x0); assert.equal(sim.boss.state, "intro", "nothing moves until the page says so");
+  collect(sim, 200, { left: true }, all); assert.ok(sim.player.x >= ARENA.x0 - 1, `the left wall holds ${sim.player.x}`);
+  sim.player.x = ARENA.x1 - 400; collect(sim, 200, { right: true }, all); assert.ok(sim.player.x + 64 <= ARENA.x1 + 1, `the right wall holds ${sim.player.x}`);
+  assert.equal(count(all, "bossArena"), 1); assert.equal(sim.lives, 3, "he walks through a boss that has not started");
+  sim.bossStart(); assert.equal(sim.boss.state, "walk");
+});
+
+test("the Maton walks, winds up for 600 ms, charges straight into the wall and is stunned for 1800 ms there", async () => {
+  const sim = await arenaSim(); sim.player.safe = 1e9; sim.player.x = ARENA.x0 + 250; // he stands near the left wall: the charge goes left
+  const all = []; const seq = [];
+  for (let i = 0; i < 600 && sim.boss.state !== "stunned"; i++) { collect(sim, 1, {}, all); if (seq.at(-1) !== sim.boss.state) seq.push(sim.boss.state); }
+  assert.deepEqual(seq, ["walk", "windup", "charge", "stunned"]);
+  assert.equal(sim.boss.x, ARENA.x0); assert.equal(count(all, "bossStun"), 1); assert.equal(sim.boss.dir, -1);
+  assert.equal(sim.lives, 3);
+  const t0 = sim.timeMs; while (sim.boss.state === "stunned") collect(sim, 1, {}, all);
+  assert.ok(Math.abs(sim.timeMs - t0 - 1800) < 2 * STEP, `stunned ${sim.timeMs - t0} ms`); assert.equal(sim.boss.state, "walk");
+  const w = await arenaSim(); w.player.safe = 1e9; let t1 = 0; while (w.boss.state === "walk") { w.step({}, STEP); t1++; } let t2 = 0; while (w.boss.state === "windup") { w.step({}, STEP); t2++; }
+  assert.ok(Math.abs(t2 * STEP - 600) < 2 * STEP, `wind-up ${t2 * STEP}`);
+});
+
+test("stomping him only hurts him while he is stunned; otherwise he just bounces the player", async () => {
+  const sim = await arenaSim(); sim.player.x = ARENA.x0 + 250; sim.player.safe = 1e9;
+  const none = []; dropOnBoss(sim, "walk"); // the sim moves him a little: put the player right above
+  const b = sim.boss; sim.player.x = b.x + b.w / 2 - 32; sim.player.y = b.y - 100; sim.player.vy = 900; sim.player.safe = 0; collect(sim, 8, {}, none);
+  assert.equal(b.hp, 3); assert.equal(b.state, "walk"); assert.equal(sim.lives, 3); assert.equal(count(none, "bossHit"), 0); assert.ok(sim.player.vy < 0 || sim.player.y < b.y - 20, "bounced off");
+  const hits = []; sim.player.safe = 0; sim.boss.state = "stunned"; sim.player.x = b.x + b.w / 2 - 32; sim.player.y = b.y - 100; sim.player.vy = 900; collect(sim, 8, {}, hits);
+  assert.equal(b.hp, 2); assert.equal(b.state, "hurt"); assert.deepEqual(hits.filter((e) => e.type === "bossHit").map((e) => e.hp), [2]); assert.equal(sim.lives, 3);
+  const th = []; sim.player.x = b.x + b.w / 2 - 32; sim.player.y = b.y - 100; sim.player.vy = 900; collect(sim, 8, {}, th); assert.equal(b.hp, 2, "hurt state: no more damage"); assert.equal(count(th, "bossHit"), 0);
+});
+
+test("touching him from the side hurts the player unless he is stunned or hurt; a lost life resets him at the arena checkpoint", async () => {
+  const sim = await arenaSim(); const b = sim.boss;
+  sim.player.x = b.x + b.w / 2 - 32; sim.player.y = b.y - 100; sim.player.vy = 900; sim.player.safe = 0; b.state = "stunned"; collect(sim, 8, {}); assert.equal(b.hp, 2); // one hit first
+  b.state = "stunned"; sim.player.x = b.x - 40; sim.player.y = 7 * TS - 88; sim.player.vy = 0; sim.player.safe = 0; collect(sim, 6, {});
+  assert.equal(sim.lives, 3, "a stunned boss is harmless on the side");
+  b.state = "walk"; sim.player.x = b.x - 40; sim.player.y = 7 * TS - 88; sim.player.safe = 0; const all = collect(sim, 6, {});
+  assert.equal(count(all, "hurt"), 1); assert.equal(sim.lives, 2);
+  for (let i = 0; i < 200 && !(sim.state === "play" && sim.lives === 2 && sim.boss.state === "intro"); i++) collect(sim, 1, {});
+  assert.equal(sim.state, "play"); assert.ok(Math.abs(sim.player.x - 17 * TS) < 1, "back at the arena checkpoint");
+  assert.deepEqual({ hp: sim.boss.hp, state: sim.boss.state, locked: sim.boss.arena.locked }, { hp: 3, state: "intro", locked: false });
+  const again = enter(sim); assert.equal(count(again, "bossArena"), 1, "a fresh bossArena");
+});
+
+test("three stomps while he is stunned finish him: bossDefeated once, state gone, the walls open", async () => {
+  const sim = await arenaSim(), all = [];
+  for (let k = 0; k < 3; k++) { const b = sim.boss; b.state = "stunned"; sim.player.safe = 0; sim.player.x = b.x + b.w / 2 - 32; sim.player.y = b.y - 100; sim.player.vy = 900; collect(sim, 8, {}, all); }
+  assert.deepEqual(all.filter((e) => e.type === "bossHit").map((e) => e.hp), [2, 1, 0]);
+  assert.equal(count(all, "bossDefeated"), 1); assert.equal(sim.boss.state, "gone"); assert.equal(sim.boss.hp, 0); assert.equal(sim.boss.arena.locked, false);
+  sim.player.safe = 1e9; sim.player.x = ARENA.x0 + 100; sim.player.y = 7 * TS - 88; collect(sim, 60, { left: true }); assert.ok(sim.player.x < ARENA.x0 - 100, "he can leave");
+  collect(sim, 60, { right: true }, all); assert.equal(count(all, "bossDefeated"), 1); assert.equal(count(all, "bossArena"), 0);
+});
+
+test("the Maton gets faster with every hit (x1.25 per lost hp)", async () => {
+  const dist = async (hurtHp) => { const sim = await arenaSim(); sim.player.safe = 1e9; sim.player.x = ARENA.x0 + 100; sim.boss.hp = 3 - hurtHp; const x = sim.boss.x; collect(sim, 30, {}); return x - sim.boss.x; };
+  const a = await dist(0), b = await dist(2); assert.ok(Math.abs(b / a - 1.25 ** 2) < 0.05, `${b / a}`);
+});
+
+// ---- the timed climb ----
+const climbMap = async (extra = [], rows) => createSim(await build(rows ?? FLOOR(40).map((r, i) => (i === 3 ? "......###" + ".".repeat(31) : r)), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 },
+  { type: "climb", col: 5, row: 5, w: 3 * TS, h: 2 * TS }, { type: "goal", col: 7, row: 2, w: TS, h: TS }, ...extra]), { viewW: 5000 }); // trigger x 480..768, bottom = the street (672); a ledge at y 288 holds the goal
+const onLedge = (sim) => { sim.player.x = 6 * TS + 20; sim.player.y = 3 * TS - 88 - 4; sim.player.vx = 0; sim.player.vy = 0; }; // the left part of the ledge, clear of the goal
+const toLedge = (sim) => { sim.player.x = 7 * TS + 16; sim.player.y = 3 * TS - 88 - 4; sim.player.vx = 0; sim.player.vy = 0; };
+
+test("the climb: entering the trigger (gate open) starts it at the street level; after the lead the static rises CLIMB_SPEED per second", async () => {
+  const sim = await climbMap([], undefined), all = [];
+  assert.deepEqual({ ...sim.climb }, { active: false, y: 672, speed: 0, done: false }); assert.deepEqual(Object.keys(sim.climb), ["active", "y", "speed", "done"]);
+  untilEvent(sim, "climbStart", { right: true }, all, 600); assert.equal(count(all, "climbStart"), 1); assert.ok(sim.climb.active && sim.climb.y === 672);
+  const run2 = []; onLedge(sim);
+  const t0 = sim.timeMs; while (sim.timeMs - t0 < CLIMB_LEAD_MS - 100) collect(sim, 1, {}, run2); assert.equal(sim.climb.y, 672, "waits at the street during the lead"); assert.equal(sim.climb.speed, 0);
+  collect(sim, 30, {}, run2); const y1 = sim.climb.y; collect(sim, 60, {}, run2);
+  assert.ok(Math.abs((y1 - sim.climb.y) - CLIMB_SPEED) < 3, `rose ${y1 - sim.climb.y} in a second`); assert.equal(sim.climb.speed, CLIMB_SPEED);
+  assert.equal(count(run2, "climbFail"), 0);
+});
+
+test("with the gate shut the trigger does nothing", async () => {
+  const sim = await climbMap([{ type: "gate", col: 30, row: 4, h: 3 * TS }, { type: "frame", col: 35, row: 6 }]);
+  const all = collect(sim, 300, { right: true }); assert.ok(sim.player.x > 480); assert.equal(count(all, "climbStart"), 0); assert.ok(!sim.climb.active);
+});
+
+test("the static reaching his feet: climbFail, back standing at the base, no life lost, a safe window; it restarts after leaving and coming back, or after 1500 ms standing in the trigger", async () => {
+  const sim = await climbMap(), all = [];
+  untilEvent(sim, "climbStart", { right: true }, all, 600); onLedge(sim);
+  untilEvent(sim, "climbFail", {}, all, 900); // let the static come: lead 1.5 s + 384 / 110 = 5 s
+  assert.equal(count(all, "climbFail"), 1); assert.equal(sim.lives, 3); assert.ok(!all.some((e) => e.type === "hurt"));
+  const p = sim.player; assert.ok(p.x >= 480 && p.x + p.w <= 768, "in the trigger"); assert.ok(Math.abs(p.y + p.h - 672) < 2, "on the street"); assert.ok(p.safe > 0 || sim.timeMs > 0);
+  assert.deepEqual({ ...sim.climb }, { active: false, y: 672, speed: 0, done: false });
+  // after the fail he stands in the trigger: it starts again on its own after 1500 ms
+  const s2 = await climbMap(), a2 = []; untilEvent(s2, "climbStart", { right: true }, a2, 600); onLedge(s2);
+  untilEvent(s2, "climbFail", {}, a2, 900); const tf = s2.timeMs, b = []; untilEvent(s2, "climbStart", {}, b, 200);
+  assert.equal(count(b, "climbStart"), 1); assert.ok(Math.abs(s2.timeMs - tf - CLIMB_RESTART_MS) < 3 * STEP, `restarted after ${s2.timeMs - tf} ms`);
+  // leaving and coming back restarts at once
+  const s3 = await climbMap(), a3 = []; untilEvent(s3, "climbStart", { right: true }, a3, 600); onLedge(s3);
+  untilEvent(s3, "climbFail", {}, a3, 900); collect(s3, 20, {}, []); const out = []; collect(s3, 90, { right: true }, out); assert.ok(s3.player.x > 768 && !s3.climb.active && count(out, "climbStart") === 0);
+  const back = []; untilEvent(s3, "climbStart", { left: true }, back, 200); assert.equal(count(back, "climbStart"), 1); 
+});
+
+test("reaching the goal ends the climb: done, the static stops", async () => {
+  const sim = await climbMap(), all = [];
+  untilEvent(sim, "climbStart", { right: true }, all, 600); toLedge(sim); collect(sim, 30, {}, all);
+  assert.equal(sim.state, "won"); assert.ok(sim.climb.done && !sim.climb.active); assert.equal(count(all, "climbFail"), 0);
 });

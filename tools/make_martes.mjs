@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { buildingOf, partsOf } from "../game/martes-parts.mjs";
 
 // The chase (act 2, tramo 3) needs a long street: everything from SPLIT on moves right by D, and the new stretch SPLIT..SPLIT+D is built below.
-const T = 96, FLOOR = 672, SPLIT = 10380, D = 200 * T, COLS = 165 + D / T, ROWS = 9, W = COLS * T, TOWER_X = 14800 + D;
+const T = 96, FLOOR = 672, SPLIT = 10380, D = 200 * T, D2 = 25 * T, COLS = 165 + D / T + D2 / T, ROWS = 9, W = COLS * T, E = D + D2, TOWER_X = 14800 + E; // E: everything after the boss arena (x0 13500 + D .. x1 15300 + D) moves right by D2 as well
 const objs = [];
 let nid = 1;
 const add = (type, x, y, w, h, props) => {
@@ -23,7 +23,7 @@ const LAYOUT = [
   ["diner1", "diner", 2, 700], ["barber1", "barber", 1, 1536], ["soda1", "soda", 1, 2191], ["house1", "house50", 2, 3004],
   ["hardware1", "hardware", 2, 3874], ["flatsA", "flats50", 1, 4408], ["hotelA", "hotel50", 1, 5173], ["cinema", "cinema50", 1, 5868],
   ["flatsB", "flats50", 3, 6881], ["house2", "house50", 5, 10400 + D], ["barber2", "barber", 2, 10930 + D], ["diner2", "diner", 3, 11700 + D],
-  ["house3", "house50", 8, 12400 + D], ["gateHouse", "hardware", 2, 13700 + D], ["towerA", "hotel50", 2, 14380 + D], ["towerClock", "clocktower", 0, 14800 + D],
+  ["house3", "house50", 8, 12400 + D], ["gateHouse", "hardware", 2, 13700 + E], ["towerA", "hotel50", 2, 14380 + E], ["towerClock", "clocktower", 0, 14800 + E],
   // landmarks along the chase street (their awnings bounce; the obstacles below keep well clear of them)
   ["chaseDiner", "diner", 4, 14000], ["chaseBarber", "barber", 3, 18600], ["chaseHardware", "hardware", 3, 23400], ["chaseSoda", "soda", 4, 27300],
 ];
@@ -52,7 +52,7 @@ add("npc", 7500, FLOOR - 170, 110, 170, { line: "mailman" });
 add("decor", 9400, FLOOR - 120, 250, 120, { kind: "bench" });
 add("decor", 11500 + D, FLOOR - 100, 70, 100, { kind: "hydrant" });
 add("npc", 13200 + D, FLOOR - 170, 110, 170, { line: "flyer" });
-add("decor", 13450 + D, FLOOR - 120, 250, 120, { kind: "bench" });
+add("decor", 13450 + E, FLOOR - 120, 250, 120, { kind: "bench" });
 
 // moving platforms (properties as sim.mjs reads them; the rect is where he stands)
 const LIFT_Y = FLOOR - 22, RANGE = -420;
@@ -63,15 +63,16 @@ add("slide", 2696, part("soda1", 0).y, 200, 20, { dx: 60, period: 3500, hold: 80
 add("slide", 5668, part("cinema", 0).y, 200, 20, { dx: -60, period: 4000, hold: 900 }); // and one off the cinema roof towards the hotel
 add("sag", 1236, part("diner1", 0).y - 12, 300, 12, { sag: 40 }); // clothesline from the diner roof to the barber wall
 for (const [x, y] of [[6480, FLOOR - 150], [6610, FLOOR - 300], [6740, FLOOR - 450]]) add("crumble", x, y, 120, 34, { delay: 600, respawn: 3000 }); // flower boxes up to the flats roof
-const TRUCK_X = 8100, TO_X = 9900;
-const truck = add("truck", TRUCK_X, FLOOR - 194, 270, 24, { toX: TO_X, speed: 300, trigger: 900 });
-add("skate", 7850, FLOOR - 24, 90, 24, { truck: truck.id });
+// the skate that starts the chase: right after checkpoint 3 (10360); the truck pulls him over the first chase stretch
+const SKATE_X = 10620, TRUCK_X = 10850, TO_X = 13300;
+const truck = add("truck", TRUCK_X, FLOOR - 194, 270, 24, { toX: TO_X, speed: 560, trigger: 450 });
+add("skate", SKATE_X, FLOOR - 24, 90, 24, { truck: truck.id });
 
 // traps: street trenches (gaps in the ground layer: [first column, width in tiles]), electric puddles on the street, and lightning bolts over three tower balconies
 // 3552..3840 (between the house and the hardware store), 5664..5856 (hotel / cinema), then five along the chase street and 11232..11424 (+D, before the swing sign)
 const CHASE_TRENCHES = [[126, 2], [170, 3], [212, 2], [258, 3], [300, 2]];
 const TRENCHES = [[37, 3], [59, 2], ...CHASE_TRENCHES, [117 + D / T, 2]];
-for (const [x, offset] of [[1260, 0], [1880, 800], [14190 + D, 1500]]) add("hazard", x, FLOOR - 24, 160, 24, { kind: "spark", period: 2400, on: 1100, offset, warn: 800 }); // the middle one sits under the street frame
+for (const [x, offset] of [[1260, 0], [1880, 800], [14190 + E, 1500]]) add("hazard", x, FLOOR - 24, 160, 24, { kind: "spark", period: 2400, on: 1100, offset, warn: 800 }); // the middle one sits under the street frame
 [[2, 0], [4, 1400], [6, 2800]].forEach(([i, offset]) => { const q = B.towerClock.parts[i]; add("hazard", q.x, q.y - 200, q.w, 200, { kind: "bolt", period: 4200, on: 700, offset, warn: 1000 }); }); // balconies of floors 4, 2 and 0: the ones between are safe
 
 // reels: lines along roofs, arcs over gaps, trails up the fire escapes
@@ -82,10 +83,11 @@ const CHASE_SPARKS = [[12900, 400], [17300, 1200], [21300, 1600], [25500, 2000],
 for (const [x, offset] of CHASE_SPARKS) add("hazard", x, FLOOR - 24, 160, 24, { kind: "spark", period: 2400, on: 1100, offset, warn: 800 });
 const CHASE_ENEMIES = [11300, 15700, 19900, 22000, 26200];
 for (const x of CHASE_ENEMIES) add("enemy", x, FLOOR - 96, 96, 96);
-// checkpoints (64 x 128 on the street): the start of the roofs, back on the street after them, just before the chase, in front of the gate
-const CHECKPOINTS = [4700, 7440, 10360, 13780 + D];
+// checkpoints (64 x 128 on the street): the start of the roofs, back on the street after them, just before the chase, the boss arena entrance, in front of the gate
+const ARENA_X0 = 13500 + D, ARENA_X1 = 15300 + D;
+const CHECKPOINTS = [4700, 7440, 10360, 13300 + D, 13780 + E];
 for (const x of CHECKPOINTS) add("checkpoint", x, FLOOR - 128, 64, 128);
-// the chaser: a static wall 300 wide, full height, that starts 700 behind him when he passes `from`
+// the chaser: a static wall 300 wide, full height; it waits 700 behind `from` and starts CHASE_DELAY_MS after he takes the skate
 const CHASE_FROM = 10600, CHASE_TO = 13100 + D;
 add("chaser", CHASE_FROM - 700 - 300, 0, 300, ROWS * T, { kind: "static", from: CHASE_FROM, to: CHASE_TO });
 const ST = FLOOR - 70;
@@ -102,8 +104,8 @@ line(8300, 3, 90, ST);
 arc(11350 + D, 3, 100, 340, 40);
 for (const [c, n] of CHASE_TRENCHES) arc(c * T + 48, 3, 100, 400, 40); // reels over each new trench
 line(13000 + D, 3, 80, ST);
-line(14795 + D, 1, 0, 560); line(14795 + D, 1, 0, 440); line(14795 + D, 1, 0, 320);
-line(15110 + D, 2, 70, 34); line(15350 + D, 1, 0, 34);
+line(14795 + E, 1, 0, 560); line(14795 + E, 1, 0, 440); line(14795 + E, 1, 0, 320);
+line(15110 + E, 2, 70, 34); line(15350 + E, 1, 0, 34);
 
 // the five frames
 const F = {
@@ -115,7 +117,7 @@ const F = {
 };
 
 // enemies: on the street (never within 6 tiles of the spawn) and on two long flat roofs
-for (const x of [2100, 7700, 8750, 10100, 12950 + D, 13350 + D]) add("enemy", x, FLOOR - 96, 96, 96);
+for (const x of [2100, 7700, 8750, 10100, 12950 + D, 13350 + E]) add("enemy", x, FLOOR - 96, 96, 96);
 add("enemy", 1000, roofTop("diner1") - 96, 96, 96);
 add("enemy", 6100, roofTop("cinema") - 96, 96, 96);
 
@@ -132,8 +134,12 @@ poster(4, B.house3.x + 8, FLOOR - 60 - 180);
 const gx = B.gateHouse.x + 330;
 add("talk", gx - 400, 384, 300, 288, { line: "gate" });
 add("gate", gx, FLOOR - 288, 96, 288);
-add("talk", 14400 + D, 384, 300, 288, { line: "tower" });
+add("talk", 14400 + E, 384, 300, 288, { line: "tower" });
 add("goal", B.towerClock.x + 252, B.towerClock.y + 56 - 96, 96, 96); // on the ledge by the spire: the lightning rod
+// the Matón (tramo 4): a parking lot arena right after the chase; he stands at its right end
+add("boss", ARENA_X1 - 450 - 220, FLOOR - 260, 220, 260, { kind: "maton", x0: ARENA_X0, x1: ARENA_X1 });
+// the climb (tramo 5): entering this trigger at the tower base, with the gate open, starts the static rising
+add("climb", B.towerClock.x - 60, FLOOR - 200, 420, 200);
 
 // ---- validation (fails loudly)
 const rect = (o) => ({ x: o.x, y: o.y, w: o.width ?? o.w, h: o.height ?? o.h });
@@ -189,8 +195,8 @@ check(g0.height === 288 && g0.width === 96 && g0.y + g0.height === FLOOR, "gate 
 check(solid.some((q) => q.x < g0.x + g0.width && g0.x < q.x + q.w && q.y + q.h <= g0.y && g0.y - (q.y + q.h) < 88), "gate can be jumped over");
 for (const b of blds) if (b.name !== "gateHouse" && b.x + b.w > g0.x - 900 && b.x < g0.x + 900 && !b.name.startsWith("tower")) check(false, `${b.name} is too near the gate (a roof route would skip it)`);
 // the truck path and its skate trigger
-const tr = of("truck")[0], sk = of("skate")[0];
-check(P(tr, "toX") - tr.x >= 1700 && P(sk, "truck") === tr.id && sk.x + sk.width < tr.x, "truck / skate");
+const tr = of("truck")[0], sk = of("skate")[0], cps0 = of("checkpoint");
+check(P(tr, "toX") - tr.x >= 1700 && P(sk, "truck") === tr.id && sk.x + sk.width < tr.x && sk.x > cps0[2].x + 64 && sk.x < CHASE_FROM + 300 && P(tr, "toX") < P(of("chaser")[0], "to"), "truck / skate: the skate starts the chase, right after checkpoint 3");
 
 // trenches: 2 or 3 tiles, away from the spawn, buildings and everything that stands on the street
 check(TRENCHES.length === 8 && CHASE_TRENCHES.length === 5, "trench count");
@@ -199,7 +205,7 @@ for (const [c, n] of TRENCHES) {
   const x0 = c * T, x1 = (c + n) * T;
   check(n >= 2 && n <= 3 && c >= 8, `trench at col ${c}`);
   for (const b of blds) check(!xover(x0, x1, b.x, b.x + b.w), `trench at ${x0} under ${b.name}`);
-  for (const o of [...of("npc"), ...of("decor"), ...of("enemy"), ...of("skate"), ...of("lift"), ...of("truck"), ...of("hazard")]) { const s = swept(o); check(!xover(x0, x1, s.x, s.x + s.w), `trench at ${x0} under a ${o.type} at ${o.x}`); }
+  for (const o of [...of("npc"), ...of("decor"), ...of("enemy"), ...of("skate"), ...of("lift"), ...of("hazard")]) { const s = swept(o); check(!xover(x0, x1, s.x, s.x + s.w), `trench at ${x0} under a ${o.type} at ${o.x}`); }
 }
 // sparks: on the floor of the street, 6+ tiles from the spawn, on solid ground and clear of what stands there
 const sparks = of("hazard").filter((o) => P(o, "kind") === "spark"), bolts = of("hazard").filter((o) => P(o, "kind") === "bolt");
@@ -208,7 +214,7 @@ check(new Set(sparks.map((o) => P(o, "offset"))).size === 8, "spark offsets must
 for (const o of sparks) {
   check(o.y + o.height === FLOOR && o.width === 160 && o.height === 24 && P(o, "period") === 2400 && P(o, "on") === 1100 && o.x > 192 + 6 * T, "spark shape at " + o.x);
   for (const [c, n] of TRENCHES) check(!xover(o.x, o.x + o.width, c * T, (c + n) * T), "spark over a trench at " + o.x);
-  for (const q of of("npc").concat(of("decor"), of("enemy"), of("skate"), of("lift"), of("truck"))) { const s = swept(q); check(!xover(o.x, o.x + o.width, s.x, s.x + s.w), `spark at ${o.x} under a ${q.type} at ${q.x}`); }
+  for (const q of of("npc").concat(of("decor"), of("enemy"), of("skate"), of("lift"))) { const s = swept(q); check(!xover(o.x, o.x + o.width, s.x, s.x + s.w), `spark at ${o.x} under a ${q.type} at ${q.x}`); }
 }
 // bolts: one over each of three tower balconies (200 up), never two at once, and the balconies between them are free
 const balconies = B.towerClock.parts.slice(2, 2 + TOWER_FLOORS);
@@ -234,16 +240,16 @@ const walkLen = route.reduce((s, x, i) => s + (i ? Math.abs(x - route[i - 1]) : 
 const pace = walkLen / 430 + 2 * 8 /* two lift rides, waiting for the basket */ + 10 /* flower boxes */ + 12 /* skate */ + 5 * 4 /* frames, looking around */ + 8 * 5 /* enemies and reels detours */ + 25 /* reading and chatting */;
 check(pace >= 90 && pace <= 260, "pacing estimate " + Math.round(pace) + " s");
 
-// checkpoints: four, on the street, away from trenches, sparks, movers and building parts, in order along the level
+// checkpoints: five, on the street, away from trenches, sparks, movers and building parts, in order along the level
 const cps = of("checkpoint"), chaser = of("chaser")[0];
-check(cps.length === 4 && cps.every((o, i) => o.width === 64 && o.height === 128 && o.y + o.height === FLOOR && (!i || o.x > cps[i - 1].x)), "checkpoint shape / order");
+check(cps.length === 5 && cps.every((o, i) => o.width === 64 && o.height === 128 && o.y + o.height === FLOOR && (!i || o.x > cps[i - 1].x)), "checkpoint shape / order");
 for (const o of cps) {
   for (const [c, n] of TRENCHES) check(!xover(o.x, o.x + o.width, c * T, (c + n) * T), "checkpoint over a trench at " + o.x);
   for (const q of [...of("lift"), ...of("truck"), ...of("swing")]) check(!ov(swept(q), rect(o)), `checkpoint at ${o.x} in the way of a ${q.type} at ${q.x}`);
   for (const q of [...of("hazard").filter((h) => P(h, "kind") === "spark"), ...of("enemy")]) check(!xover(o.x - 150, o.x + o.width + 150, q.x, q.x + q.width), `checkpoint at ${o.x} too near a ${q.type} at ${q.x}`);
   for (const q of all) check(!ov(rect(o), q), `checkpoint at ${o.x} overlaps a part of ${q.b}`);
 }
-check(cps[0].x < lift1.x && cps[1].x > B.flatsB.x + B.flatsB.w && cps[2].x < CHASE_FROM && cps[2].x > CHASE_FROM - 600 && cps[3].x > CHASE_TO && cps[3].x < g0.x, "checkpoint placement");
+check(cps[0].x < lift1.x && cps[1].x > B.flatsB.x + B.flatsB.w && cps[2].x < CHASE_FROM && cps[2].x > CHASE_FROM - 600 && cps[3].x > CHASE_TO && cps[3].x + 64 < ARENA_X0 - 100 && cps[4].x > ARENA_X1 && cps[4].x < g0.x, "checkpoint placement");
 // the chase: wall 300 x full height behind the trigger, ends before the gate area, with trenches, sparks and enemies inside it
 check(chaser.width === 300 && chaser.height === ROWS * T && chaser.x + 300 + 700 === P(chaser, "from") && P(chaser, "kind") === "static", "chaser shape");
 const inChase = (x) => x > P(chaser, "from") && x < P(chaser, "to");
@@ -255,6 +261,17 @@ marks.forEach((x, i) => { if (i) check(x - marks[i - 1] <= 3000, `empty stretch 
 // each obstacle is far from every awning (the bounce parts) so a runner's jump never lands on one by accident
 for (const x of [...CHASE_SPARKS.map(([x]) => x), ...CHASE_ENEMIES]) for (const q of all.filter((q) => q.type === "bounce")) check(!xover(x - 700, x + 160 + 700, q.x, q.x + q.w), `obstacle at ${x} within 700 of an awning of ${q.b}`);
 for (const [c, n] of CHASE_TRENCHES) for (const q of all.filter((q) => q.type === "bounce")) check(!xover(c * T - 700, (c + n) * T + 700, q.x, q.x + q.w), `trench at col ${c} within 700 of an awning of ${q.b}`);
+
+// the boss arena: 1800 wide, flat street, no building, trench, spark, enemy or mover inside, the boss inside it; the climb trigger is at the tower base on the street
+const boss = of("boss")[0], arena = { x: P(boss, "x0"), w: P(boss, "x1") - P(boss, "x0"), y: 0, h: ROWS * T };
+check(of("boss").length === 1 && P(boss, "kind") === "maton" && boss.width === 220 && boss.height === 260 && boss.y + boss.height === FLOOR, "boss shape");
+check(arena.w >= 1700 && arena.w <= 1900 && boss.x > P(boss, "x0") + 900 && boss.x + boss.width < P(boss, "x1"), "arena size / boss position");
+check(arena.x > CHASE_TO && arena.x + arena.w < g0.x - 400, "arena between the chase and the gate");
+for (const b of blds) check(!xover(arena.x - 300, arena.x + arena.w + 300, b.x, b.x + b.w), `${b.name} inside the boss arena`);
+for (const [c, n] of TRENCHES) check(!xover(arena.x - 300, arena.x + arena.w + 300, c * T, (c + n) * T), "trench in the boss arena");
+for (const o of [...of("npc"), ...of("decor"), ...of("enemy"), ...of("hazard"), ...of("frame"), ...of("reel"), ...of("checkpoint").filter((q) => q.x > arena.x)]) check(!xover(arena.x, arena.x + arena.w, o.x, o.x + o.width), `${o.type} at ${o.x} inside the boss arena`);
+const cl = of("climb")[0];
+check(of("climb").length === 1 && cl.y + cl.height === FLOOR && cl.x <= B.towerClock.x && cl.x + cl.width > B.towerClock.x + 200, "climb trigger at the tower base");
 
 // ---- write
 const trench = (c) => TRENCHES.some(([c0, n]) => c >= c0 && c < c0 + n);
