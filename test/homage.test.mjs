@@ -36,3 +36,13 @@ test("plugin.js: TMDB pictures it trusts; tastes only after a press", async () =
   globalThis.kino.library = { stats: async () => { throw Object.assign(new Error("off"), { code: "permission_denied" }); } };
   assert.equal(await web_tastes({}, { action: true }), null);
 });
+
+test("plugin.js: the shelf of watched films, only after a press, with TMDB covers it trusts", async () => {
+  globalThis.kino = {
+    tmdb: async (path) => ({ "/movie/1": { poster_path: "/a.jpg" }, "/tv/2": { poster_path: "../x" } })[path] ?? {},
+    library: { watched: async () => [{ title: "Film A", kind: "movie", ids: { tmdb: 1 } }, { title: "Show B", kind: "series", ids: { tmdb: 2 } }, { title: "Film A", kind: "movie", ids: { tmdb: 1 } }, { title: "No ids", kind: "movie", ids: {} }] },
+  };
+  const { web_shelf } = await import("../plugin.js");
+  assert.equal(await web_shelf({}, { action: false }), null);
+  assert.deepEqual(await web_shelf({}, { action: true }), [{ title: "Film A", poster: "https://image.tmdb.org/t/p/w154/a.jpg" }, { title: "Show B", poster: null }, { title: "No ids", poster: null }]);
+});

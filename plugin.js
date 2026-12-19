@@ -44,3 +44,32 @@ export async function web_tastes(arg, ctx) {
     return { genres: [], titles: (Array.isArray(seen) ? seen : []).map((t) => name(t && t.title)).filter(Boolean).slice(0, 5) };
   } catch (e) { return null; } // permission_denied (switched off), rate_limited...
 }
+
+/**
+ * The person's own shelf of films for the title screen: up to 10 of what the active profile watched lately, newest first,
+ * { title, poster } with poster a small TMDB picture address (or null). Kino gives the library only right after the person's
+ * own press (ctx.action), never 18+ titles nor other profiles; otherwise, or when switched off, null.
+ */
+export async function web_shelf(arg, ctx) {
+  if (!ctx || !ctx.action || typeof kino.library !== "object") return null;
+  const IMG = "https://image.tmdb.org/t/p/w154";
+  try {
+    const seen = await kino.library.watched({ limit: 20 });
+    const out = [];
+    for (const t of Array.isArray(seen) ? seen : []) {
+      const title = typeof t?.title === "string" ? t.title.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+      const id = Number(t?.ids?.tmdb);
+      if (!title || out.some((o) => o.title === title)) continue;
+      let poster = null;
+      if (Number.isInteger(id) && id > 0 && typeof kino.tmdb === "function") {
+        try {
+          const m = await kino.tmdb(`/${t.kind === "series" ? "tv" : "movie"}/${id}`, {});
+          if (typeof m?.poster_path === "string" && /^\/[\w-]+\.(jpg|png)$/.test(m.poster_path)) poster = IMG + m.poster_path;
+        } catch (e) { /* a case without its cover */ }
+      }
+      out.push({ title, poster });
+      if (out.length === 10) break;
+    }
+    return out;
+  } catch (e) { return null; }
+}
