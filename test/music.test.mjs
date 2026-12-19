@@ -22,7 +22,7 @@ test("A4 is 440 Hz and octaves double", () => {
 
 test("a song renders to one loop of audible, unclipped samples, the same every time, and wraps as a WAV", () => {
   const a = renderSong(SONGS.martes), b = renderSong(SONGS.martes);
-  assert.equal(a.length, steps(SONGS.martes) * Math.round((22050 * 30) / SONGS.martes.bpm));
+  assert.equal(a.length, steps(SONGS.martes) * Math.round((22050 * 60) / (SONGS.martes.bpm * (SONGS.martes.div ?? 2))));
   let peak = 0, energy = 0; for (const v of a) { peak = Math.max(peak, Math.abs(v)); energy += v * v; }
   assert.ok(peak <= 0.9 + 1e-6 && peak > 0.2, `peak ${peak}`);
   assert.ok(energy / a.length > 0.003, "audible");
