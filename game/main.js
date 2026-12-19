@@ -749,7 +749,7 @@ const play = (() => {
     power: [[ROLLO, "Rebobinar: retrocedes 3 segundos. Y si caes o te golpean, rebobina solo mientras tengas carga. Cada 10 latas, una carga más.", "Rewind: you go back 3 seconds. And if you fall or get hit, it rewinds by itself while you have charge. Every 10 reels, one more charge."],
       [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
   };
-  let sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, homage = null;
+  let camY = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, homage = null;
   const fog = smoke({ max: 220 }), WIND = 70, VENTS = [1700, 4300, 7600, 10400, 13100];
   const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en] of LINES[id]) await box.say(who, t({ es, en })); }); return talking; };
   /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time. */
@@ -817,7 +817,7 @@ const play = (() => {
   }
   return {
     async enter() {
-      sim?.dispose();
+      sim?.dispose(); camY = 0;
       sim = createSim(map, { viewW: view.viewW, parts: partsOf, powers: { rewind: !!powers.rewind, rewindCharges: 3 } }); box.close();
       prevJump = true; prevRewind = false; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; nextBolt = 4000; finale = null; hands = 0; color = 0;
       bubbles = []; idleT = 0; nextWhisper = 6000; reading = null;
@@ -852,6 +852,8 @@ const play = (() => {
       rollo.x += (p.x + p.w / 2 - p.facing * 110 - 45 - rollo.x) * Math.min(1, dt / 220);
       rollo.y += (p.y - 70 + Math.sin(clock / 260) * 10 - rollo.y) * Math.min(1, dt / 220);
       flash = Math.max(0, flash - dt);
+      // The camera looks up when he climbs high: the level is one screen tall, the roofs reach its top edge.
+      camY += (Math.min(0, Math.max(-520, p.y - 330)) - camY) * Math.min(1, dt / 160);
       // Rollo fills a pause with a movie fact; the static monsters whisper now and then.
       idleT = p.grounded && Math.abs(p.vx) < 10 && !box.open && !reading ? idleT + dt : 0;
       if (idleT > 7000) { idleT = -20000; pass(voices.rollo?.(), rollo.x + 45, rollo.y, 6000); }
@@ -878,20 +880,20 @@ const play = (() => {
     },
     draw() {
       if (!sim) return;
-      const cx = snap(sim.cam.x), W = view.viewW, P0 = sim.player;
+      const cx = snap(sim.cam.x), cy = snap(camY), W = view.viewW, P0 = sim.player;
       const vis = (o, m = 100) => o.x + (o.w ?? o.width ?? 0) > cx - m && o.x < cx + W + m;
       drawStorm();
       MARTES_LANES.forEach((lane, i) => { // the far town and the street's lamps and cars: scenery
         if (lane.name === "buildings") return;
-        const x0 = cx * lane.factor, lift = lane.factor === 1 ? 54 : 0;
+        const x0 = cx * lane.factor, lift = (lane.factor === 1 ? 54 : 0) - cy * (lane.factor === 1 ? 1 : 0.35);
         for (const o of town.visible(i, x0 - AHEAD, x0 + W + AHEAD)) {
           if (lane.factor === 1 && o.x + o.w > TOWER_X - 80) continue;
           if (o.x < x0 + W && o.x + o.w > x0) blit(o, o.x - x0, o.y + lift); else if (o.img || spare-- > 0) ensure(o);
         }
         if (i === 0 && flash > 0) { ctx.globalAlpha = 0.9; blit(thing.bolt, boltX - 60, -40); ctx.globalAlpha = 1; }
       });
-      blit(thing.clocktower, TOWER_X - cx, TOWER_Y);
-      ctx.save(); ctx.translate(snap(CLOCK.x - cx), snap(CLOCK.y)); ctx.fillStyle = INK;
+      blit(thing.clocktower, TOWER_X - cx, TOWER_Y - cy);
+      ctx.save(); ctx.translate(snap(CLOCK.x - cx), snap(CLOCK.y - cy)); ctx.fillStyle = INK;
       for (const [len, turns, width] of [[48, 0.62 + hands * 1.38, 10], [66, -0.25 + hands * 1.25 * 12, 7]]) { ctx.save(); ctx.rotate(turns * Math.PI * 2); ctx.fillRect(-width / 2, -len, width, len); ctx.restore(); }
       ctx.fillRect(-9, -9, 18, 18); ctx.restore();
       // A night haze over the far town, grey until the frames come back.
@@ -899,13 +901,13 @@ const play = (() => {
       if (color < 0.99) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = `grayscale(${(0.92 * (1 - color)).toFixed(2)})`; ctx.drawImage(canvas, 0, 0); ctx.restore(); }
       // The town he climbs: half grey while the Static wins, with a thin light on every edge he can stand on.
       if (color < 0.99) ctx.filter = `grayscale(${(0.55 * (1 - color)).toFixed(2)})`;
-      for (const b of buildings) if (vis(b)) blit(b, b.x - cx, b.y);
-      for (const d of decor) if (vis(d.o)) blit(d.t, d.o.x - cx, d.o.y + d.o.height - d.t.h);
+      for (const b of buildings) if (vis(b)) blit(b, b.x - cx, b.y - cy);
+      for (const d of decor) if (vis(d.o)) blit(d.t, d.o.x - cx, d.o.y + d.o.height - d.t.h - cy);
       ctx.filter = "none";
       ctx.fillStyle = "rgba(255,240,200,0.35)";
-      for (const b of sim.buildings) for (const q of b.parts) if (vis(q)) ctx.fillRect(snap(q.x - cx), snap(q.y + (q.squash ? q.squash * 10 : 0)), snap(q.w), 1 / view.art);
-      map.draw(ctx, { x: cx, y: 0, w: W, h: H });
-      ctx.save(); ctx.translate(-cx, 0);
+      for (const b of sim.buildings) for (const q of b.parts) if (vis(q)) ctx.fillRect(snap(q.x - cx), snap(q.y - cy + (q.squash ? q.squash * 10 : 0)), snap(q.w), 1 / view.art);
+      map.draw(ctx, { x: cx, y: cy, w: W, h: H });
+      ctx.save(); ctx.translate(-cx, -cy);
       for (const p of posters) if (vis(p.o)) {
         const { x, y } = p.o;
         ctx.fillStyle = INK; ctx.fillRect(snap(x - 8), snap(y - 8), 136, 196); ctx.fillStyle = "#ffc53d"; ctx.fillRect(snap(x - 4), snap(y - 4), 128, 188);
@@ -925,8 +927,8 @@ const play = (() => {
       // Once the gate is open, the way up is shown: the rod beats with light and an arrow bounces over the tower's basket.
       const upLift = sim.movers.find((m) => m.type === "lift" && m.obj.x > TOWER_X - 400);
       if (!sim.gate && sim.goal && !finale && upLift && P0.x > TOWER_X - 1600 && Math.floor(clock / 400) % 2 === 0)
-        drawText("⬆", upLift.x + upLift.w / 2 - cx, Math.min(upLift.y - 60, 620) - Math.abs(Math.sin(clock / 180)) * 30, 90, "center", "#ffe27a");
-      ctx.save(); ctx.translate(-cx, 0);
+        drawText("⬆", upLift.x + upLift.w / 2 - cx, Math.min(upLift.y - 60, 620) - cy - Math.abs(Math.sin(clock / 180)) * 30, 90, "center", "#ffe27a");
+      ctx.save(); ctx.translate(-cx, -cy);
       const reel = REELS[Math.floor(clock / 110) % REELS.length];
       for (const k of sim.coinList) if (!k.got && vis(k)) blit(reel, k.x, k.y);
       for (const f of sim.frameList) if (!f.got && vis(f)) blit(thing.frame, f.x, f.y + Math.round(Math.sin(clock / 300 + f.x) * 6));
@@ -942,7 +944,7 @@ const play = (() => {
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "rgba(190,205,235,0.55)";
       const drops = finale ? 0 : Math.round((50 + (1 - color) * 70) * weather.rain);
       for (let i = 0; i < drops; i++) { const x = (i * 97 + clock * 0.05 + (cx * view.art)) % (canvas.width + 20), y = (i * 53 + clock * 0.4) % canvas.height; ctx.fillRect(Math.floor(canvas.width - x), Math.floor(y), 1, 5); }
-      if (!finale) { ctx.fillStyle = "rgba(210,220,245,0.6)"; const fy = Math.round(676 * view.art), tick = Math.floor(clock / 90); for (let i = 0; i < 14 * weather.rain; i++) { const x = (i * 211 + tick * 97 * (i + 1)) % canvas.width; ctx.fillRect(x - 1, fy - 1, 1, 1); ctx.fillRect(x + 1, fy - 1, 1, 1); ctx.fillRect(x, fy, 1, 1); } }
+      if (!finale) { ctx.fillStyle = "rgba(210,220,245,0.6)"; const fy = Math.round((676 - cy) * view.art), tick = Math.floor(clock / 90); for (let i = 0; i < 14 * weather.rain; i++) { const x = (i * 211 + tick * 97 * (i + 1)) % canvas.width; ctx.fillRect(x - 1, fy - 1, 1, 1); ctx.fillRect(x + 1, fy - 1, 1, 1); ctx.fillRect(x, fy, 1, 1); } }
       if (flash > 0) { ctx.fillStyle = `rgba(255,255,240,${Math.min(0.7, flash / 220)})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
       // Rewinding: a tape going back, with tracking lines.
       if (sim.rewind.active) {
@@ -955,15 +957,15 @@ const play = (() => {
       glow.lights.clear();
       glow.set("lights", { ambient: flash > 0 ? 1 : 0.5 + 0.42 * color });
       const light = (x, y, radius, c, intensity = 1) => glow.lights.add({ x, y, radius, color: c, intensity });
-      light(P0.x + P0.w / 2 - cx, P0.y - 30, 220, "#9fc4ff", 0.55);
-      light(rollo.x + 45 - cx, rollo.y + 45, 150, "#ffd98a", 0.8);
-      for (const f of sim.frameList) if (!f.got && vis(f)) light(f.x + 32 - cx, f.y + 32, 170, "#ffc53d");
-      if (!sim.gate && sim.goal && vis(sim.goal, 400)) light(sim.goal.x + 48 - cx, sim.goal.y + 60, 260 + 80 * Math.sin(clock / 220), "#ffe27a", 1.3); // the rod calls
+      light(P0.x + P0.w / 2 - cx, P0.y - 30 - cy, 220, "#9fc4ff", 0.55);
+      light(rollo.x + 45 - cx, rollo.y + 45 - cy, 150, "#ffd98a", 0.8);
+      for (const f of sim.frameList) if (!f.got && vis(f)) light(f.x + 32 - cx, f.y + 32 - cy, 170, "#ffc53d");
+      if (!sim.gate && sim.goal && vis(sim.goal, 400)) light(sim.goal.x + 48 - cx, sim.goal.y + 60 - cy, 260 + 80 * Math.sin(clock / 220), "#ffe27a", 1.3); // the rod calls
       const lamps = MARTES_LANES.findIndex((l) => l.name === "props");
-      for (const o of town.visible(lamps, cx - 200, cx + W + 200)) if (o.kind === "lamp50") light(o.x + o.w / 2 - cx, o.y + 94, 300, "#ffcf7a", 1.2);
-      for (const b of bubbles) bubble(b.text, b.x - cx, b.y);
+      for (const o of town.visible(lamps, cx - 200, cx + W + 200)) if (o.kind === "lamp50") light(o.x + o.w / 2 - cx, o.y + 94 - cy, 300, "#ffcf7a", 1.2);
+      for (const b of bubbles) bubble(b.text, b.x - cx, b.y - cy);
       const near = posters.find((p) => Math.abs(p.o.x + 60 - (P0.x + P0.w / 2)) < 110 && P0.y + P0.h > p.o.y && P0.y < p.o.y + 260);
-      if (near && !reading && !box.open) bubble(t({ es: "Toca para leer", en: "Tap to read" }), near.o.x + 60 - cx, near.o.y - 10);
+      if (near && !reading && !box.open) bubble(t({ es: "Toca para leer", en: "Tap to read" }), near.o.x + 60 - cx, near.o.y - 10 - cy);
       // HUD: the photo fades with the lives, the frames, the reels, the time, the rewind charges.
       const L = pad("left"), base = pad("top") + 30;
       ctx.globalAlpha = Math.max(0.25, sim.lives / 3); blit(thing.photo, L, base - 70); ctx.globalAlpha = 1; drawText(`× ${sim.lives}`, L + 84, base + 6, 44);
