@@ -11,7 +11,7 @@ const { createStreet, rng } = await import("../game/street.mjs");
 const { MARTES, MARTES_LANES, paintStorm } = await import("../game/martes-art.mjs");
 const { LEVEL_ART } = await import("../game/level-art.mjs");
 
-const ART = 0.3125, W = 600, SCENE_H = 270, SHEET_H = 282, H = SCENE_H + SHEET_H;
+const ART = 0.3125, W = 900, SCENE_H = 262, FLOOR_PX = 236, SHEET_H = 330, H = SCENE_H + SHEET_H;
 const rgba = (s) => { if (s[0] === "#") return [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16), 1]; const v = s.match(/[\d.]+/g).map(Number); return [v[0], v[1], v[2], v[3] ?? 1]; };
 /** A canvas that only knows fillStyle and fillRect; origin moves where the next drawing lands. */
 const surface = (w, h) => ({
@@ -38,23 +38,32 @@ const png = (s, scale) => {
 const c = surface(W, H);
 paintStorm(c, W, SCENE_H, ART, rng(3));
 c.fillStyle = "#26303a"; c.fillRect(0, SCENE_H, W, SHEET_H);
-const street = createStreet(7, MARTES_LANES, MARTES), cam = 1200;
-for (const [i, lane] of MARTES_LANES.entries()) {
-  for (const o of street.visible(i, cam * lane.factor, cam * lane.factor + W / ART)) {
-    c.ox = Math.round((o.x - cam * lane.factor) * ART); c.oy = Math.round(o.y * ART);
-    MARTES[o.kind].paint(pen(c, ART), o);
-  }
-  if (lane.name === "town") { // the ground goes in front of the town and behind the buildings: the tiles, one tile wide at a time
-    const tiles = surface(120, 30); LEVEL_ART.tiles.paint(pen(tiles, ART)); c.ox = c.oy = 0;
-    for (let x = 0, k = 0; x < W; x += 30, k++) { c.blit(tiles, 0, 0, 30, 30, x, Math.round(676 * ART)); }
-  }
+// the ground: tile 0, the sidewalk
+const tiles = surface(120, 30); LEVEL_ART.tiles.paint(pen(tiles, ART));
+for (let x = 0; x < W; x += 30) c.blit(tiles, 0, 0, 30, 30, x, FLOOR_PX);
+// the climbable buildings side by side, with their parts outlined (preview only)
+const OUTLINE = { solid: "#ff2fd6", oneway: "#00e5ff", bounce: "#ffee00" };
+const frame = (x, y, w, h, color) => { c.fillStyle = color; c.fillRect(x, y, w, 1); c.fillRect(x, y + h - 1, w, 1); c.fillRect(x, y, 1, h); c.fillRect(x + w - 1, y, 1, h); };
+let bx = 10;
+for (const [kind, seed] of [["house50", 3], ["diner", 5], ["flats50", 2], ["hotel50", 4], ["cinema50", 6]]) {
+  const o = MARTES[kind].make(rng(seed, kind.length)), x = Math.round(bx * ART), y = FLOOR_PX - Math.round(o.h * ART);
+  c.ox = x; c.oy = y; MARTES[kind].paint(pen(c, ART), o); c.ox = c.oy = 0;
+  for (const q of MARTES[kind].parts(o)) frame(x + Math.round(q.x * ART), y + Math.round(q.y * ART), Math.max(2, Math.round(q.w * ART)), Math.max(2, Math.round(q.h * ART)), OUTLINE[q.type]);
+  bx += o.w + 50;
 }
-c.ox = c.oy = 0;
 // the pieces of the level, and the other tiles, at the same scale
-let x = 4;
-const show = (name, o, seed) => { c.ox = x; c.oy = SCENE_H + 3; o.paint(pen(c, ART), seed ? { ...o, seed } : o); x += Math.round(o.w * ART) + 6; };
-for (const k of ["frame", "rollo", "gate", "vendor", "bolt", "clocktower"]) show(k, LEVEL_ART[k], 5);
-{ const tiles = surface(120, 30); LEVEL_ART.tiles.paint(pen(tiles, ART)); for (let k = 0; k < 4; k++) { c.ox = 0; c.oy = 0; c.blit(tiles, k * 30, 0, 30, 30, 4 + k * 32, H - 36); } }
+const row = (names, y0) => {
+  let x = 4;
+  for (const k of names) {
+    const o = LEVEL_ART[k] ?? MARTES[k], n = LEVEL_ART[k] ? o : { ...o.make(rng(3, 5)), paint: o.paint };
+    c.ox = x; c.oy = y0; n.paint(pen(c, ART), { ...n, seed: 5 }); c.ox = c.oy = 0;
+    if (n.platform) frame(x + Math.round(n.platform.x * ART), y0 + Math.round(n.platform.y * ART), Math.max(2, Math.round(n.platform.w * ART)), Math.max(2, Math.round(n.platform.h * ART)), OUTLINE.oneway);
+    x += Math.round(n.w * ART) + 8;
+  }
+};
+row(["basket", "hangsign", "rollawning", "clothesline", "flowerbox", "truck50", "skateboard", "awning", "reel", "reel1", "reel2", "reel3"], SCENE_H + 4);
+row(["sign88", "newsstand", "flyer", "photo", "mailman", "flyergirl", "rodcable", "frame", "rollo"], SCENE_H + 154);
+for (let k = 0; k < 4; k++) c.blit(tiles, k * 30, 0, 30, 30, 4 + k * 32, H - 36);
 const out = process.argv[2] ?? fileURLToPath(new URL("./martes-art.png", import.meta.url));
 writeFileSync(out, png(c, Number(process.argv[3] ?? 1)));
 console.log("wrote", out);

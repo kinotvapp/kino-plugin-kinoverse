@@ -19,10 +19,38 @@ const glass = (p, x, y, w, h, lit = true, line = 4) => {
 const bulbs = (p, x, y, w, n, vertical = false) => { for (let i = 0; i < n; i++) p.oval(vertical ? x : x + (i * (w - 10)) / Math.max(1, n - 1), vertical ? y + (i * (w - 10)) / Math.max(1, n - 1) : y, 10, 10, "#ffe27a", 0); };
 const stool = (p, x, y) => { p.oval(x, y, 22, 10, RED, 3); p.line([[x + 11, y + 8], [x + 11, y + 36]], IRON, 4); };
 
+// Awnings: four colourways, and each bounces differently (the multiplier of the jump the page gives him).
+const AWN = [[RED, "#fff4e0", 1.15], ["#3f6fa8", "#e8f0fb", 1.3], ["#2f7d5b", "#e9f5e6", 1.45], ["#e0a030", "#fff7dc", 1.6]];
+/** A striped awning with scallops: x, y = top left, h = the total height. squash (0..1) draws it lower and flatter. */
+export function awn(p, x, y, w, h, c1, c2, squash = 0) {
+  const n = Math.max(6, Math.round(w / 40)), s = w / n, body = h * (1 - 0.4 * squash) - 10;
+  for (let i = 0; i < n; i++) {
+    const c = i % 2 ? c2 : c1;
+    p.oval(x + i * s, y + body - 10, s, 20, c, 4);
+    p.poly([[x + i * s, y], [x + (i + 1) * s, y], [x + (i + 1) * s, y + body], [x + i * s, y + body]], c, 0);
+  }
+  for (let i = 0; i < n; i++) p.rect(p.P(x + i * s) + 1, p.P(y + body) - 3, p.P(x + (i + 1) * s) - p.P(x + i * s) - 1, 2, shade(i % 2 ? c2 : c1, 0.82));
+  p.rect(p.P(x + 10), p.P(y) + 2, p.P(w - 20), 1, shade(c1, 1.25));
+  p.line([[x, y], [x + w, y]], INK, 6);
+}
+const AWN_H = 36;
+/** The awning of a building, from its choices: the page draws it itself (squashed) when it paints with noAwning. */
+const shopAwn = (p, o, x, y, w) => { if (!o.noAwning) awn(p, x, y, w, AWN_H, AWN[o.awn][0], AWN[o.awn][1], o.squash ?? 0); };
+const awnPart = (o, x, y, w) => ({ x, y, w, h: 20, type: "bounce", bounce: AWN[o.awn][2] });
+const roofPart = (x, y, w) => ({ x, y, w, h: 24, type: "solid" });
+const ledge = (x, y, w) => ({ x, y, w, h: 12, type: "oneway" });
+const awnPick = (r) => Math.floor(r() * AWN.length);
+
 export const MARTES = {
+  // One awning on its own, so the page can draw it moving: make -> {w, h, awn}
+  awning: {
+    make(r) { return { w: between(r, 160, 260), h: AWN_H, awn: awnPick(r) }; },
+    paint(p, o) { awn(p, 0, 0, o.w, o.h, AWN[o.awn][0], AWN[o.awn][1], o.squash ?? 0); },
+  },
   // --- Buildings (bottom at the kerb)
   diner: {
-    make(r) { return { w: between(r, 500, 620), h: 420, wall: pick(r, WALLS), name: pick(r, NAMES), finish: pick(r, FINISH), spots: bits(r, 20) }; },
+    make(r) { return { w: between(r, 500, 620), h: 420, wall: pick(r, WALLS), name: pick(r, NAMES), finish: pick(r, FINISH), spots: bits(r, 20), awn: awnPick(r) }; },
+    parts: (o) => [roofPart(0, 142, o.w), ledge(o.w / 2 - 50, 8, 100), awnPart(o, 130, 190, o.w - 170)],
     paint(p, o) {
       const { w, h } = o, cx = w / 2, top = 150;
       p.line([[cx - 30, 110], [cx - 30, top + 10]], IRON, 5); p.line([[cx + 30, 110], [cx + 30, top + 10]], IRON, 5);
@@ -40,20 +68,22 @@ export const MARTES = {
         p.line([[x + 2, top + 168], [x + ww - 22, top + 168]], "#8a5a33", 9);
         stool(p, x + ww * 0.2, top + 172); stool(p, x + ww * 0.55, top + 172);
       }
+      shopAwn(p, o, 130, 190, w - 170);
       door(p, 34, h - 176, 92, 176, RED, true);
       p.bricks(p.box(150, h - 52, w - 190, 52, shade(o.wall, 0.7)), shade(o.wall, 0.7));
       p.box(0, h - 10, w, 10, "#8d8791", 0, 0);
     },
   },
   barber: {
-    make(r) { return { w: between(r, 280, 340), h: between(r, 400, 460), wall: pick(r, ["#a9c4e4", "#efdc9a", "#f0b9c2"]), finish: "bricks", name: pick(r, NAMES) }; },
+    make(r) { return { w: between(r, 280, 340), h: between(r, 400, 460), wall: pick(r, ["#a9c4e4", "#efdc9a", "#f0b9c2"]), finish: "bricks", name: pick(r, NAMES), awn: awnPick(r) }; },
+    parts: (o) => [roofPart(0, 8, o.w), ledge(24, 70, o.w - 48), awnPart(o, 14, o.h - 215, o.w - 136)],
     paint(p, o) {
       const { w, h } = o;
       wall(p, 6, 30, w - 12, h - 30, o, 22); p.volume(p.box(0, 8, w, 28, shade(o.wall, 0.78)), shade(o.wall, 0.78));
       p.box(24, 70, w - 48, 54, "#24405a"); p.box(32, 78, w - 64, 38, "#2f5578", 0, 0);
       p.text(t({ es: "Barbería", en: "Barber Shop" }), w / 2, 98, 30, w - 90, "#fff4d8");
       glass(p, 28, 160, w - 56 - 70, 130); door(p, w - 112, h - 190, 88, 190, RED, true);
-      p.box(24, 276, w - 100, 16, shade(o.wall, 0.7), 0, 4);
+      p.box(24, 276, w - 100, 16, shade(o.wall, 0.7), 0, 4); shopAwn(p, o, 14, h - 215, w - 136);
       // the striped pole, with its glass cylinder and caps
       const x = w - 10, s = p.box(x - 14, 140, 26, 96, "#ffffff", 8);
       p.rows(s, (a, b, py, j) => { for (let i = a; i < b; i++) if ((i + j) % 12 < 4) p.rect(i, py, 1, 1, "#d23a46"); else if ((i + j) % 12 < 8) p.rect(i, py, 1, 1, "#3f6fa8"); });
@@ -62,7 +92,8 @@ export const MARTES = {
     },
   },
   soda: {
-    make(r) { return { w: between(r, 440, 520), h: 400, wall: pick(r, ["#f0b9c2", "#9fd3c7", "#efdc9a"]), c1: pick(r, ["#e0603f", "#3f6fa8", "#c8323f"]), finish: "plaster", spots: bits(r, 24), name: pick(r, NAMES) }; },
+    make(r) { return { w: between(r, 440, 520), h: 400, wall: pick(r, ["#f0b9c2", "#9fd3c7", "#efdc9a"]), c1: pick(r, ["#e0603f", "#3f6fa8", "#c8323f"]), finish: "plaster", spots: bits(r, 24), name: pick(r, NAMES), awn: awnPick(r) }; },
+    parts: (o) => [roofPart(8, 90, o.w - 16), awnPart(o, 12, 176, o.w - 24)],
     paint(p, o) {
       const { w, h } = o, cx = w / 2;
       // a big ice cream on the roof
@@ -72,9 +103,8 @@ export const MARTES = {
       wall(p, 8, 90, w - 16, h - 90, o, 22);
       p.box(26, 112, w - 52, 56, "#2c2430", 6); p.text(t({ es: "Heladería y Soda", en: "Soda Fountain" }), cx, 140, 34, w - 120, "#ffe9b8"); bulbs(p, 34, 116, w - 68, 12);
       const y = 176; // the awning
-      for (let i = 0; i < 8; i++) { const x = 12 + (i * (w - 24)) / 8, ww = (w - 24) / 8; p.poly([[x, y], [x + ww, y], [x + ww, y + 44], [x, y + 44]], i % 2 ? "#fff4e0" : o.c1, 0); p.oval(x, y + 30, ww, 26, i % 2 ? "#fff4e0" : o.c1, 4); }
-      p.line([[12, y], [w - 12, y]], INK, 5);
-      p.shadow(18, y + 56, w - 36, 22, o.wall);
+      shopAwn(p, o, 12, y, w - 24);
+      p.shadow(18, y + 36, w - 36, 22, o.wall);
       glass(p, 40, 252, w - 200, 120); p.box(40, 330, w - 200, 16, shade(o.wall, 0.7), 0, 4);
       stool(p, 70, 348); stool(p, 130, 348); stool(p, 190, 348);
       door(p, w - 134, h - 170, 92, 170, o.c1, true);
@@ -82,6 +112,7 @@ export const MARTES = {
   },
   house50: {
     make(r) { return { w: between(r, 400, 500), h: 340, wall: pick(r, WALLS), roof: pick(r, ["#7a6a8a", "#5f7a8a", "#8a5a4a"]), trim: pick(r, ["#ffffff", CREAM]), chimney: r() < 0.6, door: pick(r, ["#c8323f", "#3f6fa8", "#2f7d5b"]), lit: bits(r, 4), spots: bits(r, 20) }; },
+    parts: (o) => [{ x: o.w / 2 - 60, y: 62, w: 120, h: 24, type: "solid" }, ledge(o.w / 2 - 84, 160, 168)],
     paint(p, o) {
       const { w, h } = o, top = 130, by = h - 70;
       if (o.chimney) { p.bricks(p.box(w - 140, 14, 40, 90, "#8d4a3c"), "#8d4a3c"); p.box(w - 146, 8, 52, 14, "#6e382d", 0, 4); }
@@ -100,7 +131,8 @@ export const MARTES = {
     },
   },
   cinema50: {
-    make(r) { return { w: between(r, 520, 600), h: 470, wall: pick(r, ["#e6d6bd", "#c9b8e6", "#f0b9c2"]), name: pick(r, NAMES), finish: "plaster", spots: bits(r, 20), film: pick(r, [0, 1, 2]) }; },
+    make(r) { return { w: between(r, 520, 600), h: 470, wall: pick(r, ["#e6d6bd", "#c9b8e6", "#f0b9c2"]), name: pick(r, NAMES), finish: "plaster", spots: bits(r, 20), film: pick(r, [0, 1, 2]), awn: awnPick(r) }; },
+    parts: (o) => [roofPart(0, 138, o.w), ledge(o.w / 2 - 46, 0, 92), ledge(40, 188, o.w - 80), awnPart(o, 30, 262, o.w - 60)],
     paint(p, o) {
       const { w, h } = o, cx = w / 2;
       p.glow(cx, 80, 110, "255,120,140", 0.35);
@@ -111,23 +143,77 @@ export const MARTES = {
       p.box(40, my, w - 80, 74, "#2c2430", 6); p.box(52, my + 12, w - 104, 50, "#fff4d8", 4, 4);
       p.text(t({ es: `Cine ${o.name}`, en: `${o.name} Cinema` }), cx, my + 37, 38, w - 140, "#b4323f");
       bulbs(p, 46, my + 3, w - 92, 16); bulbs(p, 46, my + 61, w - 92, 16);
-      p.poly([[60, my + 74], [w - 60, my + 74], [w - 30, my + 106], [30, my + 106]], "#c8323f"); p.shadow(34, my + 108, w - 68, 14, o.wall);
+      shopAwn(p, o, 30, my + 74, w - 60); p.shadow(34, my + 108, w - 68, 14, o.wall);
       for (const x of [34, w - 34 - 108]) { p.box(x, 320, 108, 130, "#ffcf4a", 4); p.box(x + 10, 330, 88, 110, ["#3b82f6", "#22a06b", "#8a4a9e"][(o.film + (x > cx ? 1 : 0)) % 3], 0, 4); p.oval(x + 30, 348, 48, 48, "#fff4d8", 4); p.poly([[x + 48, 360], [x + 48, 384], [x + 66, 372]], RED, 3); p.line([[x + 26, 416], [x + 82, 416]], "#ffffff", 6); }
       for (let i = 0; i < 2; i++) door(p, cx - 100 + i * 100, 330, 100, h - 330, "#c8323f", true);
     },
   },
   hardware: {
-    make(r) { return { w: between(r, 440, 520), h: 380, wall: pick(r, ["#8a4a3f", "#7a5a4a", "#6a7a6a"]), sign: pick(r, ["#2f5a3f", "#3a4a6a"]), finish: "bricks", name: pick(r, NAMES) }; },
+    make(r) { return { w: between(r, 440, 520), h: 380, wall: pick(r, ["#8a4a3f", "#7a5a4a", "#6a7a6a"]), sign: pick(r, ["#2f5a3f", "#3a4a6a"]), finish: "bricks", name: pick(r, NAMES), awn: awnPick(r) }; },
+    parts: (o) => [roofPart(0, 4, o.w), ledge(24, 54, o.w - 48), awnPart(o, 14, o.h - 225, o.w - 160)],
     paint(p, o) {
       const { w, h } = o;
       wall(p, 6, 24, w - 12, h - 24, o, 24); p.volume(p.box(0, 4, w, 28, shade(o.wall, 1.25)), shade(o.wall, 1.25));
       p.box(24, 54, w - 48, 64, o.sign, 4); p.planks(p.box(34, 62, w - 68, 48, shade(o.sign, 1.25), 0, 0), shade(o.sign, 1.25));
       p.text(t({ es: "Ferretería", en: "Hardware" }), w / 2, 86, 40, w - 110, "#fff4d8");
       for (let i = 0; i < 2; i++) { const x = 30 + i * 150; p.box(x - 6, 150, 144, 150, CREAM); glass(p, x, 156, 132, 138); p.box(x + 8, 232, 116, 10, "#8a5a33", 0, 3); for (const [a, c] of [[20, RED], [58, "#3f6fa8"], [96, "#ffcf4a"]]) p.box(x + a, 200, 22, 32, c, 3, 3); }
+      shopAwn(p, o, 14, h - 225, w - 160);
       door(p, w - 134, h - 190, 98, 190, o.sign, true); p.glow(w - 85, h - 130, 60);
       // a ladder, a barrel and a bucket out in front
       p.line([[w - 14, 150], [w - 14, h]], "#b87442", 7); p.line([[w - 40, 150], [w - 40, h]], "#b87442", 7); for (let y = 176; y < h; y += 34) p.line([[w - 40, y], [w - 14, y]], "#b87442", 5);
       p.planks(p.box(w - 200, h - 54, 54, 54, "#8a5a33", 8), "#8a5a33");
+    },
+  },
+  // A brick block of flats with a zig-zag fire escape: landings (left, right, left) joined by short stairs, up to the roof and its water tank.
+  flats50: {
+    make(r) { return { w: between(r, 440, 500), h: between(r, 680, 700), wall: pick(r, ["#8a4a3f", "#9a5a46", "#7a5a4a"]), finish: "bricks", awn: awnPick(r), lit: bits(r, 12), name: pick(r, NAMES) }; },
+    parts: (o) => { const { w, h } = o; return [roofPart(0, 80, w), ledge(w - 196, 10, 112), awnPart(o, 24, h - 215, 230), ledge(24, h - 330, 140), ledge(w - 164, h - 445, 140), ledge(24, h - 560, 140)]; },
+    paint(p, o) {
+      const { w, h } = o, ls = [[24, h - 330], [w - 164, h - 445], [24, h - 560]];
+      p.bricks(p.box(30, 24, 40, 60, "#8d4a3c"), "#8d4a3c"); p.box(24, 18, 52, 12, "#6e382d", 0, 4); // the chimney
+      const tx = w - 190; // the water tank
+      for (const x of [tx + 6, tx + 90]) p.line([[x, 70], [x, 82]], IRON, 6);
+      p.planks(p.box(tx + 2, 28, 100, 46, "#8a5a33", 6), "#8a5a33"); for (const y of [38, 60]) p.line([[tx + 2, y], [tx + 102, y]], IRON, 4);
+      p.poly([[tx - 6, 12], [tx + 110, 12], [tx + 110, 28], [tx - 6, 28]], "#5f5a68"); p.box(tx - 6, 10, 116, 16, "#5f5a68", 4);
+      wall(p, 8, 90, w - 16, h - 90, o, 22); p.volume(p.box(0, 80, w, 28, "#cfc4b2"), "#cfc4b2", 4);
+      for (const [i, [, y]] of [[0, h - 215], [1, h - 330], [2, h - 445]].entries()) for (const x of [w / 2 - 55 + (i % 2 ? 80 : -80), w / 2 + 25 + (i % 2 ? 80 : -80)]) if (x > 130 && x < w - 170) windowPane(p, x, y - 100, 64, 80, o.lit[i * 3 + (x > w / 2 ? 1 : 0)] < 0.7, "#c9b8e6");
+      for (const [i, [, y]] of [[0, h - 215], [1, h - 330], [2, h - 445]].entries()) for (const x of [w / 2 - 15 + (i % 2 ? -150 : 150)]) windowPane(p, Math.max(70, Math.min(w - 130, x)), y - 100, 64, 80, o.lit[9 + i] < 0.6, "#c9b8e6");
+      p.box(14, h - 140, w - 28, 140, "#3a3f4d", 0, 0); p.bricks(p.box(8, h - 48, w - 16, 48, shade(o.wall, 0.7)), shade(o.wall, 0.7));
+      glass(p, 40, h - 190, 200, 120); door(p, w - 150, h - 150, 84, 150, RED, true);
+      p.shadow(18, h - 180, 210, 12, o.wall);
+      shopAwn(p, o, 24, h - 215, 230);
+      // the fire escape: stairs behind, landings with their rails in front
+      for (let i = 0; i < 2; i++) {
+        const [ax, ay] = ls[i], [bx, by] = ls[i + 1], x0 = ax < bx ? ax + 140 : ax, x1 = ax < bx ? bx : bx + 140;
+        for (const d of [0, 34]) p.line([[x0, ay - d], [x1, by - d]], IRON, 5);
+        for (let k = 1; k < 8; k++) p.line([[x0 + ((x1 - x0) * k) / 8, ay - 30 * 0 + ((by - ay) * k) / 8], [x0 + ((x1 - x0) * k) / 8, ay - 34 + ((by - ay) * k) / 8]], IRON, 3);
+      }
+      for (const [x, y] of ls) {
+        p.line([[x, y - 36], [x + 140, y - 36]], IRON, 4);
+        for (let k = 0; k <= 4; k++) p.line([[x + k * 35, y - 36], [x + k * 35, y]], IRON, 3);
+        p.box(x, y, 140, 12, IRON, 0, 4);
+      }
+    },
+  },
+  // A tall hotel: an entrance canopy, balconies right-left-right and a neon sign on the roof.
+  hotel50: {
+    make(r) { return { w: between(r, 380, 440), h: between(r, 660, 700), wall: pick(r, ["#e6d6bd", "#efdc9a", "#c9b8e6"]), finish: "plaster", spots: bits(r, 24), awn: awnPick(r), lit: bits(r, 12) }; },
+    parts: (o) => { const { w, h } = o; return [roofPart(0, 70, w), ledge(w / 2 - 70, 8, 140), awnPart(o, w / 2 - 130, h - 215, 260), ledge(w - 170, h - 330, 150), ledge(20, h - 445, 150), ledge(w - 170, h - 560, 150)]; },
+    paint(p, o) {
+      const { w, h } = o, cx = w / 2, bs = [[w - 170, h - 330], [20, h - 445], [w - 170, h - 560]];
+      p.glow(cx, 34, 90, "255,90,120", 0.45);
+      for (const x of [cx - 50, cx + 40]) p.line([[x, 56], [x, 72]], IRON, 5);
+      p.box(cx - 70, 6, 140, 52, "#2c2430", 6); p.box(cx - 62, 12, 124, 40, "#c8323f", 0, 4); p.text(t({ es: "HOTEL", en: "HOTEL" }), cx, 32, 34, 104, "#ffe9b8"); bulbs(p, cx - 66, 8, 132, 9); bulbs(p, cx - 66, 46, 132, 9);
+      wall(p, 8, 80, w - 16, h - 80, o, 22); p.volume(p.box(0, 70, w, 26, "#cfc4b2"), "#cfc4b2", 4);
+      for (const [i, [, y]] of [[0, h - 215], [1, h - 330], [2, h - 445], [3, h - 560]].entries()) if (i < 3) for (const x of [34, cx - 36, w - 108]) windowPane(p, x, y - 105 + 0, 72, 90, o.lit[i * 3 + (x > cx ? 2 : x > 40 ? 1 : 0)] < 0.7, "#c9b8e6", true);
+      p.box(8, h - 120, w - 16, 120, "#8d8791", 0, 0); p.bricks(p.box(8, h - 40, w - 16, 40, "#6a6570"), "#6a6570");
+      glass(p, 28, h - 190, 100, 110); glass(p, w - 128, h - 190, 100, 110); door(p, cx - 50, h - 170, 100, 170, RED, true);
+      p.shadow(w / 2 - 130, h - 180, 260, 12, o.wall);
+      shopAwn(p, o, cx - 130, h - 215, 260);
+      for (const [x, y] of bs) {
+        p.box(x, y, 150, 12, "#cfc4b2", 0, 4); p.shadow(x + 4, y + 12, 142, 8, o.wall);
+        p.line([[x + 2, y - 34], [x + 148, y - 34]], IRON, 5); for (let k = 0; k <= 8; k++) p.line([[x + 2 + k * 18.25, y - 34], [x + 2 + k * 18.25, y]], IRON, 3);
+      }
     },
   },
   // --- Props

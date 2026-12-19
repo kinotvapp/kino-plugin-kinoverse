@@ -115,3 +115,32 @@ test("the Tuesday town paints on whole pixels, and its lanes never overlap and f
     });
   }
 });
+
+const BUILDINGS = ["diner", "barber", "soda", "house50", "cinema50", "hardware", "flats50", "hotel50"];
+const NEW_ART = ["reel", "reel1", "reel2", "reel3", "basket", "hangsign", "rollawning", "clothesline", "flowerbox", "truck50", "skateboard", "sign88", "newsstand", "flyer", "photo", "mailman", "flyergirl", "rodcable"];
+
+test("the new pieces (reels, moving platforms, decorations, neighbours, awnings) paint on whole pixels", () => {
+  for (const art of [0.3125, 0.28, 0.35]) {
+    for (const kind of NEW_ART) { const o = LEVEL_ART[kind]; assert.ok(o, kind); const c = grid(); o.paint(pen(c, art), o); assert.ok(c.n > 0, kind); }
+    for (const kind of [...BUILDINGS, "awning"]) for (const extra of [{}, { noAwning: true }, { squash: 0.7 }]) { const c = grid(), o = { ...MARTES[kind].make(rng(4, kind.length)), ...extra }; MARTES[kind].paint(pen(c, art), o); assert.ok(c.n > 0, kind); }
+  }
+  for (const kind of NEW_ART.filter((k) => LEVEL_ART[k].platform)) { const { w, h, platform: q } = LEVEL_ART[kind]; assert.ok(q.x >= 0 && q.y >= 0 && q.x + q.w <= w && q.y + q.h <= h, kind); }
+});
+
+test("each building's parts lie inside it, are wide enough, include a solid roof and can be climbed from the street", () => {
+  for (const kind of BUILDINGS) for (let n = 0; n < 25; n++) {
+    const o = MARTES[kind].make(rng(n, kind.length)), parts = MARTES[kind].parts(o);
+    assert.ok(parts.some((q) => q.type === "solid"), `${kind} has no solid roof`);
+    for (const q of parts) {
+      assert.ok(["solid", "oneway", "bounce"].includes(q.type), kind); assert.ok(q.type !== "bounce" || q.bounce > 1, kind);
+      assert.ok(q.w >= 90, `${kind} part ${q.w} wide`); assert.ok(q.x >= 0 && q.y >= 0 && q.x + q.w <= o.w && q.y + q.h <= o.h, `${kind} part outside: ${JSON.stringify(q)}`);
+    }
+    // from the floor (y = h) upwards: each part is at most 300 above something lower (or the floor) that is next to it
+    const below = [{ x: -1e9, y: o.h, w: 2e9 }];
+    for (const q of [...parts].sort((a, b) => b.y - a.y)) {
+      assert.ok(below.some((b) => b.y >= q.y && b.y - q.y <= 300 && Math.max(b.x, q.x) - Math.min(b.x + b.w, q.x + q.w) <= 200), `${kind} ${n}: unreachable ${JSON.stringify(q)}`);
+      below.push(q);
+    }
+    assert.ok(o.h >= 340 && o.h <= 720, `${kind} ${o.h}`);
+  }
+});
