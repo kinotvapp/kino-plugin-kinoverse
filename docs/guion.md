@@ -2,6 +2,8 @@
 
 **Idea en una frase:** Kino va al cine un día cualquiera y termina entrando a las películas para que no desaparezcan.
 
+**El nombre:** *Kinoverse* es Kino en un multiverso: cada película es un universo, con sus propias reglas, su gente y su forma de verse. La Estática los está borrando uno por uno.
+
 **Tono:** aventura con humor, para toda la familia. Frases cortas, de una caja de diálogo.
 
 ## Personajes
@@ -65,7 +67,9 @@
 >
 > **LA ESTÁTICA:** Shhh. Pronto todo será silencio.
 >
-> **ROLLO:** Solo alguien con pantalla puede entrar a una película. Y solo alguien con antenas puede volver.
+> **ROLLO:** Cada película es un universo, Kino. Y la Estática se los está comiendo uno por uno.
+>
+> **ROLLO:** Solo alguien con pantalla puede entrar a uno. Y solo alguien con antenas puede volver.
 >
 > **KINO:** ¿Y si me da miedo?
 >

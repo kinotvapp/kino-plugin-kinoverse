@@ -3,6 +3,8 @@
 Documento vivo: qué sabe hacer Kino, qué aprende en cada película y qué piezas tiene cada nivel. Se actualiza a medida que se diseña.
 
 ## La idea
+*Kinoverse* es Kino en el multiverso de las películas: cada película es un universo con sus propias reglas, su ambiente y su forma de verse.
+
 Kino es un televisor. Cada película que salva le enseña un **poder de televisor**: un botón del control remoto. Eso explica por qué solo alguien con pantalla puede entrar a una película.
 
 ## Controles (celular)

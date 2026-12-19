@@ -428,7 +428,8 @@ const cine = (() => {
     await say(KINO, "¿Yo? Yo solo venía por las palomitas.", "Me? I only came for the popcorn.");
     await say(ROLLO, "La Estática se está comiendo las películas. Primero los colores, luego las voces y al final nadie las recuerda.", "The Static is eating the films. First the colours, then the voices, and in the end nobody remembers them.");
     await say(STATIC, "Shhh. Pronto todo será silencio.", "Shhh. Soon all will be silence.");
-    await say(ROLLO, "Solo alguien con pantalla puede entrar a una película. Y solo alguien con antenas puede volver.", "Only someone with a screen can enter a film. And only someone with antennas can come back.");
+    await say(ROLLO, "Cada película es un universo, Kino. Y la Estática se los está comiendo uno por uno.", "Every film is a universe, Kino. And the Static is eating them one by one.");
+    await say(ROLLO, "Solo alguien con pantalla puede entrar a uno. Y solo alguien con antenas puede volver.", "Only someone with a screen can enter one. And only someone with antennas can come back.");
     await say(KINO, "¿Y si me da miedo?", "What if I get scared?");
     await say(ROLLO, "Perfecto. Los valientes de verdad siempre tienen un poco.", "Perfect. The truly brave always are, a little.");
     const i = await box.choose(KINO, "...", [t({ es: "¡Vamos!", en: "Let's go!" }), t({ es: "¿Y las palomitas?", en: "And the popcorn?" })]);
