@@ -10,7 +10,7 @@ const objs = [];
 let nid = 1;
 const add = (type, x, y, w, h, props) => {
   const o = { id: nid++, name: "", type, x, y, width: w, height: h, rotation: 0, visible: true };
-  if (props) o.properties = Object.entries(props).map(([name, value]) => ({ name, type: typeof value === "string" ? "string" : Number.isInteger(value) ? "int" : "float", value }));
+  if (props) o.properties = Object.entries(props).map(([name, value]) => ({ name, type: typeof value === "string" ? "string" : typeof value === "boolean" ? "bool" : Number.isInteger(value) ? "int" : "float", value }));
   objs.push(o);
   return o;
 };
@@ -28,8 +28,9 @@ const B = {};
 for (const [name, kind, seed, x] of LAYOUT) {
   const art = buildingOf({ properties: { kind, seed } });
   B[name] = { name, kind, seed, x, w: art.w, h: art.h, y: FLOOR - art.h, art };
-  B[name].obj = add("building", x, FLOOR - art.h, art.w, art.h, { kind, seed });
-  B[name].parts = partsOf({ properties: { kind, seed } }).map((q) => ({ ...q, x: x + q.x, y: B[name].y + q.y }));
+  const props = name === "gateHouse" ? { kind, seed, solidRoof: true } : { kind, seed }; // only the roof over the gate stays solid
+  B[name].obj = add("building", x, FLOOR - art.h, art.w, art.h, props);
+  B[name].parts = partsOf({ properties: props }).map((q) => ({ ...q, x: x + q.x, y: B[name].y + q.y }));
 }
 const blds = Object.values(B);
 const part = (name, i) => B[name].parts[i];
@@ -159,7 +160,7 @@ for (const p of of("poster")) {
   const gap = base - (p.y + p.height); check(gap >= 40 && gap <= 80, `poster ${P(p, "n")} bottom is ${gap} above its surface`);
 }
 for (const e of en) { // stands on the floor or on a roof part
-  const on = e.y + e.height === FLOOR || solid.some((q) => q.y === e.y + e.height && e.x >= q.x && e.x + e.width <= q.x + q.w);
+  const on = e.y + e.height === FLOOR || all.some((q) => q.type !== "bounce" && q.y === e.y + e.height && e.x >= q.x && e.x + e.width <= q.x + q.w);
   check(on, "enemy not standing on anything at " + e.x);
 }
 // the gate cannot be jumped: a solid part sits above it with less than a player's height (88) of room, and nothing tall stands near before it

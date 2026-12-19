@@ -1830,6 +1830,11 @@
        "name": "seed",
        "type": "int",
        "value": 2
+      },
+      {
+       "name": "solidRoof",
+       "type": "bool",
+       "value": true
       }
      ]
     },
