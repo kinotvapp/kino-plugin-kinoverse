@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { world } from "../game/kit/world.mjs";
 import { partsOf } from "../game/martes-parts.mjs";
-import { autoRun, createSim, encodeScore, decodeScore, RUN_AFTER_MS } from "../game/sim.mjs";
+import { autoRun, createSim, encodeScore, decodeScore, RUN_AFTER_MS, TUNING } from "../game/sim.mjs";
 
 const TS = 96, STEP = 1000 / 60;
 const prop = (name, value) => ({ name, type: "bool", value });
@@ -216,14 +216,19 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
   let stage = 0, was = false, st = {};
   const parts = () => sim.buildings.flatMap((b) => b.parts);
   // what he can stand on at x: the floor, building parts and moving platforms (rects with a top)
-  const tops = (x) => [FLOOR_Y, ...parts().filter((q) => x > q.x && x < q.x + q.w).map((q) => q.y), ...sim.movers.filter((q) => !q.gone && x > q.x && x < q.x + q.w).map((q) => q.y)];
+  const floorAt = (x) => m.world.at(x, FLOOR_Y + 8).some((o) => o.solid && o.group === "solid"); // the street is missing where a trench is dug
+  const tops = (x) => [...(floorAt(x) ? [FLOOR_Y] : []), ...parts().filter((q) => x > q.x && x < q.x + q.w).map((q) => q.y), ...sim.movers.filter((q) => !q.gone && x > q.x && x < q.x + q.w).map((q) => q.y)];
   const surfaceBelow = (x, y, drop) => tops(x).some((t) => t >= y - 4 && t <= y + drop);
   const foeAhead = (dir, d = 260) => sim.enemies.some((e) => !e.dead && e.flat <= 0 && (e.x - sim.player.x) * dir > 0 && Math.abs(e.x - sim.player.x) < d && Math.abs(e.y - sim.player.y) < 150);
   const frameAhead = (dir) => sim.frameList.some((f) => !f.got && (f.x - sim.player.x) * dir > 0 && Math.abs(f.x - sim.player.x) < 190 && f.y + f.h < sim.player.y + 10 && f.y + f.h > sim.player.y - 260);
   const wallAhead = (dir) => { const p = sim.player, x = p.x + (dir > 0 ? p.w + 40 : -40), y = p.y + p.h - 50; return (sim.gate && sim.gate.x < x + 8 && x < sim.gate.x + sim.gate.w) || parts().some((q) => q.type === "solid" && x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h); };
+  // sparks: stand still just short of one that is warning or on (he can see both); once he is over it he keeps going
+  const sparkBlocks = (dir) => { const p = sim.player; return dir !== 0 && sim.hazards.some((h) => { const d = dir > 0 ? h.x - (p.x + p.w) : p.x - (h.x + h.w); return h.kind === "spark" && (h.active || h.warn) && d > -1 && d < 110; }); };
+  // a bolt is safe to jump into while it is off and well before its warning (it needs about a second to get through)
+  const boltSafe = (h) => { const o = h.obj.properties, per = o.period, c = h.phase * per; return !h.active && !h.warn && c < per - o.on - o.warn - 700; };
   // one frame of input: walk towards tx (jumping at walls, gaps on roofs, enemies and frames up ahead), or hold still when tx is null
   const go = (tx, o = {}) => {
-    const p = sim.player, cx = p.x + p.w / 2, dir = tx === null ? 0 : Math.abs(tx - cx) < 12 ? 0 : Math.sign(tx - cx), feet = p.y + p.h, ahead = cx + dir * 70;
+    const p = sim.player, cx = p.x + p.w / 2, dir0 = tx === null ? 0 : Math.abs(tx - cx) < 12 ? 0 : Math.sign(tx - cx), dir = sparkBlocks(dir0) ? 0 : dir0, feet = p.y + p.h, ahead = cx + dir * 70;
     const gap = o.gaps && dir && !surfaceBelow(ahead, feet, 130);
     const want = p.grounded && dir !== 0 && (wallAhead(dir) || gap || foeAhead(dir) || frameAhead(dir));
     const jumpPressed = want && !was; was = want;
@@ -237,8 +242,8 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
   const roofY = (b) => b.parts[0].y, cxm = (q) => q.x + q.w / 2;
   const stages = [
     // 0: the street frame, then along the street to the first basket
-    () => { const f = frameOf(0); if (f.got) { stage++; return null; } return go(f.x + 32); },
-    () => (Math.abs(sim.player.x + 32 - (L1.obj.x + 100)) < 40 && sim.player.grounded ? (stage++, null) : go(L1.obj.x + 100)),
+    () => { const f = frameOf(0); if (f.got) { stage++; return null; } return go(f.x + 32, { gaps: true }); },
+    () => (Math.abs(sim.player.x + 32 - (L1.obj.x + 100)) < 40 && sim.player.grounded ? (stage++, null) : go(L1.obj.x + 100, { gaps: true })),
     // 1: get on the basket when it is low, ride it up
     () => { if (onMover(L1)) { stage++; return null; } const low = L1.y > FLOOR_Y - 160; return low && sim.player.grounded ? jump(0) : go(null); },
     // 2: at the top jump for the frame above, drifting left onto the flats roof once past the apex
@@ -247,7 +252,7 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
     () => { const f = frameOf(1); if (f.got) { stage++; return null; } return go(f.x + 32, { gaps: true }); },
     () => (sim.player.x > FA.obj.x + FA.obj.w && sim.player.grounded ? (stage++, null) : go(FA.obj.x + FA.obj.w + 200)),
     // 5: the flower boxes: walk under the first, then hop up each, then onto the flats roof
-    () => { const c = crumbles[0]; if (Math.abs(sim.player.x + 32 - cxm(c)) < 30 && sim.player.grounded) { stage++; return null; } return go(cxm(c)); },
+    () => { const c = crumbles[0]; if (Math.abs(sim.player.x + 32 - cxm(c)) < 30 && sim.player.grounded) { stage++; return null; } return go(cxm(c), { gaps: true }); },
     () => { // hop c1 -> c2 -> c3 -> roof, one target at a time
       const p = sim.player, seq = [...crumbles.map((c) => ({ x: cxm(c), top: c.obj.y })), { x: FB.obj.x + 80, top: roofY(FB) }];
       st.i ??= 0; const t = seq[st.i];
@@ -261,13 +266,15 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
     // 9: the skate: along the street into its trigger, ride (jumping the monsters and the frame), and on after the truck stops
     () => { if (sim.player.skating) st.rode = true; if (st.rode && !sim.player.skating) { stage++; st = {}; return null; } return go(sim.player.skating ? sim.player.x + 600 : sim.skates[0].x + 120); },
     // 10: the rest of the street to the clock tower (the gate is open by now), then up it ledge by ledge to the rod
-    () => (Math.abs(sim.player.x + 32 - (TW.obj.x + 85)) < 40 && sim.player.grounded ? (stage++, null) : go(TW.obj.x + 85)),
+    () => (Math.abs(sim.player.x + 32 - (TW.obj.x + 85)) < 40 && sim.player.grounded ? (stage++, null) : go(TW.obj.x + 85, { gaps: true })),
     () => {
       // every ledge from the lowest up, one per height (the left one where there are two)
       const p = sim.player, seq = [...TW.parts].sort((a, b) => b.y - a.y).filter((r, i, all) => !i || r.y !== all[i - 1].y).map((r) => ({ x: r.x + r.w / 2, top: r.y }));
       st.i ??= 0; const t = seq[st.i];
       if (landed(t.x - 70, t.x + 70, t.top)) { st.i++; if (st.i >= seq.length) { stage++; st = {}; return null; } }
       const n = seq[Math.min(st.i, seq.length - 1)], dx = n.x - (p.x + 32);
+      const bolt = sim.hazards.find((h) => h.kind === "bolt" && Math.abs(h.x + h.w / 2 - n.x) < 5 && Math.abs(h.y + h.h - n.top) < 5);
+      if (p.grounded && bolt && !boltSafe(bolt)) return air({}); // wait for the bolt over the next balcony
       return p.grounded ? jump(Math.abs(dx) < 30 ? 0 : Math.sign(dx)) : air({ right: dx > 20, left: dx < -20, jumpHeld: p.vy < 0 });
     },
     () => go(goal.x + 48),
@@ -414,4 +421,69 @@ test("reels count like coins", async () => {
   const sim = createSim(m, { viewW: 5000 }); const all = [];
   for (let i = 0; i < 200; i++) { sim.step({ right: true }, STEP); all.push(...types(sim)); }
   assert.equal(sim.coins, 2); assert.equal(all.filter((t) => t === "coin").length, 2); assert.equal(sim.coinList.length, 2);
+});
+
+// ---- traps: fall damage and hazards ----
+const TALL = (ledgeRow) => [...Array(14).fill(".".repeat(20)).map((r, i) => (i === ledgeRow ? "######" + ".".repeat(14) : r)), "#".repeat(20), "#".repeat(20)]; // 16 rows, floor top at 14 * 96 = 1344
+const walkOff = async (ledgeRow, powers) => {
+  const m = await build(TALL(ledgeRow), [{ type: "spawn", col: 2, row: ledgeRow - 1, w: 0, h: 0 }]);
+  const sim = createSim(m, { viewW: 5000, powers }); const all = [];
+  for (let i = 0; i < 400; i++) { sim.step({ right: i > 30 }, STEP); all.push(...sim.events); if (sim.events.some((e) => e.type === "hurt" || e.type === "rewindEnd")) break; }
+  return { sim, all };
+};
+
+test("fall damage: landing more than fallKill below the takeoff surface hurts; a shorter drop does not", async () => {
+  const safe = await walkOff(6); // 768 below
+  assert.equal(safe.sim.lives, 3); assert.ok(!safe.all.some((e) => e.type === "hurt"));
+  const dead = await walkOff(3); // 1056 below
+  assert.equal(dead.sim.lives, 2);
+  assert.deepEqual(dead.all.filter((e) => e.type === "hurt").map((e) => e.fall), [true]);
+});
+
+test("a fatal fall with a rewind charge rewinds automatically instead of costing a life", async () => {
+  const { sim, all } = await walkOff(3, { rewind: true });
+  assert.equal(sim.lives, 3); assert.equal(sim.rewind.charges, 0);
+  assert.ok(all.some((e) => e.type === "rewindStart" && e.auto)); assert.ok(all.some((e) => e.type === "rewindEnd"));
+  assert.ok(!all.some((e) => e.type === "hurt"));
+});
+
+test("a bounce counts its own awning as the takeoff: landing back on it from a very high apex is safe", async () => {
+  const kill = TUNING.fallKill; TUNING.fallKill = 400; // the launch speed is capped, so lower the limit below the apex height instead
+  const m = await build(TALL(-1), [{ type: "spawn", col: 6, row: 10, w: 0, h: 0 }, { type: "building", col: 5, row: 13, w: 192, h: 96, props: { kind: "spring", seed: 1 } }]);
+  const sim = createSim(m, { viewW: 5000, parts: () => [{ x: 0, y: 0, w: 192, h: 16, type: "bounce", bounce: 2400 }] }); let apex = Infinity, bounces = 0;
+  for (let i = 0; i < 600; i++) { sim.step({}, STEP); apex = Math.min(apex, sim.player.y); bounces += sim.events.filter((e) => e.type === "bounce").length; assert.ok(!sim.events.some((e) => e.type === "hurt")); }
+  TUNING.fallKill = kill;
+  assert.ok(bounces >= 2 && 13 * TS - apex > 600, `apex ${13 * TS - apex} bounces ${bounces}`); assert.equal(sim.lives, 3);
+});
+
+const hazardSim = async (col, props, extra = {}) => {
+  const m = await build(FLOOR(20), [{ type: "spawn", col: 6, row: 7, w: 0, h: 0 }, { type: "hazard", col, row: 6, w: 2 * TS, h: TS, props: { kind: "spark", ...props } }]);
+  return createSim(m, { viewW: 5000, ...extra });
+};
+
+test("a hazard hurts only while active, warns before, and keeps time since reset", async () => {
+  const sim = await hazardSim(5, { period: 2000, on: 500, warn: 600 }); const h = sim.hazards[0]; // he stands inside it; active from 1500 to 2000 of each period
+  assert.deepEqual(Object.keys(h), ["obj", "kind", "x", "y", "w", "h", "active", "warn", "phase"]); assert.equal(h.kind, "spark");
+  runTo(sim, 800); assert.ok(!h.warn && !h.active && sim.lives === 3, "quiet");
+  runTo(sim, 1200); assert.ok(h.warn && !h.active && sim.lives === 3, "warning, harmless");
+  assert.ok(Math.abs(h.phase - 0.6) < 0.01);
+  while (sim.state === "play") sim.step({}, STEP);
+  assert.ok(h.active && !h.warn && sim.timeMs >= 1500 && sim.timeMs < 1520, `hit at ${sim.timeMs}`); assert.equal(sim.lives, 2);
+});
+
+test("a hazard rewinds a hit with a charge, and does not hurt someone standing outside it", async () => {
+  const sim = await hazardSim(5, { period: 2000, on: 500 }, { powers: { rewind: true } });
+  while (!sim.rewind.active && sim.timeMs < 1600) sim.step({}, STEP);
+  assert.equal(sim.lives, 3); assert.equal(sim.rewind.charges, 0); assert.ok(sim.rewind.active);
+  const far = await hazardSim(12, { period: 2000, on: 500 }); runTo(far, 1520); assert.ok(far.hazards[0].active); assert.equal(far.lives, 3);
+});
+
+test("hazardOn fires once when it turns on within 1500 units, and not when far away", async () => {
+  const near = await hazardSim(10, { period: 2000, on: 500 }), all = [];
+  for (let i = 0; i < 150; i++) { near.step({}, STEP); all.push(...near.events); }
+  assert.deepEqual(all.filter((e) => e.type === "hazardOn").map((e) => e.kind), ["spark"]);
+  const m = await build(FLOOR(40), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "hazard", col: 30, row: 6, w: 2 * TS, h: TS, props: { kind: "bolt", period: 2000, on: 500 } }]);
+  const far = createSim(m, { viewW: 5000 }); const f = [];
+  for (let i = 0; i < 100; i++) { far.step({}, STEP); f.push(...far.events); }
+  assert.ok(far.hazards[0].active && !f.some((e) => e.type === "hazardOn"));
 });

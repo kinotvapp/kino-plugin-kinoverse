@@ -1206,6 +1206,9 @@
     1,
     1,
     1,
+    0,
+    0,
+    0,
     1,
     1,
     1,
@@ -1225,6 +1228,8 @@
     1,
     1,
     1,
+    0,
+    0,
     1,
     1,
     1,
@@ -1281,6 +1286,8 @@
     1,
     1,
     1,
+    0,
+    0,
     1,
     1,
     1,
@@ -1327,20 +1334,6 @@
     1,
     1,
     1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
     2,
     2,
     2,
@@ -1378,6 +1371,9 @@
     2,
     2,
     2,
+    0,
+    0,
+    0,
     2,
     2,
     2,
@@ -1397,6 +1393,8 @@
     2,
     2,
     2,
+    0,
+    0,
     2,
     2,
     2,
@@ -1453,6 +1451,8 @@
     2,
     2,
     2,
+    0,
+    0,
     2,
     2,
     2,
@@ -2341,6 +2341,234 @@
     {
      "id": 39,
      "name": "",
+     "type": "hazard",
+     "x": 1260,
+     "y": 648,
+     "width": 160,
+     "height": 24,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "spark"
+      },
+      {
+       "name": "period",
+       "type": "int",
+       "value": 2400
+      },
+      {
+       "name": "on",
+       "type": "int",
+       "value": 1100
+      },
+      {
+       "name": "offset",
+       "type": "int",
+       "value": 0
+      },
+      {
+       "name": "warn",
+       "type": "int",
+       "value": 800
+      }
+     ]
+    },
+    {
+     "id": 40,
+     "name": "",
+     "type": "hazard",
+     "x": 1880,
+     "y": 648,
+     "width": 160,
+     "height": 24,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "spark"
+      },
+      {
+       "name": "period",
+       "type": "int",
+       "value": 2400
+      },
+      {
+       "name": "on",
+       "type": "int",
+       "value": 1100
+      },
+      {
+       "name": "offset",
+       "type": "int",
+       "value": 800
+      },
+      {
+       "name": "warn",
+       "type": "int",
+       "value": 800
+      }
+     ]
+    },
+    {
+     "id": 41,
+     "name": "",
+     "type": "hazard",
+     "x": 14190,
+     "y": 648,
+     "width": 160,
+     "height": 24,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "spark"
+      },
+      {
+       "name": "period",
+       "type": "int",
+       "value": 2400
+      },
+      {
+       "name": "on",
+       "type": "int",
+       "value": 1100
+      },
+      {
+       "name": "offset",
+       "type": "int",
+       "value": 1500
+      },
+      {
+       "name": "warn",
+       "type": "int",
+       "value": 800
+      }
+     ]
+    },
+    {
+     "id": 42,
+     "name": "",
+     "type": "hazard",
+     "x": 14900,
+     "y": 80,
+     "width": 130,
+     "height": 200,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bolt"
+      },
+      {
+       "name": "period",
+       "type": "int",
+       "value": 4200
+      },
+      {
+       "name": "on",
+       "type": "int",
+       "value": 700
+      },
+      {
+       "name": "offset",
+       "type": "int",
+       "value": 0
+      },
+      {
+       "name": "warn",
+       "type": "int",
+       "value": 1000
+      }
+     ]
+    },
+    {
+     "id": 43,
+     "name": "",
+     "type": "hazard",
+     "x": 14900,
+     "y": -320,
+     "width": 130,
+     "height": 200,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bolt"
+      },
+      {
+       "name": "period",
+       "type": "int",
+       "value": 4200
+      },
+      {
+       "name": "on",
+       "type": "int",
+       "value": 700
+      },
+      {
+       "name": "offset",
+       "type": "int",
+       "value": 1400
+      },
+      {
+       "name": "warn",
+       "type": "int",
+       "value": 1000
+      }
+     ]
+    },
+    {
+     "id": 44,
+     "name": "",
+     "type": "hazard",
+     "x": 14900,
+     "y": -720,
+     "width": 130,
+     "height": 200,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "bolt"
+      },
+      {
+       "name": "period",
+       "type": "int",
+       "value": 4200
+      },
+      {
+       "name": "on",
+       "type": "int",
+       "value": 700
+      },
+      {
+       "name": "offset",
+       "type": "int",
+       "value": 2800
+      },
+      {
+       "name": "warn",
+       "type": "int",
+       "value": 1000
+      }
+     ]
+    },
+    {
+     "id": 45,
+     "name": "",
      "type": "reel",
      "x": 968,
      "y": 570,
@@ -2350,7 +2578,7 @@
      "visible": true
     },
     {
-     "id": 40,
+     "id": 46,
      "name": "",
      "type": "reel",
      "x": 1048,
@@ -2361,7 +2589,7 @@
      "visible": true
     },
     {
-     "id": 41,
+     "id": 47,
      "name": "",
      "type": "reel",
      "x": 1128,
@@ -2372,7 +2600,7 @@
      "visible": true
     },
     {
-     "id": 42,
+     "id": 48,
      "name": "",
      "type": "reel",
      "x": 1258,
@@ -2383,7 +2611,7 @@
      "visible": true
     },
     {
-     "id": 43,
+     "id": 49,
      "name": "",
      "type": "reel",
      "x": 1348,
@@ -2394,7 +2622,7 @@
      "visible": true
     },
     {
-     "id": 44,
+     "id": 50,
      "name": "",
      "type": "reel",
      "x": 1438,
@@ -2405,7 +2633,7 @@
      "visible": true
     },
     {
-     "id": 45,
+     "id": 51,
      "name": "",
      "type": "reel",
      "x": 2728,
@@ -2416,7 +2644,7 @@
      "visible": true
     },
     {
-     "id": 46,
+     "id": 52,
      "name": "",
      "type": "reel",
      "x": 2798,
@@ -2427,7 +2655,7 @@
      "visible": true
     },
     {
-     "id": 47,
+     "id": 53,
      "name": "",
      "type": "reel",
      "x": 2868,
@@ -2438,7 +2666,7 @@
      "visible": true
     },
     {
-     "id": 48,
+     "id": 54,
      "name": "",
      "type": "reel",
      "x": 3488,
@@ -2449,7 +2677,7 @@
      "visible": true
     },
     {
-     "id": 49,
+     "id": 55,
      "name": "",
      "type": "reel",
      "x": 3588,
@@ -2460,7 +2688,7 @@
      "visible": true
     },
     {
-     "id": 50,
+     "id": 56,
      "name": "",
      "type": "reel",
      "x": 3688,
@@ -2471,7 +2699,7 @@
      "visible": true
     },
     {
-     "id": 51,
+     "id": 57,
      "name": "",
      "type": "reel",
      "x": 5128,
@@ -2482,7 +2710,7 @@
      "visible": true
     },
     {
-     "id": 52,
+     "id": 58,
      "name": "",
      "type": "reel",
      "x": 5128,
@@ -2493,7 +2721,7 @@
      "visible": true
     },
     {
-     "id": 53,
+     "id": 59,
      "name": "",
      "type": "reel",
      "x": 5128,
@@ -2504,7 +2732,7 @@
      "visible": true
     },
     {
-     "id": 54,
+     "id": 60,
      "name": "",
      "type": "reel",
      "x": 4448,
@@ -2515,7 +2743,7 @@
      "visible": true
     },
     {
-     "id": 55,
+     "id": 61,
      "name": "",
      "type": "reel",
      "x": 4528,
@@ -2526,7 +2754,7 @@
      "visible": true
     },
     {
-     "id": 56,
+     "id": 62,
      "name": "",
      "type": "reel",
      "x": 4748,
@@ -2537,7 +2765,7 @@
      "visible": true
     },
     {
-     "id": 57,
+     "id": 63,
      "name": "",
      "type": "reel",
      "x": 5268,
@@ -2548,7 +2776,7 @@
      "visible": true
     },
     {
-     "id": 58,
+     "id": 64,
      "name": "",
      "type": "reel",
      "x": 5348,
@@ -2559,7 +2787,7 @@
      "visible": true
     },
     {
-     "id": 59,
+     "id": 65,
      "name": "",
      "type": "reel",
      "x": 5428,
@@ -2570,7 +2798,7 @@
      "visible": true
     },
     {
-     "id": 60,
+     "id": 66,
      "name": "",
      "type": "reel",
      "x": 6508,
@@ -2581,7 +2809,7 @@
      "visible": true
     },
     {
-     "id": 61,
+     "id": 67,
      "name": "",
      "type": "reel",
      "x": 6638,
@@ -2592,7 +2820,7 @@
      "visible": true
     },
     {
-     "id": 62,
+     "id": 68,
      "name": "",
      "type": "reel",
      "x": 6768,
@@ -2603,7 +2831,7 @@
      "visible": true
     },
     {
-     "id": 63,
+     "id": 69,
      "name": "",
      "type": "reel",
      "x": 7018,
@@ -2614,7 +2842,7 @@
      "visible": true
     },
     {
-     "id": 64,
+     "id": 70,
      "name": "",
      "type": "reel",
      "x": 7118,
@@ -2625,7 +2853,7 @@
      "visible": true
     },
     {
-     "id": 65,
+     "id": 71,
      "name": "",
      "type": "reel",
      "x": 7218,
@@ -2636,7 +2864,7 @@
      "visible": true
     },
     {
-     "id": 66,
+     "id": 72,
      "name": "",
      "type": "reel",
      "x": 8268,
@@ -2647,7 +2875,7 @@
      "visible": true
     },
     {
-     "id": 67,
+     "id": 73,
      "name": "",
      "type": "reel",
      "x": 8358,
@@ -2658,7 +2886,7 @@
      "visible": true
     },
     {
-     "id": 68,
+     "id": 74,
      "name": "",
      "type": "reel",
      "x": 8448,
@@ -2669,7 +2897,7 @@
      "visible": true
     },
     {
-     "id": 69,
+     "id": 75,
      "name": "",
      "type": "reel",
      "x": 11318,
@@ -2680,7 +2908,7 @@
      "visible": true
     },
     {
-     "id": 70,
+     "id": 76,
      "name": "",
      "type": "reel",
      "x": 11418,
@@ -2691,7 +2919,7 @@
      "visible": true
     },
     {
-     "id": 71,
+     "id": 77,
      "name": "",
      "type": "reel",
      "x": 11518,
@@ -2702,7 +2930,7 @@
      "visible": true
     },
     {
-     "id": 72,
+     "id": 78,
      "name": "",
      "type": "reel",
      "x": 12968,
@@ -2713,7 +2941,7 @@
      "visible": true
     },
     {
-     "id": 73,
+     "id": 79,
      "name": "",
      "type": "reel",
      "x": 13048,
@@ -2724,7 +2952,7 @@
      "visible": true
     },
     {
-     "id": 74,
+     "id": 80,
      "name": "",
      "type": "reel",
      "x": 13128,
@@ -2735,7 +2963,7 @@
      "visible": true
     },
     {
-     "id": 75,
+     "id": 81,
      "name": "",
      "type": "reel",
      "x": 14763,
@@ -2746,7 +2974,7 @@
      "visible": true
     },
     {
-     "id": 76,
+     "id": 82,
      "name": "",
      "type": "reel",
      "x": 14763,
@@ -2757,7 +2985,7 @@
      "visible": true
     },
     {
-     "id": 77,
+     "id": 83,
      "name": "",
      "type": "reel",
      "x": 14763,
@@ -2768,7 +2996,7 @@
      "visible": true
     },
     {
-     "id": 78,
+     "id": 84,
      "name": "",
      "type": "reel",
      "x": 15078,
@@ -2779,7 +3007,7 @@
      "visible": true
     },
     {
-     "id": 79,
+     "id": 85,
      "name": "",
      "type": "reel",
      "x": 15148,
@@ -2790,7 +3018,7 @@
      "visible": true
     },
     {
-     "id": 80,
+     "id": 86,
      "name": "",
      "type": "reel",
      "x": 15318,
@@ -2801,7 +3029,7 @@
      "visible": true
     },
     {
-     "id": 81,
+     "id": 87,
      "name": "",
      "type": "frame",
      "x": 1928,
@@ -2812,7 +3040,7 @@
      "visible": true
     },
     {
-     "id": 82,
+     "id": 88,
      "name": "",
      "type": "frame",
      "x": 4618,
@@ -2823,7 +3051,7 @@
      "visible": true
     },
     {
-     "id": 83,
+     "id": 89,
      "name": "",
      "type": "frame",
      "x": 5006,
@@ -2834,7 +3062,7 @@
      "visible": true
     },
     {
-     "id": 84,
+     "id": 90,
      "name": "",
      "type": "frame",
      "x": 6909,
@@ -2845,7 +3073,7 @@
      "visible": true
     },
     {
-     "id": 85,
+     "id": 91,
      "name": "",
      "type": "frame",
      "x": 9018,
@@ -2856,7 +3084,7 @@
      "visible": true
     },
     {
-     "id": 86,
+     "id": 92,
      "name": "",
      "type": "enemy",
      "x": 2100,
@@ -2867,7 +3095,7 @@
      "visible": true
     },
     {
-     "id": 87,
+     "id": 93,
      "name": "",
      "type": "enemy",
      "x": 7700,
@@ -2878,7 +3106,7 @@
      "visible": true
     },
     {
-     "id": 88,
+     "id": 94,
      "name": "",
      "type": "enemy",
      "x": 8750,
@@ -2889,7 +3117,7 @@
      "visible": true
     },
     {
-     "id": 89,
+     "id": 95,
      "name": "",
      "type": "enemy",
      "x": 10100,
@@ -2900,7 +3128,7 @@
      "visible": true
     },
     {
-     "id": 90,
+     "id": 96,
      "name": "",
      "type": "enemy",
      "x": 12950,
@@ -2911,7 +3139,7 @@
      "visible": true
     },
     {
-     "id": 91,
+     "id": 97,
      "name": "",
      "type": "enemy",
      "x": 13350,
@@ -2922,7 +3150,7 @@
      "visible": true
     },
     {
-     "id": 92,
+     "id": 98,
      "name": "",
      "type": "enemy",
      "x": 1000,
@@ -2933,7 +3161,7 @@
      "visible": true
     },
     {
-     "id": 93,
+     "id": 99,
      "name": "",
      "type": "enemy",
      "x": 6100,
@@ -2944,7 +3172,7 @@
      "visible": true
     },
     {
-     "id": 94,
+     "id": 100,
      "name": "",
      "type": "poster",
      "x": 3012,
@@ -2962,7 +3190,7 @@
      ]
     },
     {
-     "id": 95,
+     "id": 101,
      "name": "",
      "type": "poster",
      "x": 4580,
@@ -2980,7 +3208,7 @@
      ]
     },
     {
-     "id": 96,
+     "id": 102,
      "name": "",
      "type": "poster",
      "x": 7053,
@@ -2998,7 +3226,7 @@
      ]
     },
     {
-     "id": 97,
+     "id": 103,
      "name": "",
      "type": "poster",
      "x": 10408,
@@ -3016,7 +3244,7 @@
      ]
     },
     {
-     "id": 98,
+     "id": 104,
      "name": "",
      "type": "poster",
      "x": 12408,
@@ -3034,7 +3262,7 @@
      ]
     },
     {
-     "id": 99,
+     "id": 105,
      "name": "",
      "type": "talk",
      "x": 13630,
@@ -3052,7 +3280,7 @@
      ]
     },
     {
-     "id": 100,
+     "id": 106,
      "name": "",
      "type": "gate",
      "x": 14030,
@@ -3063,7 +3291,7 @@
      "visible": true
     },
     {
-     "id": 101,
+     "id": 107,
      "name": "",
      "type": "talk",
      "x": 14400,
@@ -3081,7 +3309,7 @@
      ]
     },
     {
-     "id": 102,
+     "id": 108,
      "name": "",
      "type": "goal",
      "x": 15052,
@@ -3095,7 +3323,7 @@
   }
  ],
  "nextlayerid": 3,
- "nextobjectid": 103,
+ "nextobjectid": 109,
  "orientation": "orthogonal",
  "renderorder": "right-down",
  "tiledversion": "1.10.2",

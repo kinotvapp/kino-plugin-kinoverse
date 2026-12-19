@@ -64,6 +64,11 @@ const TRUCK_X = 8100, TO_X = 9900;
 const truck = add("truck", TRUCK_X, FLOOR - 194, 270, 24, { toX: TO_X, speed: 300, trigger: 900 });
 add("skate", 7850, FLOOR - 24, 90, 24, { truck: truck.id });
 
+// traps: street trenches (gaps in the ground layer: [first column, width in tiles]), electric puddles on the street, and lightning bolts over three tower balconies
+const TRENCHES = [[37, 3], [59, 2], [117, 2]]; // x 3552..3840 (between the house and the hardware store), 5664..5856 (hotel / cinema), 11232..11424 (before the swing sign)
+for (const [x, offset] of [[1260, 0], [1880, 800], [14190, 1500]]) add("hazard", x, FLOOR - 24, 160, 24, { kind: "spark", period: 2400, on: 1100, offset, warn: 800 }); // the middle one sits under the street frame
+[[2, 0], [4, 1400], [6, 2800]].forEach(([i, offset]) => { const q = B.towerClock.parts[i]; add("hazard", q.x, q.y - 200, q.w, 200, { kind: "bolt", period: 4200, on: 700, offset, warn: 1000 }); }); // balconies of floors 4, 2 and 0: the ones between are safe
+
 // reels: lines along roofs, arcs over gaps, trails up the fire escapes
 const reel = (cx, cy) => small("reel", cx, cy);
 const line = (x0, n, dx, cy) => { for (let i = 0; i < n; i++) reel(x0 + i * dx, cy); };
@@ -171,6 +176,34 @@ for (const b of blds) if (b.name !== "gateHouse" && b.x + b.w > g0.x - 900 && b.
 const tr = of("truck")[0], sk = of("skate")[0];
 check(P(tr, "toX") - tr.x >= 1700 && P(sk, "truck") === tr.id && sk.x + sk.width < tr.x, "truck / skate");
 
+// trenches: 2 or 3 tiles, away from the spawn, buildings and everything that stands on the street
+check(TRENCHES.length === 3, "trench count");
+const xover = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
+for (const [c, n] of TRENCHES) {
+  const x0 = c * T, x1 = (c + n) * T;
+  check(n >= 2 && n <= 3 && c >= 8, `trench at col ${c}`);
+  for (const b of blds) check(!xover(x0, x1, b.x, b.x + b.w), `trench at ${x0} under ${b.name}`);
+  for (const o of [...of("npc"), ...of("decor"), ...of("enemy"), ...of("skate"), ...of("lift"), ...of("truck"), ...of("hazard")]) { const s = swept(o); check(!xover(x0, x1, s.x, s.x + s.w), `trench at ${x0} under a ${o.type} at ${o.x}`); }
+}
+// sparks: on the floor of the street, 6+ tiles from the spawn, on solid ground and clear of what stands there
+const sparks = of("hazard").filter((o) => P(o, "kind") === "spark"), bolts = of("hazard").filter((o) => P(o, "kind") === "bolt");
+check(sparks.length === 3 && bolts.length === 3 && of("hazard").length === 6, "hazard counts");
+check(new Set(sparks.map((o) => P(o, "offset"))).size === 3, "spark offsets must differ");
+for (const o of sparks) {
+  check(o.y + o.height === FLOOR && o.width === 160 && o.height === 24 && P(o, "period") === 2400 && P(o, "on") === 1100 && o.x > 192 + 6 * T, "spark shape at " + o.x);
+  for (const [c, n] of TRENCHES) check(!xover(o.x, o.x + o.width, c * T, (c + n) * T), "spark over a trench at " + o.x);
+  for (const q of of("npc").concat(of("decor"), of("enemy"), of("skate"), of("lift"), of("truck"))) { const s = swept(q); check(!xover(o.x, o.x + o.width, s.x, s.x + s.w), `spark at ${o.x} under a ${q.type} at ${q.x}`); }
+}
+// bolts: one over each of three tower balconies (200 up), never two at once, and the balconies between them are free
+const balconies = B.towerClock.parts.slice(2, 2 + TOWER_FLOORS);
+for (const o of bolts) {
+  check(P(o, "period") === 4200 && P(o, "on") === 700 && P(o, "warn") === 1000 && o.height === 200, "bolt shape");
+  const q = balconies.find((b) => b.x === o.x && b.w === o.width && b.y === o.y + 200); check(q, "bolt not over a balcony at " + o.x + "," + o.y);
+  for (const s of solid) check(!ov(rect(o), s), "bolt overlaps a solid part of " + s.b);
+}
+check(balconies.filter((q) => bolts.some((o) => o.y + 200 === q.y)).length === 3, "three distinct balconies");
+for (let ms = 0; ms < 4200; ms += 50) check(bolts.filter((o) => (ms + P(o, "offset")) % 4200 >= 4200 - 700).length <= 1, "bolts strike together at " + ms);
+
 // every reel and frame is within reach of something he can stand on (bottom at most 300 above it, within 250 sideways)
 const surfaces = [{ x: 0, y: FLOOR, w: W, h: 0 }, ...all];
 for (const o of objs) if (["lift", "swing", "slide", "sag", "crumble", "truck"].includes(o.type)) { const s = swept(o), n = Math.max(1, Math.round(s.h / 60)); for (let i = 0; i <= n; i++) surfaces.push({ x: s.x, y: s.y + (s.h - rect(o).h) * (i / n), w: s.w, h: 0 }); }
@@ -186,7 +219,8 @@ const pace = walkLen / 430 + 2 * 8 /* two lift rides, waiting for the basket */ 
 check(pace >= 90 && pace <= 180, "pacing estimate " + Math.round(pace) + " s");
 
 // ---- write
-const ground = Array.from({ length: COLS * ROWS }, (_, i) => { const r = Math.floor(i / COLS); return r === 7 ? 1 : r === 8 ? 2 : 0; });
+const trench = (c) => TRENCHES.some(([c0, n]) => c >= c0 && c < c0 + n);
+const ground = Array.from({ length: COLS * ROWS }, (_, i) => { const r = Math.floor(i / COLS); return r === 7 && !trench(i % COLS) ? 1 : r === 8 && !trench(i % COLS) ? 2 : 0; });
 const map = {
   compressionlevel: -1, height: ROWS, infinite: false,
   layers: [

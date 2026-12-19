@@ -9,6 +9,8 @@
 // Extra events: bounce { x, y, part }, crumble, skateOn, skateOff. `reel` objects count exactly like `coin`.
 // v3 Rewind (powers: { rewind: true }): sim.rewind = { enabled, charges, max, reelsPerCharge, active, progress 0..1 }; sim.useRewind() starts one by hand. The player travels back to where he was REWIND_BACK_MS ago over REWIND_MS while the world freezes; then sim.player.safe = SAFE_MS of invulnerability.
 // With a charge, a fatal hit or fall rewinds instead of costing a life. Events: rewindStart { auto? }, rewindEnd, charge { charges } (every reelsPerCharge reels, up to max).
+// v4 Traps: landing more than TUNING.fallKill below the surface he last stood on (takeoff, not apex) is a hurt { type: hurt, fall: true } (it rewinds with a charge). `hazard` objects (kind spark|bolt; period 3000, on 1000, offset 0, warn 800 ms) hurt while active, i.e. when ((t + offset) mod period) >= period - on.
+// sim.hazards = [{ obj, kind, x, y, w, h, active, warn, phase 0..1 }]; event { type: hazardOn, kind, x, y } when one turns on within 1500 units of the player.
 // input: { left, right, run, jumpPressed, jumpHeld }. Events: { type: jump|coin|stomp|bump|break|hurt|win|over, x, y }.
 
 export const REWIND_MS = 700, REWIND_BACK_MS = 3000, SAFE_MS = 1000;
@@ -23,6 +25,7 @@ export const TUNING = {
   stompBounce: 700, stompBounceHeld: 1100, stompGrace: 40,
   lives: 3, deathMs: 900, deathHop: 1000,
   lookAhead: 150, camSmooth: 5,
+  fallKill: 850, // landing more than this far below the surface he last stood on hurts
 };
 import { physics, controller } from "./kit/physics.mjs";
 import { box } from "./kit/world.mjs";
@@ -53,7 +56,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   const ring = new Float64Array(RING * 8); // per sample: ts x y vx vy facing grounded skating
   let head = 0, count = 0, given = 0, fromIdx = [], autoFall = false;
   const said = new Set(); // talk / npc objects already announced this run (survives deaths)
-  let blocks, enemies, coins, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {};
+  let blocks, enemies, coins, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {}, stand = 0;
 
   const emit = (type, x, y) => sim.events.push({ type, x, y });
   const solidAt = (x, y) => world.at(x, y).some((o) => o.solid && !o.trigger && o.group === "solid");
@@ -74,6 +77,8 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     const gt = objs("gate")[0];
     gate = gt ? world.add({ x: gt.x, y: gt.y, w: gt.w, h: gt.h, collider: box({ w: gt.w, h: gt.h }), solid: true, group: "solid", collidesWith: ["player", "enemy"] }) : null;
     t = 0; extras = [];
+    sim.hazards = objs("hazard").map((o) => ({ obj: o, kind: o.properties.kind || "spark", x: o.x, y: o.y, w: o.w, h: o.h, active: false, warn: false, phase: 0 }));
+    updateHazards(false);
     sim.buildings = objs("building").map((o) => ({ obj: o, parts: (parts ? parts(o) : []).map((q) => {
       const r = { x: o.x + q.x, y: o.y + q.y, w: q.w, h: q.h, type: q.type, squash: 0 };
       r.ent = addPlat(r, q.type === "solid" ? {} : { oneWay: "up", bounceV: q.type === "bounce" ? (q.bounce ?? 1500) : 0 });
@@ -97,7 +102,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       facing: 1, grounded: false, skid: false, skating: false });
     ctl = controller(p, { jumpSpeed: T.jumpSpeed, coyoteMs: T.coyoteMs, bufferMs: T.bufferMs }); // jump timing only: horizontal motion is below
     sim.player = p; sim.blocks = blocks; sim.enemies = enemies; sim.coinList = coins; sim.goal = goal;
-    sim.coins = 0; sim.skating = null; sim.state = "play"; deathT = 0; jumping = false; prevBottom = p.y + p.h;
+    sim.coins = 0; sim.skating = null; sim.state = "play"; deathT = 0; jumping = false; prevBottom = p.y + p.h; stand = prevBottom;
     sim.cam.x = camTarget();
     p.safe = 0; rw.active = false; rw.progress = 0; given = 0; count = 0; record();
   }
@@ -121,7 +126,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     startRewind(false, false); return true;
   };
   // A fatal hit or fall: rewind if a charge is left, else lose the life.
-  function hurt(hop, fall) { if (rw.enabled && rw.charges > 0 && !rw.active && sim.state === "play") startRewind(true, fall); else die(hop); }
+  function hurt(hop, fall) { if (rw.enabled && rw.charges > 0 && !rw.active && sim.state === "play") startRewind(true, fall); else die(hop, fall); }
 
   function rewindStep(dtMs) {
     rw.t += dtMs;
@@ -133,7 +138,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     p.x = ring[o + 1]; p.y = ring[o + 2]; p.vx = fatal ? 0 : ring[o + 3]; p.vy = fatal ? 0 : ring[o + 4]; p.facing = ring[o + 5];
     p.grounded = ring[o + 6] === 1; p.contacts = { ground: p.grounded, ceiling: false, left: false, right: false }; p._gr = p.grounded; p.body._on = null;
     if (p.skating) { p.skating = false; sim.skating = null; emit("skateOff", p.x, p.y); }
-    jumping = false; prevBottom = p.y + p.h; p.safe = SAFE_MS; rw.active = false; rw.progress = 0;
+    jumping = false; prevBottom = p.y + p.h; stand = prevBottom; p.safe = SAFE_MS; rw.active = false; rw.progress = 0;
     count = 0; record();
     sim.events.push({ type: "rewindEnd", x: p.x + p.w / 2, y: p.y });
   }
@@ -143,13 +148,14 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     return Math.max(minX, Math.min(Math.max(minX, levelW - sim.viewW), want));
   }
 
-  function die(hop) {
+  function die(hop, fall) {
     if (sim.state !== "play") return;
     sim.state = "dying"; deathT = T.deathMs; sim.lives--;
     if (p.skating) { p.skating = false; emit("skateOff", p.x, p.y); }
     p.vx = 0; p.vy = hop ? -T.deathHop : 0;
     p.group = "ghost"; // matches no collider: gravity still moves it, the level no longer holds it
     emit("hurt", p.x + p.w / 2, p.y);
+    if (fall) sim.events[sim.events.length - 1].fall = true;
   }
 
   // The blocks whose underside touches the player's head; only the one closest to his centre reacts.
@@ -212,6 +218,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
         emit("stomp", e.x + e.w / 2, e.y);
       } else if (!(p.safe > 0)) hurt(true, false);
     }
+    if (sim.state === "play" && !rw.active && !(p.safe > 0) && sim.hazards.some((h) => h.active && ov(p, h))) hurt(true, false);
   }
 
   function updateMovers(dtMs) {
@@ -249,6 +256,14 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     if (live && !p.skating && p.grounded) for (const k of sim.skates) if (k.truck?.moving && ov(p, k)) { p.skating = true; sim.skating = k.truck; emit("skateOn", p.x + p.w / 2, p.y + p.h); break; }
   }
 
+  function updateHazards(announce) {
+    for (const h of sim.hazards) {
+      const o = h.obj, per = num(o, "period", 3000), on = num(o, "on", 1000), c = (((t + num(o, "offset", 0)) % per) + per) % per, was = h.active;
+      h.active = c >= per - on; h.warn = !h.active && c >= per - on - num(o, "warn", 800); h.phase = c / per;
+      if (announce && h.active && !was && Math.hypot(h.x + h.w / 2 - (p.x + p.w / 2), h.y + h.h / 2 - (p.y + p.h / 2)) < 1500) emit("hazardOn", h.x + h.w / 2, h.y + h.h / 2), sim.events[sim.events.length - 1].kind = h.kind;
+    }
+  }
+
   function syncMovers(dt) {
     for (const m of movers) { m.x = m.ent.x; m.y = m.ent.y; }
     for (const b of sim.buildings) for (const q of b.parts) q.squash = Math.max(0, q.squash - dt * 3);
@@ -265,12 +280,13 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       sim.timeMs += dtMs;
       if (p.safe > 0) p.safe = Math.max(0, p.safe - dtMs);
       t += dtMs;
-      updateMovers(dtMs);
+      updateMovers(dtMs); updateHazards(true);
       prePlayer(inp, dt);
       const wasG = p.grounded;
       phys.step(dtMs);
       postPlayer();
-      const bv = p.contacts.ground && !wasG && p.body._on?.bounceV;
+      if (p.grounded && sim.state === "play" && !rw.active) { if (!wasG && p.y + p.h - stand > T.fallKill) hurt(false, true); else stand = p.y + p.h; }
+      const bv = sim.state === "play" && !rw.active && p.contacts.ground && !wasG && p.body._on?.bounceV;
       if (bv) {
         p.vy = -bv * (inp.jumpHeld ? 1.15 : 1); p.grounded = false; p.contacts.ground = false; jumping = false;
         const q = sim.buildings.flatMap((b) => b.parts).find((r) => r.ent === p.body._on);
@@ -294,7 +310,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       }
     } else if (sim.state === "dying") {
       for (const e of enemies) if (!e.dead) e.vx = 0;
-      t += dtMs; updateMovers(dtMs);
+      t += dtMs; updateMovers(dtMs); updateHazards(true);
       phys.step(dtMs); syncMovers(dt);
       if ((deathT -= dtMs) <= 0) {
         if (sim.lives > 0) reset(); else { sim.state = "over"; emit("over", p.x, p.y); }
