@@ -276,6 +276,62 @@ def pixel_frame(name, way, im, parts, n):
 
 NEAR_ARM = [None]
 
+# A 5x7 pixel font for the icon's sign: only the letters it needs.
+GLYPHS = {
+    "K": ["X...X", "X..X.", "X.X..", "XX...", "X.X..", "X..X.", "X...X"], "I": ["XXX", ".X.", ".X.", ".X.", ".X.", ".X.", "XXX"],
+    "N": ["X...X", "XX..X", "X.X.X", "X.X.X", "X..XX", "X...X", "X...X"], "O": [".XXX.", "X...X", "X...X", "X...X", "X...X", "X...X", ".XXX."],
+    "V": ["X...X", "X...X", "X...X", "X...X", ".X.X.", ".X.X.", "..X.."], "E": ["XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "XXXXX"],
+    "R": ["XXXX.", "X...X", "X...X", "XXXX.", "X.X..", "X..X.", "X...X"], "S": [".XXXX", "X....", "X....", ".XXX.", "....X", "....X", "XXXX."],
+    "T": ["XXXXX", "..X..", "..X..", "..X..", "..X..", "..X..", "..X.."], "H": ["X...X", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"],
+    "G": [".XXXX", "X....", "X....", "X.XXX", "X...X", "X...X", ".XXXX"], "A": [".XXX.", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"],
+    "M": ["X...X", "XX.XX", "X.X.X", "X.X.X", "X...X", "X...X", "X...X"], " ": ["..", "..", "..", "..", "..", "..", ".."],
+}
+
+
+def pixel_text(d, text, x, y, scale, color):
+    """Draws text centred at x, top at y, in the 5x7 font, `scale` pixels per dot."""
+    width = sum((len(GLYPHS[c][0]) + 1) * scale for c in text) - scale
+    cx = round(x - width / 2)
+    for c in text:
+        for j, row in enumerate(GLYPHS[c]):
+            for i, on in enumerate(row):
+                if on == "X":
+                    d.rectangle((cx + i * scale, y + j * scale, cx + (i + 1) * scale - 1, y + (j + 1) * scale - 1), color)
+        cx += (len(GLYPHS[c][0]) + 1) * scale
+
+
+def make_icon(whole):
+    """The plugin's icon, 128 px: Kino behind a cinema marquee sign he holds, with bulbs, reading KINOVERSE / THE GAME."""
+    ink, cream, gold, dark, bulb_on, bulb_off = INK, (255, 244, 216, 255), (255, 197, 61, 255), (44, 36, 48, 255), (255, 226, 122, 255), (122, 74, 42, 255)
+    icon = Image.new("RGBA", (128, 128))
+    d = ImageDraw.Draw(icon)
+    d.rounded_rectangle((0, 0, 127, 127), 22, (40, 26, 64, 255))  # a night sky
+    for i, (x, y) in enumerate([(14, 12), (108, 20), (22, 40), (100, 46), (60, 8), (116, 70), (8, 74)]):
+        d.point((x, y), (255, 244, 220, 255) if i % 2 else (154, 134, 184, 255))
+    d.rectangle((0, 112, 127, 127), (176, 44, 50, 255))  # the red carpet
+    d.rounded_rectangle((0, 0, 127, 127), 22, None, (20, 14, 30, 255), 1)
+    mascot = Image.fromarray(reduce(whole, 112))
+    mascot = mascot.crop(mascot.getbbox())
+    icon.alpha_composite(mascot, ((128 - mascot.width) // 2, 4))
+    # The sign in front of him, held by both hands.
+    x0, y0, x1, y1 = 8, 70, 119, 116
+    d.rounded_rectangle((x0, y0, x1, y1), 4, ink)
+    d.rounded_rectangle((x0 + 2, y0 + 2, x1 - 2, y1 - 2), 3, (180, 50, 63, 255))
+    d.rectangle((x0 + 6, y0 + 6, x1 - 6, y1 - 6), ink)
+    d.rectangle((x0 + 7, y0 + 7, x1 - 7, y1 - 7), cream)
+    for k, bx in enumerate(range(x0 + 4, x1 - 2, 6)):
+        for by in (y0 + 3, y1 - 4):
+            d.rectangle((bx, by, bx + 1, by + 1), bulb_on if (k + by) % 3 else bulb_off)
+    for k, by in enumerate(range(y0 + 9, y1 - 6, 6)):
+        for bx in (x0 + 3, x1 - 4):
+            d.rectangle((bx, by, bx + 1, by + 1), bulb_on if k % 3 else bulb_off)
+    pixel_text(d, "KINOVERSE", 64, y0 + 11, 1, (180, 50, 63, 255))
+    pixel_text(d, "THE GAME", 64, y0 + 21, 2, dark)
+    for hx in (x0 - 2, x1 - 7):  # his hands on the sign's edges
+        d.ellipse((hx, y0 + 14, hx + 9, y0 + 23), ink)
+        d.ellipse((hx + 1, y0 + 15, hx + 8, y0 + 22), (255, 255, 255, 255))
+    return icon
+
 
 def save(im, path):
     """Few colours: an indexed PNG weighs a fraction and loses nothing."""
@@ -300,13 +356,7 @@ def main():
     whole = front_frame(blank(Image.open(sys.argv[1]).convert("RGBA"), True), "idle")[0]
     big = Image.fromarray(reduce(whole, 216))
     save(big.crop(big.getbbox()), out / "player-title.png")
-    icon = Image.new("RGBA", (128, 128))
-    d = ImageDraw.Draw(icon)
-    d.rounded_rectangle((0, 0, 127, 127), 22, RED)
-    d.rectangle((0, 100, 127, 105), (176, 44, 50, 255))
-    small = Image.fromarray(reduce(whole, 120))
-    small = small.crop(small.getbbox())
-    icon.alpha_composite(small, ((128 - small.width) // 2, 114 - small.height))
+    icon = make_icon(whole)
     save(icon.resize((256, 256), Image.NEAREST), (Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).parent.parent) / "icon.png")
 
 
