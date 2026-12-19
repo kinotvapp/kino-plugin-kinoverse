@@ -64,6 +64,14 @@ Se usan arquetipos y situaciones, nunca nombres, caras, ropa característica, ve
 - Oscuridad: solo se ve lo que ilumina **Proyector**.
 - Retratos que miran, puertas que engañan y un mayordomo amable de más.
 
+## La IA en los diálogos
+- **La historia es fija y escrita:** la IA no cambia la trama.
+- **ClaudIA pone la sal:** lo que dicen los vecinos al pasar, las burlas del Matón, los susurros de la Estática y las curiosidades de cine de Rollo.
+- **Se pide todo en una sola petición al empezar el nivel,** mientras Kino camina, así que cuando llega ya están listas.
+- **API KIMDb aporta datos reales** de la película homenajeada para las curiosidades.
+- **Si ClaudIA no responde,** se usan nuestras frases.
+- **Nunca nombres de la película original:** se le pide a la IA y además el juego descarta cualquier frase que los traiga.
+
 ## Lo que se usa de Kino
 - **ClaudIA** (plugin `xuper-plugin/kino-plugin-claudia`): la cartelera del día, sus comentarios y sus recomendaciones en la taquilla.
 - **API KIMDb** (plugin `kinotvapp/kino-plugin-imdb-api`): las fichas de las películas de la cartelera.
