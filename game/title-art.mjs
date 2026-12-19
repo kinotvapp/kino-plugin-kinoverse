@@ -161,19 +161,68 @@ function kinoBackPaint(p, bent) {
 }
 const kinoBack = (p) => kinoBackPaint(p, false), kinoBack2 = (p) => kinoBackPaint(p, true);
 
-// --- Floor lamp with a fringed shade, lit
-function floorLamp(p) {
-  p.glow(75, 96, 70, "255,200,110", 0.5);
-  for (const x of [22, 75, 128]) { p.line([[75, 470], [x, 546]], INK, 8); p.line([[75, 470], [x, 546]], BRASS, 4); }
-  p.line([[75, 150], [75, 500]], INK, 9); p.line([[75, 150], [75, 500]], BRASS, 4);
-  p.oval(65, 296, 20, 14, BRASS, 4);
-  p.poly([[44, 40], [106, 40], [138, 152], [12, 152]], "#ffd98a", 5);
-  p.poly([[48, 46], [76, 46], [64, 148], [22, 148]], "#fff0b8", 0); p.poly([[96, 46], [104, 46], [134, 148], [118, 148]], "#e8b55a", 0);
-  p.line([[26, 100], [124, 100]], "#e8b55a", 4);
-  p.oval(66, 34, 18, 10, BRASS, 3);
-  for (let x = 16; x <= 134; x += 9) p.line([[x, 152], [x - 1, 168 + (x % 2) * 3]], "#e0a040", 4);
-  p.line([[12, 154], [138, 154]], "#a8742a", 4);
+// --- The same sofa in profile, from its left end, seat facing RIGHT (towards the TV). Seat cushion top is at y = SOFA_SIDE_SEAT.
+export const SOFA_SIDE_SEAT = 134;
+function sofaSide(p) {
+  const S = "#d49a30", D = shade(S, 0.8), DK = shade(S, 0.62);
+  for (const x of [30, 318]) p.poly([[x, 226], [x + 24, 226], [x + 20, 248], [x + 4, 248]], "#4a2f1c", 4);
+  p.box(8, 178, 340, 52, D, 10, 5); // base
+  const back = p.box(8, 20, 104, 200, S, 36, 5); p.volume(back, S, 6); // tall back cushion
+  p.box(18, 28, 14, 170, "rgba(255,240,200,0.22)", 6, 0);
+  for (let j = 0; j < 5; j++) { const y = 56 + j * 36; p.line([[48, y], [78, y + 18]], D, 4); p.line([[78, y + 18], [48, y + 36]], D, 4); p.oval(42, y - 6, 12, 12, DK, 3); }
+  const seat = p.box(96, SOFA_SIDE_SEAT, 252, 56, S, 20, 5); p.volume(seat, S, 6); // seat cushion
+  p.box(106, SOFA_SIDE_SEAT + 4, 232, 7, "rgba(255,240,200,0.3)", 3, 0);
+  const arm = p.box(60, 172, 262, 58, S, 24, 5); p.volume(arm, S, 6); // near armrest, a rolled arm
+  p.box(70, 178, 236, 8, "rgba(255,240,200,0.3)", 4, 0);
+  p.oval(290, 166, 52, 66, S, 5); p.oval(302, 182, 28, 36, D, 4); p.oval(312, 196, 8, 8, DK, 2); // the scroll at its front end
+  for (let i = 0; i < 5; i++) p.oval(90 + i * 40, 204, 10, 10, DK, 3);
+  for (let i = 0; i < 4; i++) { p.line([[110 + i * 40, 204], [130 + i * 40, 212]], D, 3); p.line([[110 + i * 40, 222], [130 + i * 40, 212]], D, 3); }
 }
+
+// --- Kino sitting in profile, facing RIGHT. Seat contact (bottom of his body) is around x = 66, y = 172; his sneakers dangle past the knees.
+function kinoSitPaint(p, mode) {
+  const GL = "#ffffff", SCR = "#dcecff", WH = "rgba(170,205,255,0.35)", leg = (x0, y0, x1, y1, c) => { p.line([[x0, y0], [x1, y1]], INK, 14); p.line([[x0, y0], [x1, y1]], c, 7); };
+  // far leg (behind), then near leg
+  leg(80, 160, 160, 164, "#4a4a58"); leg(160, 164, 158, 196, "#4a4a58");
+  p.box(148, 192, 34, 15, "#cfd0d8", 5, 3); R(p, 150, 204, 32, 3, shade(RED, 0.8));
+  leg(70, 170, 176, 174, "#6a6a7a"); leg(176, 174, 174, 204, "#6a6a7a");
+  p.box(164, 202, 36, 15, GL, 5, 3); R(p, 166, 214, 34, 3, RED); R(p, 190, 204, 6, 4, WH);
+  // antennas, tilting a little towards the TV
+  const ant = [[[62, 64], [76, 16]], mode === "twitch" ? [[96, 62], [100, 44], [126, 40], [120, 18]] : [[96, 62], [122, 18]]];
+  for (const a of ant) { p.line(a, INK, 8); const [x, y] = a[a.length - 1]; p.oval(x - 7, y - 7, 14, 14, RED, 4); }
+  // body in profile: dark side panel behind, the lit screen at the front
+  p.poly([[22, 62], [128, 62], [150, 80], [150, 154], [128, 172], [22, 172]], RED, 5); p.poly([[29, 69], [124, 69], [141, 83], [141, 151], [124, 165], [29, 165]], "#2a2a33", 4);
+  const side = p.poly([[32, 76], [110, 76], [110, 158], [32, 158]], "#34343f", 4); p.volume(side, "#34343f", 4);
+  for (let y = 98; y <= 146; y += 8) p.line([[40, y], [102, y]], "#14141a", 4);
+  p.oval(42, 80, 10, 10, RED, 3); p.oval(60, 80, 10, 10, GOLD, 3);
+  const scr = p.poly([[114, 76], [130, 76], [142, 88], [142, 148], [130, 160], [114, 160]], SCR, 4);
+  p.poly([[114, 76], [130, 76], [142, 88], [142, 148], [130, 160], [114, 160]], "rgba(120,170,255,0.30)", 0); p.line([[116, 80], [116, 156]], "rgba(255,255,255,0.7)", 3);
+  // face: happy eyes and a smile, cheek blush
+  if (mode === "blink") { p.line([[122, 104], [132, 104]], INK, 5); p.line([[136, 104], [142, 104]], INK, 5); }
+  else { p.oval(120, 92, 11, 18, INK, 0); p.oval(123, 94, 4, 5, "#ffffff", 0); p.oval(134, 92, 8, 18, INK, 0); p.oval(136, 94, 3, 5, "#ffffff", 0); }
+  p.poly([[118, 122], [140, 122], [134, 136], [124, 136]], INK, 0); R(p, 124, 130, 10, 5, "#ff7a8a"); p.oval(116, 114, 10, 6, "rgba(255,140,160,0.7)", 0);
+  // glove resting on the lap: shoulder, forearm, white glove
+  p.line([[84, 120], [112, 150], [128, 158]], INK, 13); p.line([[84, 120], [112, 150], [128, 158]], "#3a3a44", 6);
+  p.oval(118, 148, 26, 22, GL, 4); p.line([[124, 154], [136, 154]], "#cfd0d8", 3);
+  R(p, 24, 64, 100, 2.5, "rgba(255,255,255,0.12)");
+}
+const kinoSit = (p) => kinoSitPaint(p, "idle"), kinoSit2 = (p) => kinoSitPaint(p, "twitch"), kinoSit3 = (p) => kinoSitPaint(p, "blink");
+
+// --- Floor lamp with a fringed shade; lit, or switched off (no halo, dull colours)
+function floorLampPaint(p, on) {
+  const B = on ? BRASS : shade(BRASS, 0.6), SH = on ? ["#ffd98a", "#fff0b8", "#e8b55a", "#e0a040", "#a8742a"] : ["#8a7a62", "#a39880", "#5e5240", "#6a5a3a", "#4a3c24"];
+  if (on) p.glow(75, 96, 70, "255,200,110", 0.5);
+  for (const x of [22, 75, 128]) { p.line([[75, 470], [x, 546]], INK, 8); p.line([[75, 470], [x, 546]], B, 4); }
+  p.line([[75, 150], [75, 500]], INK, 9); p.line([[75, 150], [75, 500]], B, 4);
+  p.oval(65, 296, 20, 14, B, 4);
+  p.poly([[44, 40], [106, 40], [138, 152], [12, 152]], SH[0], 5);
+  p.poly([[48, 46], [76, 46], [64, 148], [22, 148]], SH[1], 0); p.poly([[96, 46], [104, 46], [134, 148], [118, 148]], SH[2], 0);
+  p.line([[26, 100], [124, 100]], SH[2], 4);
+  p.oval(66, 34, 18, 10, B, 3);
+  for (let x = 16; x <= 134; x += 9) p.line([[x, 152], [x - 1, 168 + (x % 2) * 3]], SH[3], 4);
+  p.line([[12, 154], [138, 154]], SH[4], 4);
+}
+const floorLamp = (p) => floorLampPaint(p, true), floorLampOff = (p) => floorLampPaint(p, false);
 
 // --- A potted snake plant
 function plant(p) {
@@ -313,7 +362,12 @@ export const TITLE_ART = {
   sofa: { w: 560, h: 260, paint: sofa },
   kinoBack: { w: 210, h: 230, paint: kinoBack },
   kinoBack2: { w: 210, h: 230, paint: kinoBack2 },
+  sofaSide: { w: 380, h: 250, paint: sofaSide },
+  kinoSit: { w: 200, h: 230, paint: kinoSit },
+  kinoSit2: { w: 200, h: 230, paint: kinoSit2 },
+  kinoSit3: { w: 200, h: 230, paint: kinoSit3 },
   floorLamp: { w: 150, h: 560, paint: floorLamp },
+  floorLampOff: { w: 150, h: 560, paint: floorLampOff },
   plant: { w: 160, h: 280, paint: plant },
   cat: { w: 140, h: 70, paint: cat },
   logo: { w: 420, h: 120, paint: logo },

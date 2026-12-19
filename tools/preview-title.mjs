@@ -40,10 +40,12 @@ SHELF_SLOTS.forEach((s, i) => { put(i % 4 === 3 ? "dvdCaseBlank" : "dvdCase", 58
 put("posterWalk", 1110, 10);
 put("door", 1940, 24);
 put("plant", 20, 520);
-put("floorLamp", 470, 240);
-put("cat", 1010, 778);
-put("kinoBack", 819, 385);
-put("sofa", 644, 520);
+put("floorLamp", 540, 240);
+put("cat", 860, 790);
+// sofa in profile: x 700, bottom at 790; Kino's bottom (kino y 172) sits on the seat cushion top (sofa y 134)
+const SOFA = { x: 700, y: 540 };
+put("sofaSide", SOFA.x, SOFA.y);
+put("kinoSit", SOFA.x + 110, SOFA.y + 134 + 4 - 172);
 put("tvSet", 1240, 240);
 // the logo inside the TV screen
 put("logo", 1240 + 50 + 20, 240 + 180 + 110);

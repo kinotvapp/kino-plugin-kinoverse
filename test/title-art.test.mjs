@@ -19,3 +19,10 @@ test("the shelf has ten slots of 80 x 112 that fit inside it", () => {
   assert.equal(SHELF_SLOTS.length, 10);
   for (const s of SHELF_SLOTS) assert.ok(s.x >= 0 && s.x + s.w <= TITLE_ART.shelf.w && s.y + s.h <= TITLE_ART.shelf.h);
 });
+
+test("the profile sofa, the seated Kino frames and the dark lamp exist with their sizes", () => {
+  const size = (k) => [TITLE_ART[k].w, TITLE_ART[k].h];
+  assert.deepEqual(size("sofaSide"), [380, 250]);
+  for (const k of ["kinoSit", "kinoSit2", "kinoSit3"]) assert.deepEqual(size(k), [200, 230]);
+  assert.deepEqual(size("floorLampOff"), size("floorLamp"));
+});
