@@ -52,8 +52,8 @@
     },
     {
       "path": "game/cartelera.mjs",
-      "bytes": 6681,
-      "sha256": "fe495a1e8662e7566ac332efbf32c93cc025beafcfd1a0df2a07c65d19f0424f"
+      "bytes": 7328,
+      "sha256": "652a7027fb4c479a62d6edf0a05d7891fc84a47d876facb635ec1aad358e3b01"
     },
     {
       "path": "game/cine-art.mjs",
@@ -187,8 +187,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 34357,
-      "sha256": "dfcbaf1f2267e8faa0209819035d85166249633ad9facabb5d6fba67ecb1e6ba"
+      "bytes": 38110,
+      "sha256": "130f8e9062cdfa9f6462d05ec44f30a6d3bbf76b069ae3752450a52ceb15337a"
     },
     {
       "path": "game/martes-art.mjs",
