@@ -140,7 +140,7 @@ const BTN = () => {
   return {
     left: { x: L + 90, y: H - 130, r: 90, label: "◀" }, right: { x: L + 300, y: H - 130, r: 90, label: "▶" },
     jump: { x: R - 110, y: H - 140, r: 110, label: t({ es: "Saltar", en: "Jump" }) },
-    ...(manager.current === "play" && powers.rewind ? { rewind: { x: R - 330, y: H - 110, r: 80, label: "⏪" } } : {}),
+    ...(manager.current === "play" && powers.rewind ? { rewind: { x: R - 330, y: H - 120, r: 86, label: "" } } : {}),
   };
 };
 const P = pointers({ target: canvas, toLogical });
@@ -157,6 +157,7 @@ const touchState = () => {
   }
   return out;
 };
+let charges = 0; // the rewind charges the touch button shows (set by the film being played)
 const drawTouch = (s) => {
   if (!touchOn()) return;
   ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 6;
@@ -164,7 +165,13 @@ const drawTouch = (s) => {
     const a = s[k] ? 0.7 : 0.38;
     ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = a * 0.4; ctx.fill();
-    ctx.globalAlpha = 0.9; ctx.font = `bold ${k === "left" || k === "right" ? 56 : 48}px sans-serif`; ctx.fillText(c.label, c.x, c.y);
+    ctx.globalAlpha = 0.9;
+    if (k === "rewind") { // the remote's own pixel button, and its charges as little lights under it
+      ctx.globalAlpha = charges > 0 ? 1 : 0.4; blit(thing.rewindIcon, c.x - 48, c.y - 56); ctx.globalAlpha = 1;
+      for (let i = 0; i < 3; i++) blit(i < charges ? thing.chargePip : thing.chargePipOff, c.x - 50 + i * 36, c.y + 44);
+      ctx.fillStyle = "#fff"; continue;
+    }
+    ctx.font = `bold ${k === "left" || k === "right" ? 56 : 48}px sans-serif`; ctx.fillText(c.label, c.x, c.y);
   }
   const p = PAUSE();
   ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
@@ -781,7 +788,7 @@ const play = (() => {
     else if (e.type === "npc") { const n = sim.npcs.find((x) => x.line === e.line); pass(voices[e.line]?.(), n.x + n.w / 2, n.y); }
     else if (e.type === "bounce") for (let i = 0; i < 5; i++) fog.puff(e.x + (i - 2) * 22, e.y, { vx: (i - 2) * 60, vy: -40, size: 9, grow: 20, life: 450, color: "#d8c8b0" });
     else if (e.type === "crumble") fx.burst(e.x ?? sim.player.x, e.y ?? sim.player.y + 88, { count: 10, speed: [80, 260], life: [300, 600], size: [8, 14], gravity: 1800, colors: ["#b8653a", "#2f8f5b", "#ef4444"], fade: false });
-    else if (e.type === "charge") pass(t({ es: `⏪ ¡Una carga más! (${e.charges})`, en: `⏪ One more charge! (${e.charges})` }), rollo.x + 45, rollo.y, 2500);
+    else if (e.type === "charge") pass(t({ es: `¡Una carga más para rebobinar! (${e.charges})`, en: `One more rewind charge! (${e.charges})` }), rollo.x + 45, rollo.y, 2500);
     else if (e.type === "stomp") fx.burst(e.x, e.y, { count: 8, speed: [120, 320], life: [250, 450], size: [10, 18], colors: ["#fff", "#cfd8dc"], shape: "circle" });
   };
   async function theEnd() { // the bolt hits his antennas, the Static goes, the clock moves on: Wednesday, and his first power
@@ -943,7 +950,7 @@ const play = (() => {
         for (let i = 0; i < 4; i++) ctx.fillRect(0, Math.floor((clock * 0.7 + i * 71) % canvas.height), canvas.width, 2 + (i % 2));
       }
       ctx.restore();
-      if (sim.rewind.active) drawText(t({ es: "⏪ REBOBINANDO", en: "⏪ REWINDING" }), 60, 160, 54, "left", "#ffffff");
+      if (sim.rewind.active) { blit(thing.rewindIcon, 50, 110); drawText(t({ es: "REBOBINANDO", en: "REWINDING" }), 160, 176, 54, "left", "#ffffff"); }
       // The night lights: his own screen, Rollo, the frames, the street lamps.
       glow.lights.clear();
       glow.set("lights", { ambient: flash > 0 ? 1 : 0.5 + 0.42 * color });
@@ -966,6 +973,7 @@ const play = (() => {
       if (sim.rewind.enabled) for (let i = 0; i < sim.rewind.max; i++) blit(i < sim.rewind.charges ? thing.chargePip : thing.chargePipOff, W / 2 + 120 + i * 40, base - 22);
       if (reading) drawReading(reading);
       boardUnder(box); box.draw(ctx, W, H);
+      charges = sim.rewind.charges;
       if (!box.open && !finale && !reading) drawTouch(ts);
     },
     input(e) {
