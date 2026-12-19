@@ -9,7 +9,7 @@ const TS = 96, STEP = 1000 / 60;
 const prop = (name, value) => ({ name, type: "bool", value });
 
 // rows: 9 strings, '#' solid, '=' one-way, '.' empty. objs: [{ type, col, row, w, h, content }] placed on the grid (col/row in tiles).
-async function build(rows, objs = []) {
+async function build(rows, objs = []) { // objs may carry `props: { name: value }` for any numeric / string property
   const cols = rows[0].length;
   const data = rows.join("").split("").map((c) => (c === "#" ? 1 : c === "=" ? 2 : 0));
   const json = {
@@ -17,7 +17,7 @@ async function build(rows, objs = []) {
     tilesets: [{ firstgid: 1, name: "t", tilewidth: TS, tileheight: TS, tilecount: 2, columns: 2, tiles: [{ id: 0, properties: [prop("solid", true)] }, { id: 1, properties: [prop("oneWay", true)] }] }],
     layers: [
       { type: "tilelayer", name: "ground", width: cols, height: rows.length, data },
-      { type: "objectgroup", name: "objects", objects: objs.map((o, i) => ({ id: i + 1, type: o.type, x: o.col * TS, y: o.row * TS, width: o.w ?? TS, height: o.h ?? TS, properties: [o.content && { name: "content", type: "string", value: o.content }, o.line && { name: "line", type: "string", value: o.line }].filter(Boolean) })) },
+      { type: "objectgroup", name: "objects", objects: objs.map((o, i) => ({ id: i + 1, type: o.type, x: o.col * TS, y: o.row * TS, width: o.w ?? TS, height: o.h ?? TS, properties: [o.content && { name: "content", type: "string", value: o.content }, o.line && { name: "line", type: "string", value: o.line }, ...Object.entries(o.props || {}).map(([name, value]) => ({ name, type: typeof value === "number" ? "float" : "string", value }))].filter(Boolean) })) },
     ],
   };
   return loadTiled("m.tmj", { loadJson: async () => json, loadImage: async () => ({ width: 1, height: 1 }) });
@@ -25,6 +25,7 @@ async function build(rows, objs = []) {
 const FLOOR = (n) => [...Array(7).fill(".".repeat(n)), "#".repeat(n), "#".repeat(n)];
 const run = (sim, n, inp) => { for (let i = 0; i < n; i++) sim.step(typeof inp === "function" ? inp(i) : inp, STEP); };
 const settle = (sim) => run(sim, 20, {});
+const runTo = (sim, ms, inp = {}) => { while (sim.timeMs < ms - 1e-6) sim.step(inp, STEP); };
 const types = (sim) => sim.events.map((e) => e.type);
 
 test("a tap jumps lower than a held jump", async () => {
@@ -228,4 +229,130 @@ test("level1 can be completed by a simple bot in under 3 minutes", { skip: exist
   assert.equal(sim.gate, null, "went through the gate");
   assert.ok(steps < 10800, "under 3 minutes");
   assert.equal(sim.state, "won", `bot ended ${sim.state} at x=${Math.round(sim.player.x)} of ${m.width} after ${(steps / 60).toFixed(1)}s, lives ${sim.lives}`);
+});
+
+// ---- level 1 v2: buildings, moving platforms, skate, reels ----
+const PARTS = {
+  tower: [{ x: 0, y: 0, w: 288, h: 32, type: "solid" }, { x: 288, y: 192, w: 96, h: 16, type: "oneway" }],
+  awning: [{ x: 0, y: 0, w: 192, h: 16, type: "bounce" }],
+};
+const parts = (o) => PARTS[o.properties.kind] || [];
+const feet = (sim) => sim.player.y + sim.player.h;
+
+test("a bouncy awning launches higher than a jump, and higher with jump held", async () => {
+  const m = await build(FLOOR(30), [{ type: "spawn", col: 6, row: 2, w: 0, h: 0 }, { type: "building", col: 5, row: 6, w: 192, h: 96, props: { kind: "awning", seed: 1 } }]);
+  const rise = (held) => {
+    const sim = createSim(m, { parts, viewW: 5000 }); let bounced = null, top = Infinity;
+    for (let i = 0; i < 200; i++) {
+      sim.step({ jumpHeld: held }, STEP);
+      const b = sim.events.find((e) => e.type === "bounce");
+      if (b) { bounced = b; assert.equal(b.part, sim.buildings[0].parts[0]); assert.ok(b.part.squash > 0.9); top = Math.min(top, sim.player.y); }
+      else if (bounced) top = Math.min(top, sim.player.y);
+    }
+    assert.ok(bounced, "bounce event"); sim.dispose(); return 6 * TS - 88 - top;
+  };
+  const plain = rise(false), held = rise(true);
+  assert.ok(plain > 350, `bounce rise ${plain}`); // a normal jump is about 300
+  assert.ok(held > plain * 1.2, `held ${held} vs ${plain}`);
+});
+
+test("a building's solid roof holds him and its oneway awning lets him jump through from below", async () => {
+  const m = await build(FLOOR(30), [{ type: "spawn", col: 5, row: 0, w: 0, h: 0 }, { type: "building", col: 4, row: 3, w: 384, h: 384, props: { kind: "tower", seed: 2 } }]);
+  const sim = createSim(m, { parts, viewW: 5000 }); run(sim, 120, {});
+  assert.ok(sim.player.grounded); assert.ok(Math.abs(feet(sim) - 3 * TS) < 1, `on the roof ${feet(sim)}`);
+  assert.equal(sim.buildings[0].parts.length, 2); assert.equal(sim.buildings[0].parts[1].y, 3 * TS + 192);
+  sim.dispose();
+  // awning at x 672..768, y 480; from the street jump up through it and land on it
+  const s2 = createSim(m, { parts, viewW: 5000 }); s2.player.x = 700 - 32; s2.player.y = 7 * TS - 88; settle(s2);
+  for (let i = 0; i < 120; i++) s2.step({ jumpPressed: i === 0, jumpHeld: true }, STEP);
+  assert.ok(s2.player.grounded && Math.abs(feet(s2) - (3 * TS + 192)) < 1, `landed on the awning ${feet(s2)}`);
+});
+
+const onTop = async (obj, rows = FLOOR(30), extra = []) => {
+  const m = await build(rows, [{ type: "spawn", col: 7, row: 5, w: 0, h: 0 }, obj, ...extra]);
+  const sim = createSim(m, { viewW: 5000 }); settle(sim); return sim;
+};
+
+test("a lift carries him up", async () => {
+  const sim = await onTop({ type: "lift", col: 6, row: 6, w: 192, h: 24, props: { range: -288, period: 4000 } });
+  assert.ok(sim.player.grounded);
+  runTo(sim, 2000);
+  assert.ok(sim.player.grounded && Math.abs(feet(sim) - (6 * TS - 288)) < 3, `lift top ${feet(sim)}`);
+  assert.equal(sim.movers[0].type, "lift"); assert.ok(sim.movers[0].phase > 0.99);
+});
+
+test("a swinging sign carries him sideways", async () => {
+  const sim = await onTop({ type: "swing", col: 6, row: 6, w: 192, h: 24, props: { amplitude: 120, period: 3000 } });
+  const sw = sim.movers[0], off = sim.player.x - sw.x;
+  runTo(sim, 750); // a quarter period: the far end
+  assert.ok(sim.player.grounded); assert.ok(sw.x - sw.obj.x > 115, `swung ${sw.x - sw.obj.x}`); assert.ok(Math.abs(sim.player.x - sw.x - off) < 2, "carried");
+  runTo(sim, 2250); assert.ok(sw.x - sw.obj.x < -115 && Math.abs(sim.player.x - sw.x - off) < 2, "swung the other way");
+});
+
+test("a roll-out awning pauses at the ends and carries him between them", async () => {
+  const sim = await onTop({ type: "slide", col: 6, row: 6, w: 192, h: 24, props: { dx: -160, period: 3500, hold: 800 } });
+  const sl = sim.movers[0], off = sim.player.x - sl.x;
+  runTo(sim, 700);
+  assert.equal(sl.x, sl.obj.x, "paused"); assert.equal(sl.phase, 0);
+  runTo(sim, 1800);
+  assert.ok(Math.abs(sl.x - (sl.obj.x - 160)) < 1 && sim.player.grounded && Math.abs(sim.player.x - sl.x - off) < 2, `carried to ${sl.x}`);
+  runTo(sim, 2400); assert.ok(Math.abs(sl.x - (sl.obj.x - 160)) < 1, "holds at the end");
+  runTo(sim, 3500 + 700); assert.equal(sl.x, sl.obj.x, "rolled back"); assert.ok(Math.abs(sim.player.x - sl.x - off) < 2);
+});
+
+test("a clothesline sags under him and springs back", async () => {
+  const sim = await onTop({ type: "sag", col: 6, row: 6, w: 288, h: 16, props: { sag: 40 } });
+  const y0 = sim.movers[0].obj.y; run(sim, 60, {});
+  assert.ok(sim.movers[0].y > y0 + 38 && sim.movers[0].occupied, `sagged ${sim.movers[0].y - y0}`);
+  assert.ok(sim.player.grounded && Math.abs(feet(sim) - (y0 + 40)) < 2);
+  sim.player.x += 900; run(sim, 90, {});
+  assert.ok(Math.abs(sim.movers[0].y - y0) < 0.5, "back up");
+});
+
+test("a flower box falls after he stands on it and returns", async () => {
+  const sim = await onTop({ type: "crumble", col: 6, row: 5, w: 192, h: 16, props: { delay: 600, respawn: 3000 } });
+  const all = []; let n = 0;
+  while (!all.includes("crumble") && n++ < 200) { sim.step({}, STEP); all.push(...types(sim)); }
+  assert.ok(sim.timeMs >= 550 && sim.timeMs <= 800, `fell at ${sim.timeMs} ms`);
+  assert.ok(sim.movers[0].gone);
+  run(sim, 100, {}); assert.ok(sim.movers[0].gone, "still gone");
+  assert.ok(feet(sim) > 6 * TS, "he fell through");
+  run(sim, 100, {}); assert.ok(!sim.movers[0].gone, "back"); assert.equal(sim.movers[0].ent.group, "solid");
+});
+
+test("a delivery truck starts only when he is near, carries him on its roof and stops at toX", async () => {
+  const truck = { type: "truck", col: 10, row: 6, w: 288, h: 96, props: { toX: 1960, speed: 300, trigger: 900 } };
+  const far = await build(FLOOR(30), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, truck]);
+  const s1 = createSim(far, { viewW: 5000 }); run(s1, 60, {});
+  assert.equal(s1.movers[0].x, 960, "parked while he is far");
+  run(s1, 120, { right: true }); assert.ok(s1.movers[0].x > 960, "moves once he is near");
+  const m = await build(FLOOR(30), [{ type: "spawn", col: 12, row: 3, w: 0, h: 0 }, truck]);
+  const sim = createSim(m, { viewW: 5000 }); run(sim, 40, {});
+  assert.ok(Math.abs(feet(sim) - 6 * TS) < 1, "on the roof"); const off = sim.player.x - sim.movers[0].x;
+  run(sim, 400, {});
+  assert.equal(sim.movers[0].x, 1960); assert.ok(sim.player.grounded && Math.abs(sim.player.x - sim.movers[0].x - off) < 2, "rode it");
+  const x = sim.movers[0].x; run(sim, 30, {}); assert.equal(sim.movers[0].x, x, "stays stopped");
+});
+
+test("skate: touching the trigger behind the truck makes him ride; jumping works; he dismounts when it stops", async () => {
+  const objs = [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "truck", col: 10, row: 6, w: 288, h: 96, props: { toX: 2300, speed: 300, trigger: 900 } },
+    { type: "skate", col: 8, row: 6, props: { truck: 2 } }];
+  const m = await build(FLOOR(30), objs);
+  const sim = createSim(m, { viewW: 5000 }); const all = []; let n = 0;
+  const tr = sim.movers[0];
+  while (!sim.player.skating && n++ < 400) { sim.step({ right: true }, STEP); all.push(...types(sim)); }
+  assert.ok(sim.player.skating && all.includes("skateOn"), "riding");
+  run(sim, 10, { left: true }); // input is ignored
+  assert.ok(Math.abs(sim.player.x - (tr.x - sim.player.w - 10)) < 1, `behind the truck ${sim.player.x} ${tr.x}`);
+  let top = Infinity; for (let i = 0; i < 90; i++) { sim.step({ jumpPressed: i === 0, jumpHeld: true }, STEP); top = Math.min(top, sim.player.y); }
+  assert.ok(top < 7 * TS - 88 - 150, "jumped"); assert.ok(sim.player.grounded && Math.abs(feet(sim) - 7 * TS) < 1 && sim.player.skating, "back on the street");
+  const off = []; for (let i = 0; i < 400 && sim.player.skating; i++) { sim.step({}, STEP); off.push(...types(sim)); }
+  assert.ok(!sim.player.skating && off.includes("skateOff")); assert.equal(tr.x, 2300);
+});
+
+test("reels count like coins", async () => {
+  const m = await build(FLOOR(30), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "reel", col: 4, row: 6, w: 64, h: 64 }, { type: "coin", col: 6, row: 6, w: 64, h: 64 }]);
+  const sim = createSim(m, { viewW: 5000 }); const all = [];
+  for (let i = 0; i < 200; i++) { sim.step({ right: true }, STEP); all.push(...types(sim)); }
+  assert.equal(sim.coins, 2); assert.equal(all.filter((t) => t === "coin").length, 2); assert.equal(sim.coinList.length, 2);
 });

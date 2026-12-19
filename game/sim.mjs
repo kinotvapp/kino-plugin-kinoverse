@@ -4,6 +4,9 @@
 // Collision and gravity come from the kit: map.world (tile colliders from loadTiled) + physics() + controller().
 // Level objects by type: frame (collect all to open the gate), gate (solid until then), talk (trigger, `line`), npc (speaks when near, `line`), goal.
 // Extra events: { type: frame, x, y, count }, { type: gateOpen }, { type: talk, line, x, y }, { type: npc, line, x, y }. talk and npc fire once per run: a death does not replay them.
+// v2: createSim(map, { viewW, parts }): parts(buildingObj) -> [{ x, y, w, h, type: solid|oneway|bounce, bounce? }] relative to the building's top-left (bounce = launch speed, default 1500; x1.15 with jump held). sim.buildings = [{ obj, parts:[{ x, y, w, h, type, squash }] }].
+// Moving map objects (all deterministic from time since reset): lift, swing, slide, sag, crumble, truck, skate (trigger; property `truck` = truck object id). sim.movers = [{ type, obj, x, y, w, h, phase, gone, occupied }], sim.skates; sim.player.skating.
+// Extra events: bounce { x, y, part }, crumble, skateOn, skateOff. `reel` objects count exactly like `coin`.
 // input: { left, right, run, jumpPressed, jumpHeld }. Events: { type: jump|coin|stomp|bump|break|hurt|win|over, x, y }.
 
 export const TUNING = {
@@ -35,7 +38,7 @@ export function autoRun() {
   return (dir, dtMs) => { held = dir && dir === way ? held + dtMs : 0; way = dir; return held >= RUN_AFTER_MS; };
 }
 
-export function createSim(map, { viewW = 1920 } = {}) {
+export function createSim(map, { viewW = 1920, parts } = {}) {
   const minX = map.minX ?? 0, levelW = map.width, levelH = map.height, world = map.world;
   const phys = physics(world, { gravity: { x: 0, y: T.gravity } });
   const objs = (type) => map.objects.filter((o) => o.type === type);
@@ -43,11 +46,14 @@ export function createSim(map, { viewW = 1920 } = {}) {
 
   const sim = { map, viewW, levelW, levelH, events: [], lives: T.lives, timeMs: 0, state: "play", cam: { x: 0 } };
   const said = new Set(); // talk / npc objects already announced this run (survives deaths)
-  let blocks, enemies, coins, frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {};
+  let blocks, enemies, coins, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {};
 
   const emit = (type, x, y) => sim.events.push({ type, x, y });
   const solidAt = (x, y) => world.at(x, y).some((o) => o.solid && !o.trigger && o.group === "solid");
-  const dispose = () => { for (const e of [p, gate, ...(blocks || []), ...(enemies || [])]) if (e) world.remove(e); };
+  const dispose = () => { for (const e of [p, gate, ...(blocks || []), ...(enemies || []), ...extras]) if (e) world.remove(e); extras = []; };
+  const num = (o, k, d) => (o.properties[k] === undefined || o.properties[k] === "" ? d : Number(o.properties[k]));
+  const ease = (u) => (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, u)))) / 2;
+  const addPlat = (r, extra) => { const e = world.add({ x: r.x, y: r.y, w: r.w, h: r.h, collider: box({ w: r.w, h: r.h }), solid: true, group: "solid", collidesWith: ["player", "enemy"], ...extra }); extras.push(e); return e; };
 
   function reset() {
     dispose();
@@ -56,20 +62,35 @@ export function createSim(map, { viewW = 1920 } = {}) {
     enemies = objs("enemy").map((o) => world.add({ x: o.x + (o.w - T.enemyBox) / 2, y: o.y + o.h - T.enemyBox, w: T.enemyBox, h: T.enemyBox, vx: 0, vy: 0,
       collider: box({ w: T.enemyBox, h: T.enemyBox }), body: { maxSpeed: { y: T.maxFall } }, group: "enemy", collidesWith: ["solid"],
       dir: -1, active: false, grounded: false, flat: 0, dead: false }));
-    coins = objs("coin").map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: false }));
+    coins = [...objs("coin"), ...objs("reel")].map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: false }));
     frames = objs("frame").map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: false }));
     const gt = objs("gate")[0];
     gate = gt ? world.add({ x: gt.x, y: gt.y, w: gt.w, h: gt.h, collider: box({ w: gt.w, h: gt.h }), solid: true, group: "solid", collidesWith: ["player", "enemy"] }) : null;
+    t = 0; extras = [];
+    sim.buildings = objs("building").map((o) => ({ obj: o, parts: (parts ? parts(o) : []).map((q) => {
+      const r = { x: o.x + q.x, y: o.y + q.y, w: q.w, h: q.h, type: q.type, squash: 0 };
+      r.ent = addPlat(r, q.type === "solid" ? {} : { oneWay: "up", bounceV: q.type === "bounce" ? (q.bounce ?? 1500) : 0 });
+      return r;
+    }) }));
+    movers = objs("lift").concat(objs("swing"), objs("slide"), objs("sag"), objs("crumble"), objs("truck")).map((o) => {
+      const m = { type: o.type, obj: o, x: o.x, y: o.y, w: o.w, h: o.h, phase: 0, gone: false, occupied: false, stand: 0, goneT: 0, s: 0, started: false, moving: false, dir: 1 };
+      m.ent = addPlat(o, { vx: 0, vy: 0, body: { type: "kinematic" }, ...(o.type === "truck" ? {} : { oneWay: "up" }) });
+      if (o.type === "truck") m.dir = Math.sign(num(o, "toX", o.x) - o.x) || 1;
+      return m;
+    });
+    trucks = movers.filter((m) => m.type === "truck");
+    sim.movers = movers;
+    sim.skates = objs("skate").map((o) => ({ obj: o, x: o.x, y: o.y, w: o.w, h: o.h, truck: trucks.find((m) => m.obj.id === Number(o.properties.truck)) }));
     sim.npcs = objs("npc").map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, line: o.properties.line, src: o }));
     sim.frameList = frames; sim.frames = 0; sim.framesTotal = frames.length; sim.gate = gate;
     const g = objs("goal")[0];
     goal = g ? { x: g.x, y: g.y, w: g.w, h: g.h } : null;
     p = world.add({ x: spawnObj.x + (spawnObj.w - T.playerW) / 2, y: spawnObj.y + spawnObj.h - T.playerH, w: T.playerW, h: T.playerH, vx: 0, vy: 0,
       collider: box({ w: T.playerW, h: T.playerH }), body: { maxSpeed: { y: T.maxFall } }, group: "player", collidesWith: ["solid"],
-      facing: 1, grounded: false, skid: false });
+      facing: 1, grounded: false, skid: false, skating: false });
     ctl = controller(p, { jumpSpeed: T.jumpSpeed, coyoteMs: T.coyoteMs, bufferMs: T.bufferMs }); // jump timing only: horizontal motion is below
     sim.player = p; sim.blocks = blocks; sim.enemies = enemies; sim.coinList = coins; sim.goal = goal;
-    sim.coins = 0; sim.state = "play"; deathT = 0; jumping = false; prevBottom = p.y + p.h;
+    sim.coins = 0; sim.skating = null; sim.state = "play"; deathT = 0; jumping = false; prevBottom = p.y + p.h;
     sim.cam.x = camTarget();
   }
 
@@ -81,6 +102,7 @@ export function createSim(map, { viewW = 1920 } = {}) {
   function die(hop) {
     if (sim.state !== "play") return;
     sim.state = "dying"; deathT = T.deathMs; sim.lives--;
+    if (p.skating) { p.skating = false; emit("skateOff", p.x, p.y); }
     p.vx = 0; p.vy = hop ? -T.deathHop : 0;
     p.group = "ghost"; // matches no collider: gravity still moves it, the level no longer holds it
     emit("hurt", p.x + p.w / 2, p.y);
@@ -102,7 +124,8 @@ export function createSim(map, { viewW = 1920 } = {}) {
   function prePlayer(inp, dt) {
     const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), max = inp.run ? T.runMax : T.walkMax, g = p.grounded;
     p.skid = false;
-    if (dir === 0) {
+    if (p.skating) { const m = sim.skating, e = m.ent; p.facing = m.dir; p.vx = 0; p.x = m.dir > 0 ? e.x + e.vx * dt - p.w - 10 : e.x + e.vx * dt + e.w + 10; }
+    else if (dir === 0) {
       const f = (g ? T.friction : T.airFriction) * dt;
       p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f;
     } else {
@@ -147,6 +170,46 @@ export function createSim(map, { viewW = 1920 } = {}) {
     }
   }
 
+  function updateMovers(dtMs) {
+    const dt = dtMs / 1000, live = sim.state === "play", pcx = p.x + p.w / 2;
+    for (const m of movers) {
+      const o = m.obj, e = m.ent;
+      m.occupied = live && !m.gone && p.contacts.ground && p.body._on === e;
+      let tx = e.x, ty = e.y;
+      if (m.type === "lift") { m.phase = (1 - Math.cos(2 * Math.PI * t / num(o, "period", 4000))) / 2; ty = o.y + num(o, "range", 288) * m.phase; }
+      else if (m.type === "swing") { m.phase = Math.sin(2 * Math.PI * t / num(o, "period", 3000)); tx = o.x + num(o, "amplitude", 120) * m.phase; }
+      else if (m.type === "slide") {
+        const per = num(o, "period", 3500), hold = num(o, "hold", 800), leg = Math.max(1, (per - 2 * hold) / 2), c = t % per;
+        m.phase = c < hold ? 0 : c < hold + leg ? ease((c - hold) / leg) : c < 2 * hold + leg ? 1 : 1 - ease((c - 2 * hold - leg) / leg);
+        tx = o.x + num(o, "dx", -160) * m.phase;
+      } else if (m.type === "sag") {
+        m.s = Math.max(0, Math.min(1, m.s + (m.occupied ? dt / 0.35 : -dt / 0.6))); m.phase = m.s;
+        ty = o.y + num(o, "sag", 40) * ease(m.s);
+      } else if (m.type === "crumble") {
+        if (m.gone) { if ((m.goneT -= dtMs) <= 0) { m.gone = false; m.stand = 0; e.group = "solid"; } }
+        else if (m.occupied) { if ((m.stand += dtMs) >= num(o, "delay", 600)) { m.gone = true; m.goneT = num(o, "respawn", 3000); e.group = "gone"; emit("crumble", e.x + e.w / 2, e.y); } }
+        else m.stand = 0;
+        m.phase = m.gone ? 1 : Math.min(1, m.stand / num(o, "delay", 600));
+      } else if (m.type === "truck") {
+        const toX = num(o, "toX", o.x);
+        if (!m.started && live && Math.abs(pcx - (e.x + e.w / 2)) < num(o, "trigger", 900) && toX !== o.x) { m.started = true; m.moving = true; }
+        if (m.moving) {
+          const step = num(o, "speed", 300) * dt, left = Math.abs(toX - e.x);
+          if (left <= step) { tx = toX; m.moving = false; } else tx = e.x + m.dir * step;
+        }
+        m.phase = Math.min(1, Math.abs(e.x - o.x) / (Math.abs(toX - o.x) || 1));
+      }
+      e.vx = (tx - e.x) / dt; e.vy = (ty - e.y) / dt;
+    }
+    if (p.skating && !sim.skating.moving) { p.skating = false; sim.skating = null; emit("skateOff", p.x, p.y); }
+    if (live && !p.skating && p.grounded) for (const k of sim.skates) if (k.truck?.moving && ov(p, k)) { p.skating = true; sim.skating = k.truck; emit("skateOn", p.x + p.w / 2, p.y + p.h); break; }
+  }
+
+  function syncMovers(dt) {
+    for (const m of movers) { m.x = m.ent.x; m.y = m.ent.y; }
+    for (const b of sim.buildings) for (const q of b.parts) q.squash = Math.max(0, q.squash - dt * 3);
+  }
+
   sim.dispose = dispose;
   sim.step = (inp = {}, dtMs = 1000 / 60) => {
     sim.events = [];
@@ -155,9 +218,19 @@ export function createSim(map, { viewW = 1920 } = {}) {
     for (const b of blocks) b.hitT = Math.max(0, b.hitT - dtMs);
     if (sim.state === "play") {
       sim.timeMs += dtMs;
+      t += dtMs;
+      updateMovers(dtMs);
       prePlayer(inp, dt);
+      const wasG = p.grounded;
       phys.step(dtMs);
       postPlayer();
+      const bv = p.contacts.ground && !wasG && p.body._on?.bounceV;
+      if (bv) {
+        p.vy = -bv * (inp.jumpHeld ? 1.15 : 1); p.grounded = false; p.contacts.ground = false; jumping = false;
+        const q = sim.buildings.flatMap((b) => b.parts).find((r) => r.ent === p.body._on);
+        q.squash = 1; emit("bounce", p.x + p.w / 2, p.y + p.h); sim.events[sim.events.length - 1].part = q;
+      }
+      syncMovers(dt);
       enemiesAfterPhysics(dt);
       if (sim.state === "play") {
         for (const c of coins) if (!c.got && ov(p, c)) { c.got = true; sim.coins++; emit("coin", c.x + c.w / 2, c.y + c.h / 2); }
@@ -171,7 +244,8 @@ export function createSim(map, { viewW = 1920 } = {}) {
       }
     } else if (sim.state === "dying") {
       for (const e of enemies) if (!e.dead) e.vx = 0;
-      phys.step(dtMs);
+      t += dtMs; updateMovers(dtMs);
+      phys.step(dtMs); syncMovers(dt);
       if ((deathT -= dtMs) <= 0) {
         if (sim.lives > 0) reset(); else { sim.state = "over"; emit("over", p.x, p.y); }
       }
