@@ -7,48 +7,48 @@
     },
     {
       "path": "game/assets/tiles.tsj",
-      "bytes": 807,
-      "sha256": "d7edbd02ac72226f1d184d4ae495b3b46658b15daf8396c9531038ed242fb2bc"
+      "bytes": 752,
+      "sha256": "8cb8666ca658fdd84cb8eea7f9e94a2b6ccd7d6e676d33c6863712853a08eab3"
     },
     {
-      "path": "game/audio/break.wav",
-      "bytes": 13274,
-      "sha256": "119aea50010dce62119e6d93530d6ac1e0f6c4833fc9b6bdc5f2659822c3ff69"
+      "path": "game/audio/break.ogg",
+      "bytes": 5089,
+      "sha256": "63a79ec6b3b27dfabb2d4258665e804eb31614eaeab1606001c0659555cdd418"
     },
     {
-      "path": "game/audio/bump.wav",
-      "bytes": 5336,
-      "sha256": "c373fe9e2b2ce4daf801587263069deacb97d187d6728e92458899fcc903fc25"
+      "path": "game/audio/bump.ogg",
+      "bytes": 4114,
+      "sha256": "771f952bade069b24d099ba991183e4ba4fa502c79ca6cd35a962c7676787d82"
     },
     {
-      "path": "game/audio/coin.wav",
-      "bytes": 7980,
-      "sha256": "bc761668b74fa2bcffa551bb898b30aa64b8e24c2c808fa8fc251e3bb76030f3"
+      "path": "game/audio/coin.ogg",
+      "bytes": 4680,
+      "sha256": "ac7299e7374fbb3be9904f08620f2aa08fe6a091198895be27fa45b0c0d2fafc"
     },
     {
-      "path": "game/audio/hurt.wav",
-      "bytes": 16802,
-      "sha256": "855de7c822c7699f23224b494405e31dde9f6ca921d1399788c64eec716576b6"
+      "path": "game/audio/hurt.ogg",
+      "bytes": 5522,
+      "sha256": "af6de7898ef45895766f2e65b47ebbd1757104eb8cbdb835978daa8964c214f5"
     },
     {
-      "path": "game/audio/jump.wav",
-      "bytes": 8864,
-      "sha256": "dbca284ace38195e9278e227bb3328fd4ca777aee0aa5c40fa6ad7152412f717"
+      "path": "game/audio/jump.ogg",
+      "bytes": 4749,
+      "sha256": "f54d2bfae9a31026d7e5a25e9f4a57fb5be1be52c064072c939637f92a3b8085"
     },
     {
-      "path": "game/audio/over.wav",
-      "bytes": 52964,
-      "sha256": "c1b01ee885be8e6f4dc7c9aba1340eda82d06b5192037022ac37338d2df444e4"
+      "path": "game/audio/over.ogg",
+      "bytes": 8274,
+      "sha256": "9920f416eb06396abe673d198d3d5edda5b5eb2e5148a198d59d5f15b40292a0"
     },
     {
-      "path": "game/audio/stomp.wav",
-      "bytes": 6218,
-      "sha256": "484bd14e0ec6c56329c936038033a62ae7f19257070224c2abf797f495b123e1"
+      "path": "game/audio/stomp.ogg",
+      "bytes": 4262,
+      "sha256": "14838b9417a47edb261fe2e7ca41d2f824d99f56f945ab4b4c5e0abf3dac5948"
     },
     {
-      "path": "game/audio/win.wav",
-      "bytes": 34436,
-      "sha256": "46e07cd17707f4005ddb6ee4bd74ea26c4f0d10072e4968ec215705c7b38f0f6"
+      "path": "game/audio/win.ogg",
+      "bytes": 8524,
+      "sha256": "b707808f9e8caf85a6b0dbf85a48ae4ef61c47d58ae0c0a1deb911a7e30714bd"
     },
     {
       "path": "game/index.html",
@@ -171,9 +171,14 @@
       "sha256": "002289c0941dab70f1679faedb1456e190575d84a5e769a68130302c0c762e97"
     },
     {
+      "path": "game/level-art.mjs",
+      "bytes": 3995,
+      "sha256": "3a30f1f41bdcf54be74742f03548a22cff465a9a0ba219acc7184201ce29bd7a"
+    },
+    {
       "path": "game/main.js",
-      "bytes": 19933,
-      "sha256": "a3f3fb4f8b2fe117a510320902ad88bc190664d7e37cf83f22c3b8f6246c0ac9"
+      "bytes": 21675,
+      "sha256": "d940b12c8e9b5a4822e0f5c1dd46d219160b06c76413621a824031b487461fdc"
     },
     {
       "path": "game/pixel-pen.mjs",
@@ -182,73 +187,23 @@
     },
     {
       "path": "game/sim.mjs",
-      "bytes": 9011,
-      "sha256": "588287bcdb01c2e0d4fdd3a7646f897af98696ac7867c09d4355d4ff9430f8db"
-    },
-    {
-      "path": "game/sprites/bg_far.png",
-      "bytes": 52405,
-      "sha256": "9627e04b3da0aaca375d88b6e64550780671e059ff0446b3c75a20e088b3092b"
-    },
-    {
-      "path": "game/sprites/bg_near.png",
-      "bytes": 16272,
-      "sha256": "fb374d02d58658752d5bd3801a4afca4e019b7dac0b1e38f8e7b95afc02b63d5"
-    },
-    {
-      "path": "game/sprites/block_item.png",
-      "bytes": 4111,
-      "sha256": "008e7c49d56afd5770fe82c6d0c30eda6fc65fed39f3c944334f6bc1777297e0"
-    },
-    {
-      "path": "game/sprites/block_used.png",
-      "bytes": 2356,
-      "sha256": "34c4c98d05d5e55af668c4b0c12b77c6a85e70e9cbfb6d995bdfdadcdaf7fb3d"
-    },
-    {
-      "path": "game/sprites/brick.png",
-      "bytes": 1922,
-      "sha256": "66ce90eef714f7b5938851663253113f00da19cf758e7b877fbba7beac2e0837"
-    },
-    {
-      "path": "game/sprites/coin.png",
-      "bytes": 14879,
-      "sha256": "1b10b377211dfe721e9b021e7006dc440ae671eff6fb029f847437c79621c08b"
-    },
-    {
-      "path": "game/sprites/enemy.png",
-      "bytes": 11756,
-      "sha256": "5bbff18bbc0e7d60d50d6e4ec8a78bc5594c49db6a9246ed64dca547fe99c756"
-    },
-    {
-      "path": "game/sprites/enemy_flat.png",
-      "bytes": 6500,
-      "sha256": "8932f756acd13392a03849fa6343a0eb6550969b94aa24b056b0bfe8ec7358d4"
-    },
-    {
-      "path": "game/sprites/goal.png",
-      "bytes": 10712,
-      "sha256": "a6cee481886051bf1f15a0279d70d734afc9803fc0e7ce2d2feb61a1ad387dcc"
+      "bytes": 9351,
+      "sha256": "8e758e6aaff77964c82cc307b598926a74dac8419b2576ee615354d6501d1f98"
     },
     {
       "path": "game/sprites/player-54.png",
-      "bytes": 14403,
-      "sha256": "788381f90149e19c0464b731b915c6ad15ac076d4fa9d96101ccdd8d6e316b41"
+      "bytes": 7015,
+      "sha256": "19dd01150ef4961790fd9505ee3448871b58e334b34d1f47874e711820265c46"
     },
     {
       "path": "game/sprites/player-72.png",
-      "bytes": 21698,
-      "sha256": "4ff44110a4d070c973f5cd5ced0b79084e60c13b59324f0b730b5796ce0cfdcd"
+      "bytes": 11061,
+      "sha256": "071fe4b300372797f2365ef1db93192e44a79c64cd687b2975716fba22086ead"
     },
     {
-      "path": "game/sprites/player.png",
-      "bytes": 62095,
-      "sha256": "efa8f850bb00085a6f1fd43085f1d9d376ebd8dd1901507d432c87e62b4f3c6e"
-    },
-    {
-      "path": "game/sprites/tiles.png",
-      "bytes": 5588,
-      "sha256": "0cf07a3cae4a38a7770f2b9e2d57b54dff1c84ff9df72fde1d1395514a841491"
+      "path": "game/sprites/player-title.png",
+      "bytes": 2152,
+      "sha256": "48101c419ece943222a818cd8aadd075fc0b78dbfc1b345dc1bf2dbb739ab0b6"
     },
     {
       "path": "game/street-art.mjs",

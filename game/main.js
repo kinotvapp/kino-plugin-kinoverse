@@ -1,10 +1,11 @@
 // Kino Salta: a side-scrolling platformer for the phone, landscape only, with on-screen touch buttons.
 // The rules live in sim.mjs (pure, tested in Node); this file loads the assets and draws, plays sounds and reads touch/keys.
-import { box, input, loadAssets, loadTiled, loop, parallax, particles, pointers, menu, button, label, panel, records, scenes, t, kinoTheme, world } from "./kit/index.mjs";
-import { pen } from "./pixel-pen.mjs";
+import { box, input, loadAssets, loadTiled, loop, particles, pointers, menu, button, label, panel, records, scenes, t, kinoTheme, world } from "./kit/index.mjs";
+import { INK, pen } from "./pixel-pen.mjs";
+import { LEVEL_ART } from "./level-art.mjs";
 import { KINDS, paintSky } from "./street-art.mjs";
 import { createStreet, createTraffic, FLOOR, LANES, rng } from "./street.mjs";
-import { createSim, encodeScore, decodeScore, TUNING } from "./sim.mjs";
+import { autoRun, createSim, encodeScore, decodeScore, TUNING } from "./sim.mjs";
 
 const H = 864; // logical height = the 9 tile rows; the width follows the screen ratio
 const canvas = document.getElementById("game");
@@ -30,40 +31,99 @@ kino.device.onChange?.(applyDevice);
 const snap = (v) => Math.round(v * view.art) / view.art;
 const toLogical = (x, y) => ({ x: (x * view.dpr) / view.scale, y: (y * view.dpr) / view.scale });
 
-// Big cells: the kit re-buckets the whole tile collider every step, about 30 times slower with its default of 64.
-const map = await loadTiled("assets/level1.tmj", { world: world({ cell: 1024 }) });
+// --- Painting: every thing is painted once, pixel by pixel, into a bitmap, and let go when a frame goes by without it ---
+const ART = { ...KINDS, ...LEVEL_ART };
+const easel = new OffscreenCanvas(1, 1), ec = easel.getContext("2d", { willReadFrequently: true });
+const paint = (w, h, draw) => { easel.width = w; easel.height = h; draw(ec); return easel.transferToImageBitmap(); }; // in pixels
+const painted = new Set();
+let frame = 0;
+const drop = (o) => { o.img.close(); o.img = null; painted.delete(o); };
+/** Paints thing `o` ({ kind, w, h, dir? }) if it isn't yet, and keeps it for this frame. */
+function ensure(o) {
+  if (!o.img) { o.img = paint(Math.ceil((o.w + 2) * view.art), Math.ceil(o.h * view.art), (c) => ART[o.kind].paint(pen(c, view.art, o.dir < 0 ? o.w : 0), o)); painted.add(o); }
+  o.seen = frame;
+}
+const blit = (o, x, y) => { ensure(o); ctx.drawImage(o.img, snap(x), snap(y), o.img.width / view.art, o.img.height / view.art); };
+const thing = Object.fromEntries(Object.entries(LEVEL_ART).map(([kind, { w, h }]) => [kind, { kind, w, h }]));
+const COINS = [thing.coin0, thing.coin1, thing.coin2, thing.coin3];
+let sky = null;
+function drawSky() {
+  if (sky?.width !== canvas.width || sky.height !== canvas.height) sky = paint(canvas.width, canvas.height, (c) => paintSky(c, canvas.width, canvas.height, view.art, rng(1)));
+  ctx.drawImage(sky, 0, 0, sky.width / view.art, sky.height / view.art);
+}
+/** Lane `i` of a street, seen from `cam`. What is up to AHEAD past the screen is painted in advance, one thing per frame. */
+const AHEAD = 900;
+let spare = 1;
+function drawLane(street, i, cam) {
+  const x0 = cam * LANES[i].factor, W = view.viewW;
+  for (const o of street.visible(i, x0 - AHEAD, x0 + W + AHEAD)) {
+    if (o.x < x0 + W && o.x + o.w > x0) blit(o, o.x - x0, o.y);
+    else if (o.img || spare-- > 0) ensure(o);
+  }
+}
+const cityStreet = createStreet(11), CITY = LANES.findIndex((l) => l.factor === 1); // the lanes before the ground are the far city
+/** The far city: in the level it goes on down behind the pits, on the menus it stands on a street. */
+const drawBackdrop = (cam = null) => {
+  drawSky();
+  for (let i = 0; i < CITY; i++) drawLane(cityStreet, i, cam ?? 0);
+  if (cam === null) drawLane(cityStreet, CITY, 0); else { ctx.fillStyle = "#2a1d40"; ctx.fillRect(0, snap(638), view.viewW + 4, H); }
+};
+
+// Text in whole pixels too, the kit's menus included: each text is drawn once, made one-bit, and reused.
+const texts = new Map();
+ctx.fillText = (text, x, y) => {
+  const key = `${ctx.font}|${ctx.fillStyle}|${view.art}|${text}`;
+  let g = texts.get(key);
+  if (!g) {
+    if (texts.size > 200) texts.clear();
+    const px = Math.max(7, Math.round(parseFloat(/([\d.]+)px/.exec(ctx.font)[1]) * view.art)), font = `bold ${px}px sans-serif`, color = ctx.fillStyle;
+    ec.font = font; const w = Math.max(1, Math.ceil(ec.measureText(text).width));
+    const img = paint(w + 2, Math.ceil(px * 1.5), (c) => {
+      c.font = font; c.fillStyle = color; c.fillText(text, 1, px);
+      const d = c.getImageData(0, 0, c.canvas.width, c.canvas.height); for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 118 ? 255 : 0; c.putImageData(d, 0, 0);
+    });
+    texts.set(key, g = { img, w, px });
+  }
+  const left = { center: g.w / 2, right: g.w, end: g.w }[ctx.textAlign] ?? 0, up = { middle: 0.64, top: 0.1, hanging: 0.2, bottom: 1.2 }[ctx.textBaseline] ?? 1;
+  ctx.drawImage(g.img, snap(x) - (Math.round(left) + 1) / view.art, snap(y) - Math.round(up * g.px) / view.art, g.img.width / view.art, g.img.height / view.art);
+};
+
+// The tileset image is painted too (tools/tiles.png is only for the Tiled editor). Big cells: the kit re-buckets the whole tile
+// collider every step, about 30 times slower with its default of 64.
+const tileset = () => {
+  const { w, h } = thing.tiles, small = paint(Math.round(w * view.art), Math.round(h * view.art), (c) => LEVEL_ART.tiles.paint(pen(c, view.art))), out = new OffscreenCanvas(w, h), c = out.getContext("2d");
+  c.imageSmoothingEnabled = false; c.drawImage(small, 0, 0, w, h);
+  return out;
+};
+const map = await loadTiled("assets/level1.tmj", { world: world({ cell: 1024 }), loadImage: async () => tileset() });
 const assets = await loadAssets({
-  images: { player: "sprites/player.png", bgFar: "sprites/bg_far.png", bgNear: "sprites/bg_near.png", enemy: "sprites/enemy.png", enemyFlat: "sprites/enemy_flat.png", blockItem: "sprites/block_item.png", blockUsed: "sprites/block_used.png", brick: "sprites/brick.png", goal: "sprites/goal.png" },
-  sheets: { coin: { image: "sprites/coin.png", grid: { frameW: 64, frameH: 64 } }, hero72: { image: "sprites/player-72.png", grid: { frameW: 72, frameH: 72 } }, hero54: { image: "sprites/player-54.png", grid: { frameW: 54, frameH: 54 } } },
-  sounds: Object.fromEntries(["jump", "coin", "stomp", "bump", "break", "hurt", "win", "over"].map((n) => [n, `audio/${n}.wav`])),
+  images: { mascot: "sprites/player-title.png" },
+  sheets: { hero72: { image: "sprites/player-72.png", grid: { frameW: 72, frameH: 72 } }, hero54: { image: "sprites/player-54.png", grid: { frameW: 54, frameH: 54 } } },
+  sounds: Object.fromEntries(["jump", "coin", "stomp", "bump", "break", "hurt", "win", "over"].map((n) => [n, `audio/${n}.ogg`])),
 });
-const img = assets.images, sound = assets.sound;
-const BIG = assets.sheets.hero72, SMALL = assets.sheets.hero54, coinSheet = assets.sheets.coin;
+const img = assets.images, sound = assets.sound, BIG = assets.sheets.hero72, SMALL = assets.sheets.hero54;
 const keys = input();
 const best = records("salta.records");
 const manager = scenes({ size: () => view });
-const bg = parallax([{ sheetOrImage: img.bgFar, factor: 0.2 }, { sheetOrImage: img.bgNear, factor: 0.5 }]);
 const fx = particles({ max: 300 });
-const style = { ...kinoTheme(), font: "bold 52px sans-serif", padding: 30, gap: 26, minWidth: 440 }; // the kit sizes menus for a small view; this one is 864 high
+const style = { ...kinoTheme(), font: "bold 52px sans-serif", padding: 30, gap: 26, minWidth: 440, focusScale: 1 }; // the kit sizes menus for a small view; this one is 864 high
 
 const fmtTime = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const drawText = (text, x, y, size = 44, align = "left", color = "#fff") => {
   ctx.font = `bold ${size}px sans-serif`; ctx.textAlign = align; ctx.textBaseline = "alphabetic";
-  ctx.lineWidth = size / 6; ctx.strokeStyle = "rgba(0,0,0,.65)"; ctx.lineJoin = "round"; ctx.strokeText(text, x, y);
+  const px = 1 / view.art; ctx.fillStyle = INK;
+  for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [0, 2], [-1, 1]]) ctx.fillText(text, x + a * px, y + b * px);
   ctx.fillStyle = color; ctx.fillText(text, x, y);
 };
 const inset = (side) => ((kino.device.insets?.[side] || 0) * view.dpr) / view.scale; // notch / rounded corners, when Kino reports them
 const pad = (side) => 48 + inset(side);
-const drawBackdrop = (x = 0) => bg.draw(ctx, { x, y: 0 }, view.viewW, H);
 
-// --- Touch controls: the thumb is hit-tested by position every frame, so it can slide left <-> right or run -> jump without lifting ---
-let canJump = true; // the walk has no jump button
+// --- Touch controls: the thumb is hit-tested by position every frame, so it can slide left <-> right without lifting ---
 const BTN = () => {
   const L = pad("left"), R = view.viewW - pad("right");
   return {
     left: { x: L + 90, y: H - 130, r: 90, label: "◀" }, right: { x: L + 300, y: H - 130, r: 90, label: "▶" },
-    ...(canJump ? { jump: { x: R - 110, y: H - 140, r: 110, label: t({ es: "Saltar", en: "Jump" }) } } : {}),
-    run: { x: R - (canJump ? 360 : 100), y: H - 120, r: 90, label: t({ es: "Correr", en: "Run" }) },
+    jump: { x: R - 110, y: H - 140, r: 110, label: t({ es: "Saltar", en: "Jump" }) },
   };
 };
 const P = pointers({ target: canvas, toLogical });
@@ -71,7 +131,7 @@ const PAUSE = () => ({ x: view.viewW - pad("right") - 30, y: pad("top") + 20, r:
 const touchOn = () => !["keyboard", "gamepad", "remote"].includes(keys.source);
 P.onDown((q) => { if (q.type !== "mouse") keys.touched(q); });
 const touchState = () => {
-  const out = { left: false, right: false, run: false, jump: false }, b = BTN();
+  const out = { left: false, right: false, jump: false }, b = BTN();
   for (const q of P.map.values()) {
     if (!q.pressed) continue;
     let name = null, bestD = Infinity;
@@ -87,7 +147,7 @@ const drawTouch = (s) => {
     const a = s[k] ? 0.7 : 0.38;
     ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = a * 0.4; ctx.fill();
-    ctx.globalAlpha = 0.9; ctx.font = `bold ${k === "left" || k === "right" ? 56 : 34}px sans-serif`; ctx.fillText(c.label, c.x, c.y);
+    ctx.globalAlpha = 0.9; ctx.font = `bold ${k === "left" || k === "right" ? 56 : 48}px sans-serif`; ctx.fillText(c.label, c.x, c.y);
   }
   const p = PAUSE();
   ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
@@ -96,11 +156,12 @@ const drawTouch = (s) => {
 };
 
 let prevJump = false, ts = {};
+const runs = autoRun();
 /** This frame's player input, from the touch buttons, the keyboard or a gamepad. */
-function read() {
+function read(dt) {
   ts = touchState();
-  const h = (...k) => k.some((x) => keys.held(x)), jumpHeld = canJump && (ts.jump || h("a", "up", "ok"));
-  const inp = { left: ts.left || h("left"), right: ts.right || h("right"), run: ts.run || h("x", "y"), jumpHeld, jumpPressed: jumpHeld && !prevJump };
+  const h = (...k) => k.some((x) => keys.held(x)), jumpHeld = ts.jump || h("a", "up", "ok"), left = ts.left || h("left"), right = ts.right || h("right");
+  const inp = { left, right, run: runs(right - left, dt), jumpHeld, jumpPressed: jumpHeld && !prevJump };
   prevJump = jumpHeld;
   return inp;
 }
@@ -123,7 +184,7 @@ function heroFrame(p, dead) {
 /** Steps the sim and the animation clocks; `sheet` is the one he is drawn with (bigger means longer strides). */
 function advance(sim, dt, sheet = SMALL) {
   anim.idleT += dt; sim.viewW = view.viewW;
-  const vyBefore = sim.player.vy, lives = sim.lives, events = sim.step(read(), dt), p = sim.player;
+  const vyBefore = sim.player.vy, lives = sim.lives, events = sim.step(read(dt), dt), p = sim.player;
   if (p.grounded && !anim.wasGrounded && vyBefore > 400) anim.landT = 130;
   anim.wasGrounded = p.grounded; anim.landT = sim.lives < lives ? 0 : Math.max(0, anim.landT - dt);
   anim.phase = p.grounded ? anim.phase + (Math.abs(p.vx) * dt) / 1000 / ((running(p) ? RUN_STRIDE : WALK_STRIDE) * sheet.frames[0].w / SMALL.frames[0].w) : 0;
@@ -149,8 +210,8 @@ const title = (() => {
     enter() { top = null; best.top().then((l) => { top = l[0] ?? null; }); },
     update: (dt) => m.update(dt),
     draw() {
-      drawBackdrop(0);
-      const ph = H * 0.62; ctx.drawImage(img.player, 70 + inset("left"), H - ph - 60, ph * (img.player.width / img.player.height), ph);
+      drawBackdrop();
+      { const m = img.mascot; ctx.drawImage(m, snap(20 + inset("left")), snap(H - 20) - m.height / view.art, m.width / view.art, m.height / view.art); }
       drawText("Kino Salta", view.viewW / 2, 190, 110, "center");
       if (top !== null) { const r = decodeScore(top); drawText(`${t({ es: "Mejor", en: "Best" })}: ${r.coins} ${t({ es: "monedas", en: "coins" })} · ${fmtTime(r.timeMs)}`, view.viewW / 2, 260, 40, "center"); }
       m.draw(ctx, view.viewW, H);
@@ -181,7 +242,7 @@ const ending = (heading, lines) => {
     enter(d) { data = d; },
     update: (dt) => m.update(dt),
     draw() {
-      drawBackdrop(0); ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(0, 0, view.viewW, H);
+      drawBackdrop(); ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(0, 0, view.viewW, H);
       drawText(heading, view.viewW / 2, 250, 100, "center");
       lines(data).forEach((l, i) => drawText(l, view.viewW / 2, 350 + i * 64, 48, "center"));
       m.draw(ctx, view.viewW, H);
@@ -201,36 +262,25 @@ const pauseKey = (e) => { if (e.type === "down" && e.key === "b") openPause(); }
 
 // --- Walk: an endless street made up as he goes (street.mjs decides what stands where, street-art.mjs paints it) ---
 const walk = (() => {
-  const AHEAD = 900; // how far past the screen things are painted in advance
-  const small = new OffscreenCanvas(1, 1), sc = small.getContext("2d");
-  let sim, street, traffic, car, floor, sky, frame = 0;
-  const painted = new Set();
-  // Each thing is painted once, pixel by pixel, into a bitmap. w and h in pixels.
-  const paint = (w, h, draw) => { small.width = w; small.height = h; draw(sc); return small.transferToImageBitmap(); };
-  const drop = (o) => { o.img.close(); o.img = null; painted.delete(o); };
-  const ensure = (o) => { if (!o.img) { o.img = paint(Math.ceil((o.w + 2) * view.art), Math.ceil(o.h * view.art), (c) => KINDS[o.kind].paint(pen(c, view.art, o.dir < 0 ? o.w : 0), o)); painted.add(o); } o.seen = frame; };
+  let sim, street, traffic, car, floor;
   return {
     enter() {
-      canJump = false; anim.landT = 0;
-      for (const o of [...painted]) drop(o);
+      prevJump = true; anim.landT = 0; // the tap that opened the walk is not a jump
       street = createStreet(Math.floor(Math.random() * 2 ** 31)); traffic = createTraffic(street.seed); car = null;
-      sky?.img.close(); sky = { img: paint(canvas.width, canvas.height, (c) => paintSky(c, canvas.width, canvas.height, view.art, rng(street.seed))) };
       const w = world({ cell: 1024 });
       floor = w.add({ x: -3000, y: FLOOR, w: 6000, h: 188, collider: box({ w: 6000, h: 188 }), solid: true, group: "solid", collidesWith: ["player"] });
       sim = createSim({ world: w, minX: -Infinity, width: Infinity, height: H, objects: [{ type: "spawn", x: 0, y: FLOOR - 96, w: 96, h: 96 }] }, { viewW: view.viewW });
     },
+    resume() { prevJump = true; },
     update(dt) {
       floor.x = sim.player.x - 3000; // the floor goes with him: the street has no end
       advance(sim, dt, BIG);
       car = traffic.step(dt, sim.cam.x, view.viewW);
     },
     draw() {
-      const cam = snap(sim.cam.x), W = view.viewW;
-      let spare = 1; // things off screen are painted one per frame, so nothing stutters when it comes into view
-      frame++;
-      ctx.drawImage(sky.img, 0, 0, sky.img.width / view.art, sky.img.height / view.art);
+      const cam = snap(sim.cam.x);
+      drawSky();
       LANES.forEach((lane, i) => {
-        const x0 = cam * lane.factor;
         if (lane.name === "kerb") { // he walks behind what stands on the kerb
           const p = sim.player;
           ctx.save(); ctx.translate(-cam, 0);
@@ -238,18 +288,9 @@ const walk = (() => {
           drawHero(sim, BIG);
           ctx.restore();
         }
-        for (const o of street.visible(i, x0 - AHEAD, x0 + W + AHEAD)) {
-          const on = o.x < x0 + W && o.x + o.w > x0;
-          if (on || o.img || spare-- > 0) ensure(o);
-          if (on) ctx.drawImage(o.img, snap(o.x - x0), snap(o.y), o.img.width / view.art, o.img.height / view.art);
-        }
+        drawLane(street, i, cam);
       });
-      if (car) {
-        ensure(car);
-        const bump = Math.floor(car.x / 90) % 2 / view.art; // one pixel up and down as it rolls
-        ctx.drawImage(car.img, snap(car.x - cam), snap(car.y) - bump, car.img.width / view.art, car.img.height / view.art);
-      }
-      for (const o of painted) if (o.seen !== frame) drop(o); // left far behind: painted again if he comes back
+      if (car) blit(car, car.x - cam, car.y - (Math.floor(car.x / 90) % 2) / view.art); // one pixel up and down as it rolls
       drawTouch(ts);
     },
     input: pauseKey,
@@ -266,7 +307,7 @@ const play = (() => {
     else if (e.type === "stomp") fx.burst(e.x, e.y, { count: 8, speed: [120, 320], life: [250, 450], size: [10, 18], colors: ["#fff", "#cfd8dc"], shape: "circle" });
   };
   return {
-    enter() { canJump = true; sim?.dispose(); sim = createSim(map, { viewW: view.viewW }); prevJump = false; endT = 0; pops = []; clock = 0; anim.landT = 0; },
+    enter() { sim?.dispose(); sim = createSim(map, { viewW: view.viewW }); prevJump = false; endT = 0; pops = []; clock = 0; anim.landT = 0; },
     resume() { prevJump = true; },
     update(dt) {
       clock += dt;
@@ -291,21 +332,21 @@ const play = (() => {
       for (const b of sim.blocks) {
         if (b.broken || !vis(b)) continue;
         const bump = b.hitT > 0 ? Math.sin((b.hitT / 160) * Math.PI) * 18 : 0;
-        ctx.drawImage(b.content === "brick" ? img.brick : b.used ? img.blockUsed : img.blockItem, b.x, b.y - bump, b.w, b.h);
+        blit(b.content === "brick" ? thing.brick : b.used ? thing.blockUsed : thing.blockItem, b.x, b.y - bump);
       }
-      const cf = coinSheet.frames[Math.floor(clock / 110) % coinSheet.frames.length], coin = (x, y, w, h) => ctx.drawImage(coinSheet.image, cf.x, cf.y, cf.w, cf.h, x, y, w, h);
-      for (const k of sim.coinList) if (!k.got && vis(k)) coin(k.x, k.y, k.w, k.h);
-      for (const o of pops) { ctx.globalAlpha = 1 - o.t / 450; coin(o.x - 32, o.y - 40 - o.t * 0.35, 64, 64); ctx.globalAlpha = 1; }
-      for (const e of sim.enemies) if (!e.dead && vis(e)) ctx.drawImage(e.flat > 0 ? img.enemyFlat : img.enemy, snap(e.x + e.w / 2 - 48), snap(e.y + e.h - 96), 96, 96);
-      if (sim.goal) ctx.drawImage(img.goal, sim.goal.x, sim.goal.y, sim.goal.w, sim.goal.h);
+      const coin = COINS[Math.floor(clock / 110) % COINS.length];
+      for (const k of sim.coinList) if (!k.got && vis(k)) blit(coin, k.x, k.y);
+      for (const o of pops) { ctx.globalAlpha = 1 - o.t / 450; blit(coin, o.x - 32, o.y - 40 - o.t * 0.35); ctx.globalAlpha = 1; }
+      for (const e of sim.enemies) if (!e.dead && vis(e)) blit(e.flat > 0 ? thing.enemyFlat : thing.enemy, e.x + e.w / 2 - 48, e.y + e.h - 96);
+      if (sim.goal) blit(thing.goal, sim.goal.x, sim.goal.y);
       drawHero(sim);
       fx.draw(ctx);
       ctx.restore();
       // HUD: lives, coins, time
-      const L = pad("left"), base = pad("top") + 30, ih = 56;
-      ctx.drawImage(img.player, L, base - ih + 8, ih * (img.player.width / img.player.height), ih);
+      const L = pad("left"), base = pad("top") + 30;
+      blit(thing.life, L, base - 48);
       drawText(`× ${sim.lives}`, L + 70, base + 6, 44);
-      coin(L + 190, base - 50, 56, 56);
+      blit(COINS[0], L + 190, base - 48);
       drawText(`× ${sim.coins}`, L + 256, base + 6, 44);
       drawText(fmtTime(sim.timeMs), view.viewW / 2, base + 6, 44, "center");
       drawTouch(ts);
@@ -318,4 +359,8 @@ manager.add("title", title); manager.add("walk", walk); manager.add("play", play
 manager.switch("title");
 kino.input.on((e) => manager.input(e)); // input() above listens to kino.input itself for held keys
 P.onDown((q) => { const b = PAUSE(); if (Math.hypot(q.x - b.x, q.y - b.y) <= b.r * 1.4) openPause(); });
-loop({ update: (dt) => { manager.update(dt); keys.endFrame(); }, draw: () => manager.draw(ctx) });
+loop({ update: (dt) => { manager.update(dt); keys.endFrame(); }, draw() {
+  frame++; spare = 1;
+  manager.draw(ctx);
+  for (const o of painted) if (o.seen !== frame) drop(o); // out of sight: painted again if it comes back
+} });

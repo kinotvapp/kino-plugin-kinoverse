@@ -3,7 +3,7 @@
  "version": "1.10",
  "tiledversion": "1.10.2",
  "name": "tiles",
- "image": "../sprites/tiles.png",
+ "image": "../../tools/tiles.png",
  "imagewidth": 384,
  "imageheight": 96,
  "tilewidth": 96,

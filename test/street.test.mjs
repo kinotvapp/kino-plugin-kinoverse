@@ -5,6 +5,7 @@ const { createStreet, createTraffic, LANES, FLOOR } = await import("../game/stre
 globalThis.OffscreenCanvas ??= class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return { measureText: (t) => ({ width: t.length * 7 }), fillText() {}, getImageData: (x, y, w, h) => ({ data: new Uint8Array(w * h * 4).fill(255) }) }; } };
 const { KINDS, paintSky } = await import("../game/street-art.mjs");
 const { pen } = await import("../game/pixel-pen.mjs");
+const { LEVEL_ART } = await import("../game/level-art.mjs");
 const { rng } = await import("../game/street.mjs");
 const { createSim } = await import("../game/sim.mjs");
 const { box, world } = await import("../game/kit/world.mjs");
@@ -67,6 +68,10 @@ test("every kind can be made and painted, always on whole pixels, on any screen"
     }
     paintSky(grid(), 575, 270, art, rng(1));
   }
+});
+
+test("everything of the platform level can be painted on whole pixels", () => {
+  for (const art of [0.3125, 0.28, 0.35]) for (const [kind, o] of Object.entries(LEVEL_ART)) { const c = grid(); o.paint(pen(c, art), o); assert.ok(c.n > 0, kind); }
 });
 
 test("the pen: outlines are whole, one pixel wide and inside the shape; a mirrored drawing is the same one flipped", () => {

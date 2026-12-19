@@ -1,4 +1,5 @@
-"""Builds the pixel-art sheets game/sprites/player-72.png and player-54.png from the single mascot drawing.
+"""Builds the mascot's pixel art from the single drawing: the sheets game/sprites/player-72.png and player-54.png, the big one of
+the title (player-title.png) and the plugin's icon.png.
 
 Standing still he faces the camera (the drawing itself). Moving, he is seen from the side: the TV turned in perspective with its
 side panel, shoes pointing ahead, arms and legs swinging. Facing left is composed from a mirrored source and mirrored back, so
@@ -192,12 +193,13 @@ def front_frame(im, name):
     return cell.rotate(-lean, Image.BICUBIC, center=center), lambda x, y: turn((x + ox, y + oy), lean, center)
 
 
-def blank(im):
-    """The drawing without what is stamped later: face features and logo. The white sticker edge goes too."""
+def blank(im, features=False):
+    """The drawing without its white sticker edge and, unless `features`, without what is stamped later: the face and the logo."""
     out = im.copy()
-    d = ImageDraw.Draw(out)
-    d.rectangle(FACE, fill=WHITE)
-    d.rectangle((165, 336, 345, 400), fill=INK)
+    if not features:
+        d = ImageDraw.Draw(out)
+        d.rectangle(FACE, fill=WHITE)
+        d.rectangle((165, 336, 345, 400), fill=INK)
     a = np.array(out.getchannel("A")) > 128
     light = np.array(out.convert("L")) > 120
     # The sticker edge is the light band reachable from outside, at most 9 pixels deep.
@@ -275,6 +277,12 @@ def pixel_frame(name, way, im, parts, n):
 NEAR_ARM = [None]
 
 
+def save(im, path):
+    """Few colours: an indexed PNG weighs a fraction and loses nothing."""
+    im.quantize(32, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(path, "PNG", optimize=True)
+    print(path.name, im.size, path.stat().st_size)
+
+
 def main():
     im = blank(Image.open(sys.argv[1]).convert("RGBA"))
     tv, antenna, hand = tv_only(im), im.crop((0, 0, 512, 84)), im.crop((4, 334, 74, 408))
@@ -288,8 +296,18 @@ def main():
         for way, parts in enumerate((right, left)):
             for i, name in enumerate(FRAMES):
                 sheet.paste(pixel_frame(name, way, im, parts, n), (i % COLS * n, (way * rows + i // COLS) * n))
-        sheet.save(out / f"player-{n}.png", optimize=True)
-        print(sheet.size, (out / f"player-{n}.png").stat().st_size)
+        save(sheet, out / f"player-{n}.png")
+    whole = front_frame(blank(Image.open(sys.argv[1]).convert("RGBA"), True), "idle")[0]
+    big = Image.fromarray(reduce(whole, 216))
+    save(big.crop(big.getbbox()), out / "player-title.png")
+    icon = Image.new("RGBA", (128, 128))
+    d = ImageDraw.Draw(icon)
+    d.rounded_rectangle((0, 0, 127, 127), 22, RED)
+    d.rectangle((0, 100, 127, 105), (176, 44, 50, 255))
+    small = Image.fromarray(reduce(whole, 120))
+    small = small.crop(small.getbbox())
+    icon.alpha_composite(small, ((128 - small.width) // 2, 114 - small.height))
+    save(icon.resize((256, 256), Image.NEAREST), (Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).parent.parent) / "icon.png")
 
 
 main()

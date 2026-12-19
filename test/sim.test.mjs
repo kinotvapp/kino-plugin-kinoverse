@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { world } from "../game/kit/world.mjs";
-import { createSim, encodeScore, decodeScore } from "../game/sim.mjs";
+import { autoRun, createSim, encodeScore, decodeScore, RUN_AFTER_MS } from "../game/sim.mjs";
 
 const TS = 96, STEP = 1000 / 60;
 const prop = (name, value) => ({ name, type: "bool", value });
@@ -158,9 +158,17 @@ test("score encoding orders by coins, then by time", () => {
 });
 
 const LEVEL = "game/assets/level1.tmj";
+test("he runs after two seconds going the same way; stopping or turning starts again", () => {
+  const runs = autoRun(), go = (dir, ms) => { let r; for (let i = 0; i < ms / STEP; i++) r = runs(dir, STEP); return r; };
+  assert.equal(RUN_AFTER_MS, 2000);
+  assert.equal(go(1, 1900), false); assert.equal(go(1, 300), true);
+  assert.equal(go(-1, 1900), false); assert.equal(go(-1, 300), true);
+  go(0, 20); assert.equal(go(-1, 1000), false);
+});
+
 test("level1 can be completed by a simple bot in under 3 minutes", { skip: existsSync(LEVEL) ? false : "game/assets/level1.tmj does not exist yet" }, async () => {
   const m = await loadTiled(LEVEL, { world: world({ cell: 1024 }), loadJson: async (u) => JSON.parse(readFileSync(new URL("../" + u, import.meta.url), "utf8")), loadImage: async () => ({ width: 1, height: 1 }) });
-  const sim = createSim(m, { viewW: 1920 }); let was = false, short = false;
+  const sim = createSim(m, { viewW: 1920 }); let was = false, short = false; const runs = autoRun();
   const bot = () => {
     const p = sim.player, cx = p.x + p.w / 2, feet = p.y + p.h, ahead = (d) => cx + d;
     const solidAt = (x, y) => { const c = Math.floor(x / TS), r = Math.floor(y / TS); const t = m.tileAt("ground", c, r)?.properties; return !!t && (t.solid === true || t.oneWay === true); };
@@ -170,7 +178,7 @@ test("level1 can be completed by a simple bot in under 3 minutes", { skip: exist
     const want = p.grounded && (gap || wall || foe), airHold = !p.grounded && p.vy < 0;
     const jumpPressed = want && !was, jumpPressedNow = jumpPressed; was = want;
     if (jumpPressedNow) short = sim.lives < 3 && gap && !wall && [...Array(12).keys()].some((i) => solidAt(ahead(70 + 24 * i), feet + 20) && i < 9); // a gap under ~200 wide // after a death, cut gap jumps short to land before the enemy
-    return { right: true, run: true, jumpPressed, jumpHeld: want || (airHold && !short) };
+    return { right: true, run: runs(1, STEP), jumpPressed, jumpHeld: want || (airHold && !short) };
   };
   let steps = 0;
   while (sim.state !== "won" && sim.state !== "over" && steps < 10800) { sim.step(bot(), STEP); steps++; }

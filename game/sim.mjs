@@ -26,6 +26,13 @@ export const decodeScore = (s) => ({ coins: Math.floor(s / SCORE_SPAN), timeMs: 
 
 const ov = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** There is no run button: he breaks into a run after RUN_AFTER_MS walking the same way. Call it every step with -1, 0 or 1. */
+export const RUN_AFTER_MS = 2000;
+export function autoRun() {
+  let way = 0, held = 0;
+  return (dir, dtMs) => { held = dir && dir === way ? held + dtMs : 0; way = dir; return held >= RUN_AFTER_MS; };
+}
+
 export function createSim(map, { viewW = 1920 } = {}) {
   const minX = map.minX ?? 0, levelW = map.width, levelH = map.height, world = map.world;
   const phys = physics(world, { gravity: { x: 0, y: T.gravity } });
