@@ -233,7 +233,7 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
   const air = (o) => { was = false; return o; };
   const onMover = (q) => q.occupied;
   const landed = (x0, x1, top) => { const p = sim.player; return p.grounded && Math.abs(p.y + p.h - top) < 3 && p.x + p.w > x0 && p.x < x1; };
-  const L1 = lifts[0], L2 = lifts[1], FA = B("flats50", 0), FB = B("flats50", 1), TB = B("flats50", 2), GATE = sim.gate;
+  const L1 = lifts[0], FA = B("flats50", 0), FB = B("flats50", 1), TW = B("clocktower"), GATE = sim.gate;
   const roofY = (b) => b.parts[0].y, cxm = (q) => q.x + q.w / 2;
   const stages = [
     // 0: the street frame, then along the street to the first basket
@@ -260,11 +260,17 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
     () => (sim.player.y + 88 > FLOOR_Y - 5 && sim.player.grounded && sim.player.x > FB.obj.x + FB.obj.w ? (stage++, null) : go(FB.obj.x + FB.obj.w + 150)),
     // 9: the skate: along the street into its trigger, ride (jumping the monsters and the frame), and on after the truck stops
     () => { if (sim.player.skating) st.rode = true; if (st.rode && !sim.player.skating) { stage++; st = {}; return null; } return go(sim.player.skating ? sim.player.x + 600 : sim.skates[0].x + 120); },
-    // 10: the rest of the street, to the second basket (the gate is open by now)
-    () => (Math.abs(sim.player.x + 32 - (L2.obj.x + 100)) < 40 && sim.player.grounded ? (stage++, null) : go(L2.obj.x + 100)),
-    () => { if (onMover(L2)) { stage++; return null; } const low = L2.y > FLOOR_Y - 160; return low && sim.player.grounded ? jump(0) : go(null); },
-    // 12: at the top, jump onto the tower roof and walk to the goal
-    () => { const p = sim.player; if (!p.grounded) return air({ right: true, jumpHeld: p.vy < 0 }); if (p.y + 88 < 200 && sim.state === "play") return go(goal.x + 48, { gaps: true }); return L2.phase > 0.93 ? jump(1) : go(null); },
+    // 10: the rest of the street to the clock tower (the gate is open by now), then up it ledge by ledge to the rod
+    () => (Math.abs(sim.player.x + 32 - (TW.obj.x + 85)) < 40 && sim.player.grounded ? (stage++, null) : go(TW.obj.x + 85)),
+    () => {
+      // every ledge from the lowest up, one per height (the left one where there are two)
+      const p = sim.player, seq = [...TW.parts].sort((a, b) => b.y - a.y).filter((r, i, all) => !i || r.y !== all[i - 1].y).map((r) => ({ x: r.x + r.w / 2, top: r.y }));
+      st.i ??= 0; const t = seq[st.i];
+      if (landed(t.x - 70, t.x + 70, t.top)) { st.i++; if (st.i >= seq.length) { stage++; st = {}; return null; } }
+      const n = seq[Math.min(st.i, seq.length - 1)], dx = n.x - (p.x + 32);
+      return p.grounded ? jump(Math.abs(dx) < 30 ? 0 : Math.sign(dx)) : air({ right: dx > 20, left: dx < -20, jumpHeld: p.vy < 0 });
+    },
+    () => go(goal.x + 48),
   ];
   const log = process.env.TRACE ? (s) => console.log(s) : () => {};
   let steps = 0, last = -1;

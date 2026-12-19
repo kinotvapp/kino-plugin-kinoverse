@@ -22,13 +22,14 @@ const LAYOUT = [
   ["diner1", "diner", 2, 700], ["barber1", "barber", 1, 1536], ["soda1", "soda", 1, 2191], ["house1", "house50", 2, 3004],
   ["hardware1", "hardware", 2, 3874], ["flatsA", "flats50", 1, 4408], ["hotelA", "hotel50", 1, 5173], ["cinema", "cinema50", 1, 5868],
   ["flatsB", "flats50", 3, 6881], ["house2", "house50", 5, 10400], ["barber2", "barber", 2, 10930], ["diner2", "diner", 3, 11700],
-  ["house3", "house50", 8, 12400], ["gateHouse", "hardware", 2, 13700], ["towerA", "hotel50", 2, 14380], ["towerB", "flats50", 2, 15048],
+  ["house3", "house50", 8, 12400], ["gateHouse", "hardware", 2, 13700], ["towerA", "hotel50", 2, 14380], ["towerClock", "clocktower", 0, 14800],
 ];
+const TOWER_FLOORS = 5; // the finale is a climb: the tower is 860 + 200 per floor tall
 const B = {};
 for (const [name, kind, seed, x] of LAYOUT) {
-  const art = buildingOf({ properties: { kind, seed } });
+  const props = name === "gateHouse" ? { kind, seed, solidRoof: true } : kind === "clocktower" ? { kind, seed, floors: TOWER_FLOORS } : { kind, seed };
+  const art = buildingOf({ properties: props }); // measured with its own properties (the tower's floors make it taller)
   B[name] = { name, kind, seed, x, w: art.w, h: art.h, y: FLOOR - art.h, art };
-  const props = name === "gateHouse" ? { kind, seed, solidRoof: true } : { kind, seed }; // only the roof over the gate stays solid
   B[name].obj = add("building", x, FLOOR - art.h, art.w, art.h, props);
   B[name].parts = partsOf({ properties: props }).map((q) => ({ ...q, x: x + q.x, y: B[name].y + q.y }));
 }
@@ -53,7 +54,6 @@ add("decor", 13450, FLOOR - 120, 250, 120, { kind: "bench" });
 // moving platforms (properties as sim.mjs reads them; the rect is where he stands)
 const LIFT_Y = FLOOR - 22, RANGE = -420;
 const lift1 = add("lift", 4938, LIFT_Y, 200, 22, { range: RANGE, period: 4000 }); // window-washer basket between the flats and the hotel
-const lift2 = add("lift", 14813, LIFT_Y, 200, 22, { range: RANGE, period: 4000 }); // up the tower face, between its two buildings
 add("swing", 3564, FLOOR - 230, 180, 16, { amplitude: 80, period: 3000 }); // a shop sign over the gap between the house and the hardware store
 add("swing", 11374, FLOOR - 230, 180, 16, { amplitude: 80, period: 3200 });
 add("slide", 2696, part("soda1", 0).y, 200, 20, { dx: 60, period: 3500, hold: 800 }); // roll-out awning off the soda roof
@@ -106,14 +106,13 @@ poster(1, ...landing("flatsA"));
 poster(2, ...landing("flatsB"));
 poster(3, B.house2.x + 8, FLOOR - 60 - 180);
 poster(4, B.house3.x + 8, FLOOR - 60 - 180);
-poster(5, ...landing("towerB"));
 
 // the gate: tall, and under the roof of the hardware store so it cannot be jumped over
 const gx = B.gateHouse.x + 330;
 add("talk", gx - 400, 384, 300, 288, { line: "gate" });
 add("gate", gx, FLOOR - 288, 96, 288);
 add("talk", 14400, 384, 300, 288, { line: "tower" });
-add("goal", B.towerB.x + 200, 0, 96, 96);
+add("goal", B.towerClock.x + 252, B.towerClock.y + 56 - 96, 96, 96); // on the ledge by the spire: the lightning rod
 
 // ---- validation (fails loudly)
 const rect = (o) => ({ x: o.x, y: o.y, w: o.width ?? o.w, h: o.height ?? o.h });
@@ -127,7 +126,7 @@ check(of("spawn").length === 1 && of("spawn")[0].x === 192, "spawn must be at co
 check(of("frame").length === 5 && of("gate").length === 1 && of("goal").length === 1, "frames/gate/goal count");
 check(blds.length >= 14 && blds.length <= 18, "building count " + blds.length);
 for (const k of ["diner", "barber", "soda", "house50", "cinema50", "hardware", "flats50", "hotel50"]) check(blds.some((b) => b.kind === k), "kind missing " + k);
-const counts = { lift: 2, swing: 2, slide: 2, crumble: 3, truck: 1, skate: 1 };
+const counts = { lift: 1, swing: 2, slide: 2, crumble: 3, truck: 1, skate: 1 };
 for (const [k, n] of Object.entries(counts)) check(of(k).length === n, `${k} count`);
 check(of("sag").length >= 1 && of("sag").length <= 2, "sag count");
 const nReels = of("reel").length; check(nReels >= 35 && nReels <= 45, "reel count " + nReels);
@@ -138,7 +137,7 @@ check(of("poster").length >= 5 && of("poster").length <= 6, "poster count");
 const sorted = [...blds].sort((a, b) => a.x - b.x);
 sorted.forEach((b, i) => { if (i) check(b.x >= sorted[i - 1].x + sorted[i - 1].w, `buildings overlap at ${b.name}`); });
 for (const b of blds) { check(b.y + b.h === FLOOR, "building bottom " + b.name); if (!b.name.startsWith("tower")) check(b.x + b.w < TOWER_X, "street building in the tower area: " + b.name); }
-for (const o of objs.filter((o) => o.type !== "building")) check(o.x >= 0 && o.x + o.width <= W && o.y >= 0 && o.y + o.height <= ROWS * T, `object outside the map: ${o.type} ${o.x},${o.y}`);
+for (const o of objs.filter((o) => o.type !== "building")) check(o.x >= 0 && o.x + o.width <= W && o.y >= -2000 && o.y + o.height <= ROWS * T, `object outside the map: ${o.type} ${o.x},${o.y}`); // the tower rises above the top row: the camera looks up there
 
 // swept rectangles of the moving platforms
 const swept = (o) => {

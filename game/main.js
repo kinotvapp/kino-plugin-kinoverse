@@ -722,9 +722,10 @@ const cine = (() => {
 // the neighbours' lines (charlas.mjs), and the posters on the walls show the film it pays homage to (homage.mjs).
 const HOMAGE = { q: "Back to the Future", year: 1985, tmdb: 105 }; // what the level winks at: only to fetch its pictures and facts
 const play = (() => {
-  const TOWER_X = 14800, TOWER_Y = 690 - 860, CLOCK = { x: TOWER_X + 300, y: TOWER_Y + 370 };
+  const TOWER_X = 14800;
   const objs = (type) => map.objects.filter((o) => o.type === type);
   const buildings = objs("building").map((o) => ({ kind: o.properties.kind, ...buildingOf(o), x: o.x, y: o.y }));
+  const tower = buildings.find((b) => b.kind === "clocktower"), CLOCK = { x: tower.x + 300, y: tower.y + 370 }; // its clock face (LEVEL_ART.clocktower)
   const NPC_ART = { vendor: "vendor", mailman: "mailman", flyer: "flyergirl" };
   const decor = objs("decor").map((o) => ({ o, t: thing[o.properties.kind] || { kind: o.properties.kind, ...ART[o.properties.kind] } })).filter((d) => d.t?.w);
   const posters = objs("poster").map((o) => ({ o, n: o.properties.n ?? 0, img: null, big: null, fake: { kind: "fakePoster", w: 120, h: 180, n: o.properties.n ?? 0, title: "?" } }));
@@ -748,7 +749,7 @@ const play = (() => {
         [ROLLO, "Brillan en dorado. Sigue la flecha del borde de la pantalla: te lleva al más cercano.", "They shine gold. Follow the arrow at the edge of the screen: it leads to the nearest one."]];
     },
     tower: [[ROLLO, "¡El rayo necesita un pararrayos! ¡Algo alto, de metal, con puntas!", "The lightning needs a lightning rod! Something tall, metal, with spikes!"], [KINO, "Ay, no.", "Oh, no."],
-      [ROLLO, "¡Súbete a la canasta! ¡Arriba, hasta el techo de la torre!", "Get on the basket! Up, all the way to the tower's roof!"]],
+      [ROLLO, "¡Trepa la torre: los techos de abajo, las franjas de piedra, el alero! ¡Hasta la punta!", "Climb the tower: the low roofs, the stone bands, the eaves! All the way to the top!"]],
     end: [[VENDOR, "¿Miércoles? ¡MIÉRCOLES! ¡No preparé nada para el miércoles!", "Wednesday? WEDNESDAY! I didn't bake anything for Wednesday!"],
       [ROLLO, "Kino, ese rayo te dejó algo. Mira tu control.", "Kino, that bolt left you something. Look at your remote."]],
     power: [[ROLLO, "Rebobinar: retrocedes 3 segundos. Y si caes o te golpean, rebobina solo mientras tengas carga. Cada 10 latas, una carga más.", "Rewind: you go back 3 seconds. And if you fall or get hit, it rewinds by itself while you have charge. Every 10 reels, one more charge."],
@@ -864,7 +865,7 @@ const play = (() => {
         pass(t({ es: need === 1 ? "Falta 1 fotograma. ¡Sigue la flecha!" : `Faltan ${need} fotogramas. ¡Sigue la flecha!`, en: `${need} frame${need === 1 ? "" : "s"} to go. Follow the arrow!` }), rollo.x + 45, rollo.y, 3000);
       }
       // The camera looks up when he climbs high: the level is one screen tall, the roofs reach its top edge.
-      camY += (Math.min(0, Math.max(-520, p.y - 330)) - camY) * Math.min(1, dt / 160);
+      camY += (Math.min(0, Math.max(Math.min(-520, tower.y - 100), p.y - 330)) - camY) * Math.min(1, dt / 160); // up to the top of the tower
       // Rollo fills a pause with a movie fact; the static monsters whisper now and then.
       idleT = p.grounded && Math.abs(p.vx) < 10 && !box.open && !reading ? idleT + dt : 0;
       if (idleT > 7000) { idleT = -20000; pass(voices.rollo?.(), rollo.x + 45, rollo.y, 6000); }
@@ -903,16 +904,16 @@ const play = (() => {
         }
         if (i === 0 && flash > 0) { ctx.globalAlpha = 0.9; blit(thing.bolt, boltX - 60, -40); ctx.globalAlpha = 1; }
       });
-      blit(thing.clocktower, TOWER_X - cx, TOWER_Y - cy);
-      ctx.save(); ctx.translate(snap(CLOCK.x - cx), snap(CLOCK.y - cy)); ctx.fillStyle = INK;
-      for (const [len, turns, width] of [[48, 0.62 + hands * 1.38, 10], [66, -0.25 + hands * 1.25 * 12, 7]]) { ctx.save(); ctx.rotate(turns * Math.PI * 2); ctx.fillRect(-width / 2, -len, width, len); ctx.restore(); }
-      ctx.fillRect(-9, -9, 18, 18); ctx.restore();
       // A night haze over the far town, grey until the frames come back.
       ctx.fillStyle = "rgba(16,14,40,0.42)"; ctx.fillRect(0, 0, W + 4, H);
       if (color < 0.99) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = `grayscale(${(0.92 * (1 - color)).toFixed(2)})`; ctx.drawImage(canvas, 0, 0); ctx.restore(); }
       // The town he climbs: half grey while the Static wins, with a thin light on every edge he can stand on.
       if (color < 0.99) ctx.filter = `grayscale(${(0.55 * (1 - color)).toFixed(2)})`;
-      for (const b of buildings) if (vis(b)) blit(b, b.x - cx, b.y - cy);
+      for (const b of buildings) if (vis(b)) blit(b, b.x - cx, b.y - cy); // the clock tower is one of them: he climbs it
+      // The clock's hands: stuck at a quarter to four until the finale turns them to midnight, Wednesday.
+      ctx.save(); ctx.translate(snap(CLOCK.x - cx), snap(CLOCK.y - cy)); ctx.fillStyle = INK;
+      for (const [len, turns, width] of [[48, 0.62 + hands * 1.38, 10], [66, -0.25 + hands * 1.25 * 12, 7]]) { ctx.save(); ctx.rotate(turns * Math.PI * 2); ctx.fillRect(-width / 2, -len, width, len); ctx.restore(); }
+      ctx.fillRect(-9, -9, 18, 18); ctx.restore();
       for (const d of decor) if (vis(d.o)) blit(d.t, d.o.x - cx, d.o.y + d.o.height - d.t.h - cy);
       ctx.filter = "none";
       ctx.fillStyle = "rgba(255,240,200,0.35)";
@@ -940,9 +941,11 @@ const play = (() => {
       if (sim.goal) blit(thing.goal, sim.goal.x + sim.goal.w / 2 - 72, sim.goal.y + sim.goal.h - 384);
       ctx.restore();
       // Once the gate is open, the way up is shown: the rod beats with light and an arrow bounces over the tower's basket.
-      const upLift = sim.movers.find((m) => m.type === "lift" && m.obj.x > TOWER_X - 400);
-      if (!sim.gate && sim.goal && !finale && upLift && P0.x > TOWER_X - 1600 && Math.floor(clock / 400) % 2 === 0)
-        drawText("⬆", upLift.x + upLift.w / 2 - cx, Math.min(upLift.y - 60, 620) - cy - Math.abs(Math.sin(clock / 180)) * 30, 90, "center", "#ffe27a");
+      // The way up the tower: an arrow over the next ledge he has not stood above yet.
+      if (!sim.gate && sim.goal && !finale && P0.x > TOWER_X - 1600 && Math.floor(clock / 400) % 2 === 0) {
+        const steps = sim.buildings.find((b) => b.obj.properties.kind === "clocktower")?.parts ?? [], next = steps.filter((q) => q.y < P0.y + P0.h - 10).sort((a, b) => b.y - a.y)[0];
+        if (next) drawText("⬆", next.x + next.w / 2 - cx, next.y - 40 - cy - Math.abs(Math.sin(clock / 180)) * 30, 90, "center", "#ffe27a");
+      }
       ctx.save(); ctx.translate(-cx, -cy);
       const reel = REELS[Math.floor(clock / 110) % REELS.length];
       for (const k of sim.coinList) if (!k.got && vis(k)) blit(reel, k.x, k.y);

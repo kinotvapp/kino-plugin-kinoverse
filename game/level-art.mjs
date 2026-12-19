@@ -142,19 +142,31 @@ export const LEVEL_ART = {
   },
   // The town hall with its clock tower. The page draws the hands; the platforms come from the tiles, so nothing here sticks out.
   clocktower: {
+    // o.floors extra storeys between the base and the clock (default 0): the finale's tower is climbed floor by floor, on
+    // balconies that zig-zag from side to side. Its height is 860 + 200 per floor; martes-parts.mjs follows this drawing.
     w: 600, h: 860,
-    paint(p) {
-      const brick = "#8a4a3f", tone = "#5f5a68", stone = "#cfc4b2";
-      p.bricks(p.box(0, 590, 600, 270, brick), brick); p.volume(p.box(0, 570, 600, 26, stone), stone, 4);
-      for (const x of [40, 130, 390, 480]) for (const y of [630, 740]) { p.box(x, y, 70, 82, CREAM, 30); p.box(x + 9, y + 9, 52, 66, y > 700 ? GLOW : "#33405f", 22, 3); }
-      p.glow(300, 770, 60); p.box(238, 700, 124, 160, stone, 0); p.box(250, 712, 100, 148, "#5a3a29", 40, 4);
-      p.bricks(p.box(170, 150, 260, 450, brick), brick); p.volume(p.box(170, 150, 260, 450, brick, 0, 0), brick, 8);
+    paint(p, o = {}) {
+      const brick = "#8a4a3f", stone = "#cfc4b2", T = 200 * (o.floors || 0);
+      p.bricks(p.box(0, 590 + T, 600, 270, brick), brick); p.volume(p.box(0, 570 + T, 600, 26, stone), stone, 4);
+      for (const x of [40, 130, 390, 480]) for (const y of [630, 740]) { p.box(x, y + T, 70, 82, CREAM, 30); p.box(x + 9, y + T + 9, 52, 66, y > 700 ? GLOW : "#33405f", 22, 3); }
+      p.glow(300, 770 + T, 60); p.box(238, 700 + T, 124, 160, stone, 0); p.box(250, 712 + T, 100, 148, "#5a3a29", 40, 4);
+      p.bricks(p.box(170, 150, 260, 450 + T, brick), brick); p.volume(p.box(170, 150, 260, 450 + T, brick, 0, 0), brick, 8);
+      for (let f = 0; f < (o.floors || 0); f++) { // a storey: its band, two windows, and a balcony on alternating sides
+        const yb = 476 + (f + 1) * 200, left = f % 2 === 0;
+        p.box(170, yb, 260, 14, stone, 0, 4);
+        for (const x of [210, 330]) { p.box(x, yb - 150, 60, 90, CREAM, 26); p.box(x + 8, yb - 142, 44, 74, (f + x) % 3 ? GLOW : "#33405f", 18, 3); }
+        const bx = left ? 100 : 370;
+        p.box(bx, yb - 8, 130, 16, "#3a3f4d", 2);
+        for (let i = 0; i < 6; i++) p.line([[bx + 6 + i * 23, yb - 56], [bx + 6 + i * 23, yb - 8]], "#3a3f4d", 4);
+        p.line([[bx + 2, yb - 58], [bx + 128, yb - 58]], "#3a3f4d", 6);
+      }
+      p.box(260, 520 + T, 80, 130, "#33405f", 30, 4);
       p.poly([[160, 160], [300, 6], [440, 160]], "#4a4a68"); p.tiles(p.poly([[170, 150], [300, 24], [430, 150]], "#4a4a68", 0), "#4a4a68"); p.oval(290, 0, 20, 20, "#ffcf4a", 3);
       for (const x of [200, 262, 324]) p.box(x, 178, 58, 66, "#2c2430", 22, 3);
       p.box(170, 252, 260, 14, stone, 0, 4);
       p.oval(210, 280, 180, 180, CREAM, 5); p.oval(220, 290, 160, 160, "#fff4e0", 4);
       for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, x = 300 + Math.sin(a) * 66, y = 370 - Math.cos(a) * 66, big = i % 3 === 0; p.box(x - (big ? 4 : 2.4), y - (big ? 4 : 2.4), big ? 8 : 4.8, big ? 8 : 4.8, INK, 0, 0); }
-      p.box(170, 476, 260, 14, stone, 0, 4); p.box(260, 520, 80, 130, "#33405f", 30, 4);
+      p.box(170, 476, 260, 14, stone, 0, 4);
     },
   },
   bolt: {

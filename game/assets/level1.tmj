@@ -1865,22 +1865,27 @@
      "id": 16,
      "name": "",
      "type": "building",
-     "x": 15048,
-     "y": -26,
-     "width": 458,
-     "height": 698,
+     "x": 14800,
+     "y": -1188,
+     "width": 600,
+     "height": 1860,
      "rotation": 0,
      "visible": true,
      "properties": [
       {
        "name": "kind",
        "type": "string",
-       "value": "flats50"
+       "value": "clocktower"
       },
       {
        "name": "seed",
        "type": "int",
-       "value": 2
+       "value": 0
+      },
+      {
+       "name": "floors",
+       "type": "int",
+       "value": 5
       }
      ]
     },
@@ -2101,29 +2106,6 @@
     {
      "id": 29,
      "name": "",
-     "type": "lift",
-     "x": 14813,
-     "y": 650,
-     "width": 200,
-     "height": 22,
-     "rotation": 0,
-     "visible": true,
-     "properties": [
-      {
-       "name": "range",
-       "type": "int",
-       "value": -420
-      },
-      {
-       "name": "period",
-       "type": "int",
-       "value": 4000
-      }
-     ]
-    },
-    {
-     "id": 30,
-     "name": "",
      "type": "swing",
      "x": 3564,
      "y": 442,
@@ -2145,7 +2127,7 @@
      ]
     },
     {
-     "id": 31,
+     "id": 30,
      "name": "",
      "type": "swing",
      "x": 11374,
@@ -2168,7 +2150,7 @@
      ]
     },
     {
-     "id": 32,
+     "id": 31,
      "name": "",
      "type": "slide",
      "x": 2696,
@@ -2196,7 +2178,7 @@
      ]
     },
     {
-     "id": 33,
+     "id": 32,
      "name": "",
      "type": "slide",
      "x": 5668,
@@ -2224,7 +2206,7 @@
      ]
     },
     {
-     "id": 34,
+     "id": 33,
      "name": "",
      "type": "sag",
      "x": 1236,
@@ -2242,7 +2224,7 @@
      ]
     },
     {
-     "id": 35,
+     "id": 34,
      "name": "",
      "type": "crumble",
      "x": 6480,
@@ -2265,7 +2247,7 @@
      ]
     },
     {
-     "id": 36,
+     "id": 35,
      "name": "",
      "type": "crumble",
      "x": 6610,
@@ -2288,7 +2270,7 @@
      ]
     },
     {
-     "id": 37,
+     "id": 36,
      "name": "",
      "type": "crumble",
      "x": 6740,
@@ -2311,7 +2293,7 @@
      ]
     },
     {
-     "id": 38,
+     "id": 37,
      "name": "",
      "type": "truck",
      "x": 8100,
@@ -2339,7 +2321,7 @@
      ]
     },
     {
-     "id": 39,
+     "id": 38,
      "name": "",
      "type": "skate",
      "x": 7850,
@@ -2352,12 +2334,12 @@
       {
        "name": "truck",
        "type": "int",
-       "value": 38
+       "value": 37
       }
      ]
     },
     {
-     "id": 40,
+     "id": 39,
      "name": "",
      "type": "reel",
      "x": 968,
@@ -2368,7 +2350,7 @@
      "visible": true
     },
     {
-     "id": 41,
+     "id": 40,
      "name": "",
      "type": "reel",
      "x": 1048,
@@ -2379,7 +2361,7 @@
      "visible": true
     },
     {
-     "id": 42,
+     "id": 41,
      "name": "",
      "type": "reel",
      "x": 1128,
@@ -2390,7 +2372,7 @@
      "visible": true
     },
     {
-     "id": 43,
+     "id": 42,
      "name": "",
      "type": "reel",
      "x": 1258,
@@ -2401,7 +2383,7 @@
      "visible": true
     },
     {
-     "id": 44,
+     "id": 43,
      "name": "",
      "type": "reel",
      "x": 1348,
@@ -2412,7 +2394,7 @@
      "visible": true
     },
     {
-     "id": 45,
+     "id": 44,
      "name": "",
      "type": "reel",
      "x": 1438,
@@ -2423,7 +2405,7 @@
      "visible": true
     },
     {
-     "id": 46,
+     "id": 45,
      "name": "",
      "type": "reel",
      "x": 2728,
@@ -2434,7 +2416,7 @@
      "visible": true
     },
     {
-     "id": 47,
+     "id": 46,
      "name": "",
      "type": "reel",
      "x": 2798,
@@ -2445,7 +2427,7 @@
      "visible": true
     },
     {
-     "id": 48,
+     "id": 47,
      "name": "",
      "type": "reel",
      "x": 2868,
@@ -2456,7 +2438,7 @@
      "visible": true
     },
     {
-     "id": 49,
+     "id": 48,
      "name": "",
      "type": "reel",
      "x": 3488,
@@ -2467,7 +2449,7 @@
      "visible": true
     },
     {
-     "id": 50,
+     "id": 49,
      "name": "",
      "type": "reel",
      "x": 3588,
@@ -2478,7 +2460,7 @@
      "visible": true
     },
     {
-     "id": 51,
+     "id": 50,
      "name": "",
      "type": "reel",
      "x": 3688,
@@ -2489,11 +2471,22 @@
      "visible": true
     },
     {
-     "id": 52,
+     "id": 51,
      "name": "",
      "type": "reel",
      "x": 5128,
      "y": 528,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 52,
+     "name": "",
+     "type": "reel",
+     "x": 5128,
+     "y": 408,
      "width": 64,
      "height": 64,
      "rotation": 0,
@@ -2504,17 +2497,6 @@
      "name": "",
      "type": "reel",
      "x": 5128,
-     "y": 408,
-     "width": 64,
-     "height": 64,
-     "rotation": 0,
-     "visible": true
-    },
-    {
-     "id": 54,
-     "name": "",
-     "type": "reel",
-     "x": 5128,
      "y": 288,
      "width": 64,
      "height": 64,
@@ -2522,7 +2504,7 @@
      "visible": true
     },
     {
-     "id": 55,
+     "id": 54,
      "name": "",
      "type": "reel",
      "x": 4448,
@@ -2533,7 +2515,7 @@
      "visible": true
     },
     {
-     "id": 56,
+     "id": 55,
      "name": "",
      "type": "reel",
      "x": 4528,
@@ -2544,7 +2526,7 @@
      "visible": true
     },
     {
-     "id": 57,
+     "id": 56,
      "name": "",
      "type": "reel",
      "x": 4748,
@@ -2555,7 +2537,7 @@
      "visible": true
     },
     {
-     "id": 58,
+     "id": 57,
      "name": "",
      "type": "reel",
      "x": 5268,
@@ -2566,7 +2548,7 @@
      "visible": true
     },
     {
-     "id": 59,
+     "id": 58,
      "name": "",
      "type": "reel",
      "x": 5348,
@@ -2577,7 +2559,7 @@
      "visible": true
     },
     {
-     "id": 60,
+     "id": 59,
      "name": "",
      "type": "reel",
      "x": 5428,
@@ -2588,7 +2570,7 @@
      "visible": true
     },
     {
-     "id": 61,
+     "id": 60,
      "name": "",
      "type": "reel",
      "x": 6508,
@@ -2599,7 +2581,7 @@
      "visible": true
     },
     {
-     "id": 62,
+     "id": 61,
      "name": "",
      "type": "reel",
      "x": 6638,
@@ -2610,7 +2592,7 @@
      "visible": true
     },
     {
-     "id": 63,
+     "id": 62,
      "name": "",
      "type": "reel",
      "x": 6768,
@@ -2621,7 +2603,7 @@
      "visible": true
     },
     {
-     "id": 64,
+     "id": 63,
      "name": "",
      "type": "reel",
      "x": 7018,
@@ -2632,7 +2614,7 @@
      "visible": true
     },
     {
-     "id": 65,
+     "id": 64,
      "name": "",
      "type": "reel",
      "x": 7118,
@@ -2643,7 +2625,7 @@
      "visible": true
     },
     {
-     "id": 66,
+     "id": 65,
      "name": "",
      "type": "reel",
      "x": 7218,
@@ -2654,7 +2636,7 @@
      "visible": true
     },
     {
-     "id": 67,
+     "id": 66,
      "name": "",
      "type": "reel",
      "x": 8268,
@@ -2665,7 +2647,7 @@
      "visible": true
     },
     {
-     "id": 68,
+     "id": 67,
      "name": "",
      "type": "reel",
      "x": 8358,
@@ -2676,7 +2658,7 @@
      "visible": true
     },
     {
-     "id": 69,
+     "id": 68,
      "name": "",
      "type": "reel",
      "x": 8448,
@@ -2687,7 +2669,7 @@
      "visible": true
     },
     {
-     "id": 70,
+     "id": 69,
      "name": "",
      "type": "reel",
      "x": 11318,
@@ -2698,7 +2680,7 @@
      "visible": true
     },
     {
-     "id": 71,
+     "id": 70,
      "name": "",
      "type": "reel",
      "x": 11418,
@@ -2709,7 +2691,7 @@
      "visible": true
     },
     {
-     "id": 72,
+     "id": 71,
      "name": "",
      "type": "reel",
      "x": 11518,
@@ -2720,7 +2702,7 @@
      "visible": true
     },
     {
-     "id": 73,
+     "id": 72,
      "name": "",
      "type": "reel",
      "x": 12968,
@@ -2731,7 +2713,7 @@
      "visible": true
     },
     {
-     "id": 74,
+     "id": 73,
      "name": "",
      "type": "reel",
      "x": 13048,
@@ -2742,7 +2724,7 @@
      "visible": true
     },
     {
-     "id": 75,
+     "id": 74,
      "name": "",
      "type": "reel",
      "x": 13128,
@@ -2753,7 +2735,7 @@
      "visible": true
     },
     {
-     "id": 76,
+     "id": 75,
      "name": "",
      "type": "reel",
      "x": 14763,
@@ -2764,7 +2746,7 @@
      "visible": true
     },
     {
-     "id": 77,
+     "id": 76,
      "name": "",
      "type": "reel",
      "x": 14763,
@@ -2775,7 +2757,7 @@
      "visible": true
     },
     {
-     "id": 78,
+     "id": 77,
      "name": "",
      "type": "reel",
      "x": 14763,
@@ -2786,7 +2768,7 @@
      "visible": true
     },
     {
-     "id": 79,
+     "id": 78,
      "name": "",
      "type": "reel",
      "x": 15078,
@@ -2797,7 +2779,7 @@
      "visible": true
     },
     {
-     "id": 80,
+     "id": 79,
      "name": "",
      "type": "reel",
      "x": 15148,
@@ -2808,7 +2790,7 @@
      "visible": true
     },
     {
-     "id": 81,
+     "id": 80,
      "name": "",
      "type": "reel",
      "x": 15318,
@@ -2819,7 +2801,7 @@
      "visible": true
     },
     {
-     "id": 82,
+     "id": 81,
      "name": "",
      "type": "frame",
      "x": 1928,
@@ -2830,7 +2812,7 @@
      "visible": true
     },
     {
-     "id": 83,
+     "id": 82,
      "name": "",
      "type": "frame",
      "x": 4618,
@@ -2841,7 +2823,7 @@
      "visible": true
     },
     {
-     "id": 84,
+     "id": 83,
      "name": "",
      "type": "frame",
      "x": 5006,
@@ -2852,7 +2834,7 @@
      "visible": true
     },
     {
-     "id": 85,
+     "id": 84,
      "name": "",
      "type": "frame",
      "x": 6909,
@@ -2863,7 +2845,7 @@
      "visible": true
     },
     {
-     "id": 86,
+     "id": 85,
      "name": "",
      "type": "frame",
      "x": 9018,
@@ -2874,7 +2856,7 @@
      "visible": true
     },
     {
-     "id": 87,
+     "id": 86,
      "name": "",
      "type": "enemy",
      "x": 2100,
@@ -2885,7 +2867,7 @@
      "visible": true
     },
     {
-     "id": 88,
+     "id": 87,
      "name": "",
      "type": "enemy",
      "x": 7700,
@@ -2896,7 +2878,7 @@
      "visible": true
     },
     {
-     "id": 89,
+     "id": 88,
      "name": "",
      "type": "enemy",
      "x": 8750,
@@ -2907,7 +2889,7 @@
      "visible": true
     },
     {
-     "id": 90,
+     "id": 89,
      "name": "",
      "type": "enemy",
      "x": 10100,
@@ -2918,7 +2900,7 @@
      "visible": true
     },
     {
-     "id": 91,
+     "id": 90,
      "name": "",
      "type": "enemy",
      "x": 12950,
@@ -2929,7 +2911,7 @@
      "visible": true
     },
     {
-     "id": 92,
+     "id": 91,
      "name": "",
      "type": "enemy",
      "x": 13350,
@@ -2940,7 +2922,7 @@
      "visible": true
     },
     {
-     "id": 93,
+     "id": 92,
      "name": "",
      "type": "enemy",
      "x": 1000,
@@ -2951,7 +2933,7 @@
      "visible": true
     },
     {
-     "id": 94,
+     "id": 93,
      "name": "",
      "type": "enemy",
      "x": 6100,
@@ -2962,7 +2944,7 @@
      "visible": true
     },
     {
-     "id": 95,
+     "id": 94,
      "name": "",
      "type": "poster",
      "x": 3012,
@@ -2980,7 +2962,7 @@
      ]
     },
     {
-     "id": 96,
+     "id": 95,
      "name": "",
      "type": "poster",
      "x": 4580,
@@ -2998,7 +2980,7 @@
      ]
     },
     {
-     "id": 97,
+     "id": 96,
      "name": "",
      "type": "poster",
      "x": 7053,
@@ -3016,7 +2998,7 @@
      ]
     },
     {
-     "id": 98,
+     "id": 97,
      "name": "",
      "type": "poster",
      "x": 10408,
@@ -3034,7 +3016,7 @@
      ]
     },
     {
-     "id": 99,
+     "id": 98,
      "name": "",
      "type": "poster",
      "x": 12408,
@@ -3052,25 +3034,7 @@
      ]
     },
     {
-     "id": 100,
-     "name": "",
-     "type": "poster",
-     "x": 15220,
-     "y": 122,
-     "width": 120,
-     "height": 180,
-     "rotation": 0,
-     "visible": true,
-     "properties": [
-      {
-       "name": "n",
-       "type": "int",
-       "value": 5
-      }
-     ]
-    },
-    {
-     "id": 101,
+     "id": 99,
      "name": "",
      "type": "talk",
      "x": 13630,
@@ -3088,7 +3052,7 @@
      ]
     },
     {
-     "id": 102,
+     "id": 100,
      "name": "",
      "type": "gate",
      "x": 14030,
@@ -3099,7 +3063,7 @@
      "visible": true
     },
     {
-     "id": 103,
+     "id": 101,
      "name": "",
      "type": "talk",
      "x": 14400,
@@ -3117,11 +3081,11 @@
      ]
     },
     {
-     "id": 104,
+     "id": 102,
      "name": "",
      "type": "goal",
-     "x": 15248,
-     "y": 0,
+     "x": 15052,
+     "y": -1228,
      "width": 96,
      "height": 96,
      "rotation": 0,
@@ -3131,7 +3095,7 @@
   }
  ],
  "nextlayerid": 3,
- "nextobjectid": 105,
+ "nextobjectid": 103,
  "orientation": "orthogonal",
  "renderorder": "right-down",
  "tiledversion": "1.10.2",
