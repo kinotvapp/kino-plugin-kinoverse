@@ -1,8 +1,23 @@
-// Kino requires an entry script. The game is the page in game/ (see game/main.js); this script is what the page can ask for
-// anything a plugin does (kino.fetch on your hosts, kino.ai, kino.identity...): kino.script.call("hello", arg) in the page runs
-// web_hello(arg, ctx) here. ctx.action is true when the person pressed something on the page in the last 2 seconds.
-// Declaring another capability needs "hosts" in kino-plugin.json, like any plugin. Docs: web-canvas.md, section kino.script.
-export async function web_hello(arg, ctx) {
-  const name = arg && typeof arg.name === "string" ? arg.name.slice(0, 40) : "";
-  return { text: name ? `Hola, ${name}` : "Hola", action: ctx.action };
+// The game's own script. The page has no network; it asks this script, which runs in Kino's plugin runtime
+// (web-canvas.md, kino.script). kino.tmdb needs no key in our code and no host in the manifest: Kino brings both.
+
+const IMG = "https://image.tmdb.org/t/p/";
+
+/**
+ * Posters and stills of the film a level pays homage to, for the small posters on its walls: { title, tagline, overview,
+ * posters: [url], stills: [url] }. Only TMDB image addresses, at most 6 of each.
+ */
+export async function web_homage(arg) {
+  const id = Number(arg && arg.tmdb);
+  if (!Number.isInteger(id) || id <= 0) throw new Error("bad tmdb id");
+  const lang = String((arg && arg.lang) || "es").slice(0, 2) === "en" ? "en-US" : "es-ES";
+  const m = await kino.tmdb(`/movie/${id}`, { language: lang, append_to_response: "images", include_image_language: `${lang.slice(0, 2)},en,null` });
+  const pick = (list, size) => (Array.isArray(list) ? list : []).map((i) => i && i.file_path).filter((p) => typeof p === "string" && /^\/[\w-]+\.(jpg|png)$/.test(p)).slice(0, 6).map((p) => IMG + size + p);
+  return {
+    title: typeof m.title === "string" ? m.title.slice(0, 80) : "",
+    tagline: typeof m.tagline === "string" ? m.tagline.slice(0, 160) : "",
+    overview: typeof m.overview === "string" ? m.overview.slice(0, 500) : "",
+    posters: pick(m.images && m.images.posters, "w185"),
+    stills: pick(m.images && m.images.backdrops, "w300"),
+  };
 }
