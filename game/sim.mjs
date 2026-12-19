@@ -11,8 +11,12 @@
 // With a charge, a fatal hit or fall rewinds instead of costing a life. Events: rewindStart { auto? }, rewindEnd, charge { charges } (every reelsPerCharge reels, up to max).
 // v4 Traps: landing more than TUNING.fallKill below the surface he last stood on (takeoff, not apex) is a hurt { type: hurt, fall: true } (it rewinds with a charge). `hazard` objects (kind spark|bolt; period 3000, on 1000, offset 0, warn 800 ms) hurt while active, i.e. when ((t + offset) mod period) >= period - on.
 // sim.hazards = [{ obj, kind, x, y, w, h, active, warn, phase 0..1 }]; event { type: hazardOn, kind, x, y } when one turns on within 1500 units of the player.
+// v5 Checkpoints and the chase. `checkpoint` objects (64 x 128, standing on a surface): touching one fires { type: checkpoint, x, y } once and, when he loses a life, he respawns standing on the last one touched (SAFE_MS of invulnerability) instead of at the spawn. sim.checkpoints = [{ obj, x, y, w, h, on }].
+// A `chaser` object (a wall w wide, full height; properties from, to) makes the chase: once his centre passes `from` the wall appears CHASE_GAP behind him and advances at 70% -> 95% of runMax over CHASE_RAMP_MS; touching it is a hurt (rewinds with a charge; after a rewind it is put back CHASE_GAP behind). Past `to` it stops and dissolves.
+// sim.chase = { active, x, w, speed, from, to, done } (null when the map has no chaser; x = left edge). Events { type: chaseStart }, { type: chaseEnd }.
 // input: { left, right, run, jumpPressed, jumpHeld }. Events: { type: jump|coin|stomp|bump|break|hurt|win|over, x, y }.
 
+export const CHASE_GAP = 700, CHASE_RAMP_MS = 6000, CHASE_MIN = 0.7, CHASE_MAX = 0.95;
 export const REWIND_MS = 700, REWIND_BACK_MS = 3000, SAFE_MS = 1000;
 const RING = 512; // samples kept: > 3000 ms at any sane step size
 export const TUNING = {
@@ -56,7 +60,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   const ring = new Float64Array(RING * 8); // per sample: ts x y vx vy facing grounded skating
   let head = 0, count = 0, given = 0, fromIdx = [], autoFall = false;
   const said = new Set(); // talk / npc objects already announced this run (survives deaths)
-  let blocks, enemies, coins, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {}, stand = 0;
+  let blocks, enemies, coins, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {}, stand = 0, lastCp = null, chaseT = 0;
 
   const emit = (type, x, y) => sim.events.push({ type, x, y });
   const solidAt = (x, y) => world.at(x, y).some((o) => o.solid && !o.trigger && o.group === "solid");
@@ -65,8 +69,13 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   const ease = (u) => (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, u)))) / 2;
   const addPlat = (r, extra) => { const e = world.add({ x: r.x, y: r.y, w: r.w, h: r.h, collider: box({ w: r.w, h: r.h }), solid: true, group: "solid", collidesWith: ["player", "enemy"], ...extra }); extras.push(e); return e; };
 
+  sim.checkpoints = objs("checkpoint").map((o) => ({ obj: o, x: o.x, y: o.y, w: o.w, h: o.h, on: false }));
+  const ch = objs("chaser")[0];
+  sim.chase = ch ? { active: false, x: 0, w: ch.w, speed: 0, from: num(ch, "from", ch.x + ch.w + CHASE_GAP), to: num(ch, "to", Infinity), done: false } : null;
+
   function reset() {
     dispose();
+    if (sim.chase) Object.assign(sim.chase, { active: false, done: false, speed: 0, x: sim.chase.from - CHASE_GAP - sim.chase.w }); chaseT = 0;
     blocks = objs("block").map((o) => world.add({ x: o.x, y: o.y, w: o.w, h: o.h, collider: box({ w: o.w, h: o.h }), solid: true, group: "solid", collidesWith: ["player", "enemy"],
       content: o.properties.content === "coin" ? "coin" : "brick", used: false, broken: false, hitT: 0 }));
     enemies = objs("enemy").map((o) => world.add({ x: o.x + (o.w - T.enemyBox) / 2, y: o.y + o.h - T.enemyBox, w: T.enemyBox, h: T.enemyBox, vx: 0, vy: 0,
@@ -97,14 +106,15 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     sim.frameList = frames; sim.frames = 0; sim.framesTotal = frames.length; sim.gate = gate;
     const g = objs("goal")[0];
     goal = g ? { x: g.x, y: g.y, w: g.w, h: g.h } : null;
-    p = world.add({ x: spawnObj.x + (spawnObj.w - T.playerW) / 2, y: spawnObj.y + spawnObj.h - T.playerH, w: T.playerW, h: T.playerH, vx: 0, vy: 0,
+    const at = lastCp ? { x: lastCp.x + (lastCp.w - T.playerW) / 2, y: lastCp.y + lastCp.h - T.playerH } : { x: spawnObj.x + (spawnObj.w - T.playerW) / 2, y: spawnObj.y + spawnObj.h - T.playerH };
+    p = world.add({ x: at.x, y: at.y, w: T.playerW, h: T.playerH, vx: 0, vy: 0,
       collider: box({ w: T.playerW, h: T.playerH }), body: { maxSpeed: { y: T.maxFall } }, group: "player", collidesWith: ["solid"],
       facing: 1, grounded: false, skid: false, skating: false });
     ctl = controller(p, { jumpSpeed: T.jumpSpeed, coyoteMs: T.coyoteMs, bufferMs: T.bufferMs }); // jump timing only: horizontal motion is below
     sim.player = p; sim.blocks = blocks; sim.enemies = enemies; sim.coinList = coins; sim.goal = goal;
     sim.coins = 0; sim.skating = null; sim.state = "play"; deathT = 0; jumping = false; prevBottom = p.y + p.h; stand = prevBottom;
     sim.cam.x = camTarget();
-    p.safe = 0; rw.active = false; rw.progress = 0; given = 0; count = 0; record();
+    p.safe = lastCp ? SAFE_MS : 0; rw.active = false; rw.progress = 0; given = 0; count = 0; record();
   }
 
   function record() {
@@ -139,6 +149,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     p.grounded = ring[o + 6] === 1; p.contacts = { ground: p.grounded, ceiling: false, left: false, right: false }; p._gr = p.grounded; p.body._on = null;
     if (p.skating) { p.skating = false; sim.skating = null; emit("skateOff", p.x, p.y); }
     jumping = false; prevBottom = p.y + p.h; stand = prevBottom; p.safe = SAFE_MS; rw.active = false; rw.progress = 0;
+    if (sim.chase?.active) sim.chase.x = Math.min(sim.chase.x, p.x - CHASE_GAP - sim.chase.w); // never on top of him
     count = 0; record();
     sim.events.push({ type: "rewindEnd", x: p.x + p.w / 2, y: p.y });
   }
@@ -221,6 +232,22 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     if (sim.state === "play" && !rw.active && !(p.safe > 0) && sim.hazards.some((h) => h.active && ov(p, h))) hurt(true, false);
   }
 
+  function chaseStep(dtMs) {
+    const c = sim.chase;
+    if (!c || sim.state !== "play" || rw.active) return;
+    const cx = p.x + p.w / 2;
+    if (!c.active && !c.done) {
+      if (cx >= c.to) c.done = true;
+      else if (cx > c.from) { c.active = true; chaseT = 0; c.x = p.x - CHASE_GAP - c.w; emit("chaseStart", c.x + c.w, p.y + p.h); }
+    }
+    if (!c.active) return;
+    if (cx > c.to) { c.active = false; c.done = true; c.speed = 0; emit("chaseEnd", p.x, p.y + p.h); return; }
+    chaseT += dtMs;
+    c.speed = T.runMax * (CHASE_MIN + (CHASE_MAX - CHASE_MIN) * Math.min(1, chaseT / CHASE_RAMP_MS));
+    c.x += c.speed * dtMs / 1000;
+    if (!(p.safe > 0) && p.x < c.x + c.w && c.x < p.x + p.w) hurt(true, false);
+  }
+
   function updateMovers(dtMs) {
     const dt = dtMs / 1000, live = sim.state === "play", pcx = p.x + p.w / 2;
     for (const m of movers) {
@@ -294,7 +321,9 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       }
       syncMovers(dt);
       enemiesAfterPhysics(dt);
+      chaseStep(dtMs);
       if (sim.state === "play" && !rw.active) {
+        for (const k of sim.checkpoints) if (!k.on && ov(p, k)) { k.on = true; lastCp = k; emit("checkpoint", k.x + k.w / 2, k.y); }
         for (const c of coins) if (!c.got && ov(p, c)) { c.got = true; sim.coins++; emit("coin", c.x + c.w / 2, c.y + c.h / 2); }
         for (const f of frames) if (!f.got && ov(p, f)) {
           f.got = true; sim.frames++; sim.events.push({ type: "frame", x: f.x + f.w / 2, y: f.y + f.h / 2, count: sim.frames });

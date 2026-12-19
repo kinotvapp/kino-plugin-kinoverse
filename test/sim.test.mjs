@@ -223,14 +223,16 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
   const frameAhead = (dir) => sim.frameList.some((f) => !f.got && (f.x - sim.player.x) * dir > 0 && Math.abs(f.x - sim.player.x) < 190 && f.y + f.h < sim.player.y + 10 && f.y + f.h > sim.player.y - 260);
   const wallAhead = (dir) => { const p = sim.player, x = p.x + (dir > 0 ? p.w + 40 : -40), y = p.y + p.h - 50; return (sim.gate && sim.gate.x < x + 8 && x < sim.gate.x + sim.gate.w) || parts().some((q) => q.type === "solid" && x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h); };
   // sparks: stand still just short of one that is warning or on (he can see both); once he is over it he keeps going
-  const sparkBlocks = (dir) => { const p = sim.player; return dir !== 0 && sim.hazards.some((h) => { const d = dir > 0 ? h.x - (p.x + p.w) : p.x - (h.x + h.w); return h.kind === "spark" && (h.active || h.warn) && d > -1 && d < 110; }); };
+  // during the chase there is no stopping: he jumps them instead, whatever their timing
+  const sparkAhead = (dir) => { const p = sim.player; return dir > 0 && sim.chase.active && sim.hazards.some((h) => h.kind === "spark" && h.x - (p.x + p.w) > -30 && h.x - (p.x + p.w) < 260); };
+  const sparkBlocks = (dir) => { const p = sim.player; return dir !== 0 && !sim.chase.active && sim.hazards.some((h) => { const d = dir > 0 ? h.x - (p.x + p.w) : p.x - (h.x + h.w); return h.kind === "spark" && (h.active || h.warn) && d > -1 && d < 110; }); };
   // a bolt is safe to jump into while it is off and well before its warning (it needs about a second to get through)
   const boltSafe = (h) => { const o = h.obj.properties, per = o.period, c = h.phase * per; return !h.active && !h.warn && c < per - o.on - o.warn - 700; };
   // one frame of input: walk towards tx (jumping at walls, gaps on roofs, enemies and frames up ahead), or hold still when tx is null
   const go = (tx, o = {}) => {
     const p = sim.player, cx = p.x + p.w / 2, dir0 = tx === null ? 0 : Math.abs(tx - cx) < 12 ? 0 : Math.sign(tx - cx), dir = sparkBlocks(dir0) ? 0 : dir0, feet = p.y + p.h, ahead = cx + dir * 70;
     const gap = o.gaps && dir && !surfaceBelow(ahead, feet, 130);
-    const want = p.grounded && dir !== 0 && (wallAhead(dir) || gap || foeAhead(dir) || frameAhead(dir));
+    const want = p.grounded && dir !== 0 && (wallAhead(dir) || gap || foeAhead(dir) || frameAhead(dir) || sparkAhead(dir));
     const jumpPressed = want && !was; was = want;
     return { right: dir > 0, left: dir < 0, run: runs(dir, STEP), jumpPressed, jumpHeld: want || (!p.grounded && p.vy < 0 && !o.tap) };
   };
@@ -290,6 +292,9 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
     if (process.env.TRACE2 && steps % 10 === 0 && steps / 60 > +process.env.TRACE2 && steps / 60 < +process.env.TRACE2 + 8) log(`  ${(steps / 60).toFixed(2)} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} vy=${Math.round(sim.player.vy)} g=${sim.player.grounded} c=${crumbles.map((c) => (c.gone ? "G" : "") + Math.round(c.y)).join(",")} ${sim.events.map((e) => e.type)} ${JSON.stringify(inp)}`);
   }
   const where = `stage ${stage} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} frames ${sim.frames} lives ${sim.lives} state ${sim.state} t=${(steps / 60).toFixed(0)}s`;
+  assert.ok(sim.checkpoints.filter((k) => k.on).length >= 3 && sim.checkpoints[2].on && sim.checkpoints[3].on, "checkpoints touched (the bot bounces over the first ones): " + where + " " + sim.checkpoints.map((k) => k.x + ":" + k.on));
+  assert.ok(sim.chase.done && !sim.chase.active, "the chase ended: " + where);
+  if (process.env.TRACE) console.log("won at " + (steps / 60).toFixed(1) + " s, lives " + sim.lives);
   assert.equal(sim.frames, 5, "all five frames: " + where);
   assert.equal(sim.gate, null, "the gate opened: " + where);
   assert.equal(sim.state, "won", "reached the goal: " + where);
@@ -486,4 +491,94 @@ test("hazardOn fires once when it turns on within 1500 units, and not when far a
   const far = createSim(m, { viewW: 5000 }); const f = [];
   for (let i = 0; i < 100; i++) { far.step({}, STEP); f.push(...far.events); }
   assert.ok(far.hazards[0].active && !f.some((e) => e.type === "hazardOn"));
+});
+
+// ---- checkpoints and the chase ----
+const collect = (sim, n, inp, into = []) => { for (let i = 0; i < n; i++) { sim.step(typeof inp === "function" ? inp(i) : inp, STEP); into.push(...sim.events); } return into; };
+const count = (evs, type) => evs.filter((e) => e.type === type).length;
+const CP_Y = (7 * TS - 128) / TS; // a checkpoint standing on the floor
+
+test("a checkpoint fires once; after a lost life he respawns standing on the last one, safe for a moment, instead of at the start", async () => {
+  const m = await build(FLOOR(40), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "checkpoint", col: 8, row: CP_Y, w: 64, h: 128 }, { type: "checkpoint", col: 20, row: CP_Y, w: 64, h: 128 }]);
+  const sim = createSim(m, { viewW: 5000 }), sx = sim.player.x;
+  assert.deepEqual(Object.keys(sim.checkpoints[0]), ["obj", "x", "y", "w", "h", "on"]); assert.equal(sim.checkpoints.length, 2);
+  const evs = collect(sim, 200, { right: true });
+  assert.equal(count(evs, "checkpoint"), 1); assert.ok(sim.checkpoints[0].on && !sim.checkpoints[1].on);
+  assert.deepEqual(evs.find((e) => e.type === "checkpoint"), { type: "checkpoint", x: 8 * TS + 32, y: 7 * TS - 128 });
+  sim.player.y = 5000; // fall: a life is lost
+  const after = collect(sim, 200, {});
+  assert.equal(sim.lives, 2); assert.equal(sim.state, "play");
+  assert.ok(Math.abs(sim.player.x - 8 * TS) < 1 && Math.abs(feet(sim) - 7 * TS) < 1.5, `respawned at the checkpoint ${sim.player.x} ${feet(sim)}`); assert.ok(sx < 3 * TS);
+  assert.equal(count(after, "checkpoint"), 0, "standing on it again does not fire it twice");
+  assert.ok(sim.player.safe > 0 || sim.timeMs > 0);
+  collect(sim, 200, { right: true }); // second checkpoint, then die again: back at the second
+  assert.ok(sim.checkpoints[1].on);
+  sim.player.y = 5000; collect(sim, 200, {});
+  assert.equal(sim.lives, 1); assert.ok(Math.abs(sim.player.x - 20 * TS) < 1, "the last one touched");
+});
+
+test("the respawn gives a safe window at the checkpoint", async () => {
+  const m = await build(FLOOR(40), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "checkpoint", col: 5, row: CP_Y, w: 64, h: 128 }]);
+  const sim = createSim(m, { viewW: 5000 }); collect(sim, 150, { right: true }); // the checkpoint is touched
+  sim.player.y = 5000; let respawned = false;
+  for (let i = 0; i < 100 && !respawned; i++) { sim.step({}, STEP); respawned = sim.state === "play" && sim.lives === 2; }
+  assert.ok(respawned && sim.player.safe > 900);
+});
+
+const chaseMap = (extra = []) => build(FLOOR(120), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "chaser", col: 0, row: 0, w: 300, h: 9 * TS, props: { kind: "static", from: 3000, to: 9000 } }, ...extra]);
+const gapOf = (sim) => sim.player.x - (sim.chase.x + sim.chase.w);
+
+test("the chase: the wall appears 700 behind at `from`, ramps 70% to 95% of the run speed, and stops and dissolves at `to`, each event once", async () => {
+  const sim = createSim(await chaseMap(), { viewW: 5000 }), all = [];
+  assert.deepEqual(Object.keys(sim.chase), ["active", "x", "w", "speed", "from", "to", "done"]);
+  assert.deepEqual({ ...sim.chase }, { active: false, x: 2000, w: 300, speed: 0, from: 3000, to: 9000, done: false });
+  let started = 0;
+  while (!sim.chase.active && started++ < 600) collect(sim, 1, { right: true, run: true }, all);
+  assert.ok(sim.chase.active && count(all, "chaseStart") === 1);
+  assert.ok(sim.player.x + 32 > 3000 && Math.abs(gapOf(sim) - (700 - 448 / 60)) < 2, `700 behind, gap ${gapOf(sim)}`);
+  assert.ok(Math.abs(sim.chase.speed - 0.7 * TUNING.runMax) < 2, "starts at 70%");
+  const x0 = sim.chase.x; collect(sim, 6 * 60 - 2, { right: true, run: true }, all);
+  assert.ok(Math.abs(sim.chase.speed - 0.95 * TUNING.runMax) < 3, `ramped to ${sim.chase.speed}`);
+  assert.ok(sim.chase.x - x0 > 2600 && sim.chase.x - x0 < 3500, "moved with the ramp");
+  let top = 0, i = 0; while (sim.chase.active && i++ < 900) { collect(sim, 1, { right: true, run: true }, all); top = Math.max(top, sim.chase.speed); }
+  assert.ok(top <= 0.95 * TUNING.runMax + 1e-6); assert.equal(sim.lives, 3, "a running player is never caught");
+  assert.ok(!sim.chase.active && sim.chase.done && sim.chase.speed === 0);
+  assert.equal(count(all, "chaseStart"), 1); assert.equal(count(all, "chaseEnd"), 1);
+  const wx = sim.chase.x; collect(sim, 60, { right: true, run: true }, all);
+  assert.equal(sim.chase.x, wx, "stopped"); assert.equal(count(all, "chaseEnd"), 1); assert.equal(count(all, "chaseStart"), 1);
+});
+
+test("the chase wall hurts on contact (a life), and a map without a chaser has none", async () => {
+  const sim = createSim(await chaseMap(), { viewW: 5000 });
+  collect(sim, 60, { right: true, run: true }); sim.player.x = 3100; // inside the trigger
+  const all = collect(sim, 200, {});
+  assert.equal(count(all, "hurt"), 1); assert.equal(sim.lives, 2);
+  const plain = createSim(await build(FLOOR(20), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }]));
+  assert.equal(plain.chase, null); assert.deepEqual(plain.checkpoints, []);
+});
+
+test("with a rewind charge the wall hurts into a rewind, and it is put back 700 behind him, never on top", async () => {
+  // right after a rewind the wall is behind him by at least 700
+  const sim2 = createSim(await chaseMap(), { viewW: 5000, powers: { rewind: true } }); collect(sim2, 60, {}); sim2.player.x = 3100; collect(sim2, 1, {});
+  while (!sim2.rewind.active) collect(sim2, 1, {});
+  let ended = false; for (let i = 0; i < 100 && !ended; i++) { sim2.step({}, STEP); ended = sim2.events.some((e) => e.type === "rewindEnd"); }
+  assert.ok(ended); assert.ok(gapOf(sim2) >= 700 - 1e-6, `gap after rewind ${gapOf(sim2)}`);
+  assert.equal(sim2.lives, 3);
+});
+
+test("after a respawn the wall restarts 700 behind: from the checkpoint inside the chase, never on top of him", async () => {
+  const sim = createSim(await chaseMap([{ type: "checkpoint", col: 40, row: CP_Y, w: 64, h: 128 }]), { viewW: 5000 }); // x 3840: inside the chase
+  sim.player.x = 3700; collect(sim, 1, {});
+  assert.ok(sim.chase.active);
+  const all = collect(sim, 40, { right: true, run: true }); assert.ok(sim.checkpoints[0].on); assert.ok(sim.chase.active);
+  collect(sim, 1, {}); sim.player.y = 5000; // lose a life
+  for (let i = 0; i < 200 && !(sim.lives === 2 && sim.state === "play"); i++) collect(sim, 1, {}, all);
+  assert.equal(sim.lives, 2); assert.equal(sim.state, "play");
+  collect(sim, 2, {}, all);
+  assert.ok(sim.chase.active && Math.abs(gapOf(sim) - 700) < 30, `restarted ${gapOf(sim)} behind`);
+  assert.ok(Math.abs(sim.player.x - 40 * TS) < 1);
+  assert.equal(count(all, "chaseStart"), 1, "it begins again after the respawn (the first start was before `all`)");
+  // and a death before the chase puts the wall at its start again
+  const s2 = createSim(await chaseMap(), { viewW: 5000 }); collect(s2, 1, {}); s2.player.y = 5000; collect(s2, 200, {});
+  assert.ok(!s2.chase.active && s2.chase.x === 2000);
 });
