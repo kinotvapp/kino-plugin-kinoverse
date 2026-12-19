@@ -1,0 +1,38 @@
+{
+  "id": "kino-salta",
+  "name": "Kino Salta",
+  "version": "0.1.0",
+  "apiVersion": 41,
+  "entry": "plugin.js",
+  "description": "Plataformas de aventura para el celular: corre, salta, pisa enemigos y llega a la meta.",
+  "hosts": [],
+  "capabilities": [
+    "screen"
+  ],
+  "categories": [
+    "games"
+  ],
+  "screen": {
+    "label": "Kino Salta",
+    "labelEn": "Kino Salta",
+    "icon": "play",
+    "web": {
+      "entry": "game/index.html",
+      "orientation": "landscape",
+      "offline": true,
+      "index": {
+        "path": "kino-files.json",
+        "bytes": 8110,
+        "sha256": "8d4c1c0f86d9e24a5b8c9cb2b6145a77291ac4cc3282fc0b7783acf0b09f7750"
+      }
+    }
+  },
+  "enhancements": {
+    "42": {
+      "devices": [
+        "phone"
+      ]
+    }
+  },
+  "icon": "icon.png"
+}

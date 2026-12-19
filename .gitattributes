@@ -1,0 +1,2 @@
+# Kino checks every file by its hash: git must never touch line endings.
+* -text
