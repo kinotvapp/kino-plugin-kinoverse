@@ -187,8 +187,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 47136,
-      "sha256": "875506c8df4852547e66f9b687c09d4c36bbd4f82f2858f4cd85c2dff165927a"
+      "bytes": 47853,
+      "sha256": "04caa017448f5a7272bfbf5f8d47ae460f362744c9c8d971ce9ff79d04f97062"
     },
     {
       "path": "game/martes-art.mjs",

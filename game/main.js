@@ -608,6 +608,9 @@ const play = (() => {
       ctx.save(); ctx.translate(snap(CLOCK.x - cx), snap(CLOCK.y)); ctx.fillStyle = INK;
       for (const [len, turns, width] of [[48, 0.62 + hands * 1.38, 10], [66, -0.25 + hands * 1.25 * 12, 7]]) { ctx.save(); ctx.rotate(turns * Math.PI * 2); ctx.fillRect(-width / 2, -len, width, len); ctx.restore(); }
       ctx.fillRect(-9, -9, 18, 18); ctx.restore();
+      // The town is scenery: pushed back by a night haze, and grey until the frames come back. What he can stand on is not.
+      ctx.fillStyle = "rgba(16,14,40,0.42)"; ctx.fillRect(0, 0, W + 4, H);
+      if (color < 0.99) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = `grayscale(${(0.92 * (1 - color)).toFixed(2)})`; ctx.drawImage(canvas, 0, 0); ctx.restore(); }
       map.draw(ctx, { x: cx, y: 0, w: W, h: H });
       ctx.save(); ctx.translate(-cx, 0);
       const vis = (o) => o.x + o.w > cx - 100 && o.x < cx + W + 100;
@@ -619,10 +622,6 @@ const play = (() => {
         blit(b.content === "brick" ? thing.brick : b.used ? thing.blockUsed : thing.blockItem, b.x, b.y - bump);
       }
       for (const e of sim.enemies) if (!e.dead && vis(e)) blit(e.flat > 0 ? thing.enemyFlat : thing.enemy, e.x + e.w / 2 - 48, e.y + e.h - 96);
-      ctx.restore();
-      // Grey until the frames come back: one filtered copy of what is drawn so far.
-      if (color < 0.99) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = `grayscale(${(0.92 * (1 - color)).toFixed(2)})`; ctx.drawImage(canvas, 0, 0); ctx.restore(); }
-      ctx.save(); ctx.translate(-cx, 0);
       const coin = COINS[Math.floor(clock / 110) % COINS.length];
       for (const k of sim.coinList) if (!k.got && vis(k)) blit(coin, k.x, k.y);
       for (const f of sim.frameList) if (!f.got && vis(f)) blit(thing.frame, f.x, f.y + Math.round(Math.sin(clock / 300 + f.x) * 6));
