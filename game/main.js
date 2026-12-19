@@ -6,6 +6,8 @@ import { LEVEL_ART } from "./level-art.mjs";
 import { BOOTH, CINE, POSTER, SLOTS } from "./cine-art.mjs";
 import { MARTES, MARTES_LANES, paintStorm } from "./martes-art.mjs";
 import { CHARACTERS } from "./characters-art.mjs";
+import { POSTERS } from "./posters-art.mjs";
+import { LEVELS, levelStates, loadProgress, saveProgress, say } from "./levels.mjs";
 import { buildingOf, partsOf } from "./martes-parts.mjs";
 import { heardLines, loadCharlas, OWN, rememberHeard, speaker } from "./charlas.mjs";
 import { loadHomage } from "./homage.mjs";
@@ -51,7 +53,7 @@ const glow = postfx(canvas, { effects: ["lights", "bloom", "vignette"], layout: 
 if (glow.canvas) glow.canvas.style.imageRendering = "pixelated";
 
 // --- Painting: every thing is painted once, pixel by pixel, into a bitmap, and let go when a frame goes by without it ---
-const ART = { ...KINDS, ...MARTES, ...LEVEL_ART, ...CINE, ...CHARACTERS };
+const ART = { ...KINDS, ...MARTES, ...LEVEL_ART, ...CINE, ...CHARACTERS, ...POSTERS };
 const easel = new OffscreenCanvas(1, 1), ec = easel.getContext("2d", { willReadFrequently: true });
 const paint = (w, h, draw) => { easel.width = w; easel.height = h; draw(ec); return easel.transferToImageBitmap(); }; // in pixels
 const painted = new Set();
@@ -63,7 +65,7 @@ function ensure(o) {
   o.seen = frame;
 }
 const blit = (o, x, y) => { ensure(o); ctx.drawImage(o.img, snap(x), snap(y), o.img.width / view.art, o.img.height / view.art); };
-const thing = Object.fromEntries(Object.entries({ ...LEVEL_ART, ...CHARACTERS }).map(([kind, { w, h }]) => [kind, { kind, w, h }]));
+const thing = Object.fromEntries(Object.entries({ ...LEVEL_ART, ...CHARACTERS, ...POSTERS }).map(([kind, { w, h }]) => [kind, { kind, w, h }]));
 const COINS = [thing.coin0, thing.coin1, thing.coin2, thing.coin3];
 let sky = null;
 function drawSky() {
@@ -214,9 +216,9 @@ function drawHero(sim, sheet = SMALL) {
 const title = (() => {
   let top = null;
   const m = menu({ fit: view, style, gap: 26, anchor: "bottom", onBack: () => kino.app.exit() });
+  m.add(button(t({ es: "Jugar", en: "Play" }), () => manager.switch("films", null, { type: "fade", duration: 250 })));
   m.add(button(t({ es: "Ir al cine", en: "Go to the cinema" }), () => manager.switch("cine", null, { type: "fade", duration: 250 })));
   m.add(button(t({ es: "Pasear", en: "Walk" }), () => manager.switch("walk", null, { type: "fade", duration: 250 })));
-  m.add(button(t({ es: "Regreso al Martes", en: "Back to Tuesday" }), () => manager.switch("play", null, { type: "fade", duration: 250 })));
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
   return {
     enter() { top = null; best.top().then((l) => { top = l[0] ?? null; }); },
@@ -250,7 +252,7 @@ const pause = (() => {
 const ending = (heading, lines) => {
   let data = null;
   const m = menu({ fit: view, style, anchor: "bottom", onBack: () => manager.switch("title") });
-  m.add(button(t({ es: "Continuar", en: "Continue" }), () => manager.switch("title", null, { type: "fade", duration: 250 })));
+  m.add(button(t({ es: "Continuar", en: "Continue" }), () => manager.switch("films", null, { type: "fade", duration: 250 })));
   return {
     enter(d) { data = d; },
     update: (dt) => m.update(dt),
@@ -307,6 +309,84 @@ const walk = (() => {
       drawTouch(ts);
     },
     input: pauseKey,
+  };
+})();
+
+// --- The Kinoverse's listings: the level selector. A cinema wall of film posters; a film fills with colour while it downloads ---
+const films = (() => {
+  const GAP = 380, FW = 280, FH = 400, TOP = 168;
+  const statics = [1, 2, 3, 4].map((seed) => ({ kind: "staticCover", w: 240, h: 360, seed }));
+  let list = levelStates(LEVELS, [], {}), sel = 0, pos = 0, clock = 0, progress = {}, off = null, wall = null;
+  const packs = () => globalThis.kino?.packs;
+  async function refresh() {
+    progress = await loadProgress(kino.storage);
+    list = levelStates(LEVELS, await (packs()?.list?.() ?? Promise.resolve([])).catch(() => []), progress);
+  }
+  function act(l) {
+    if (l.state === "ready" || l.state === "saved") {
+      // Film 1 starts at the cinema the first time (the story), then straight in. Later films bring their own scenes.
+      if (l.id === "martes") manager.switch(progress.martes?.introSeen ? "play" : "cine", null, { type: "fade", duration: 300 });
+    } else if (l.state === "download") packs()?.download(l.pack, { background: true }).catch(() => {});
+    else if (l.state === "downloading") packs()?.cancel(l.pack).catch(() => {});
+  }
+  const blitAt = (o, x, y) => blit(o, x, y);
+  function drawPoster(l, x, focused) {
+    const fx = x - FW / 2, fy = TOP + (focused ? 0 : 26), px = fx + 20, py = fy + 20, art = thing[l.poster] || { kind: "fakePoster", w: 240, h: 360, n: 0, title: say(l.title) };
+    blitAt(thing.posterFrame, fx, fy);
+    if (l.state === "soon") blitAt(statics[Math.floor(clock / 110) % statics.length], px, py);
+    else if (l.state === "download") { ctx.filter = "grayscale(1) brightness(0.65)"; blitAt(art, px, py); ctx.filter = "none"; }
+    else if (l.state === "downloading") { // grey static above, colour rising from the bottom as the bytes arrive
+      blitAt(statics[Math.floor(clock / 110) % statics.length], px, py);
+      ctx.save(); ctx.beginPath(); ctx.rect(snap(px), snap(py + 360 * (1 - l.progress)), 240, 360 * l.progress + 1); ctx.clip(); blitAt(art, px, py); ctx.restore();
+    } else blitAt(art, px, py);
+    ctx.font = "bold 26px sans-serif";
+    const lines = wrapLines(say(l.title), 220).slice(0, 2);
+    lines.forEach((ln, i) => drawText(ln, x, py + 322 - (lines.length - 1) * 16 + i * 32, 26, "center", l.state === "soon" ? "#9a96a8" : "#ffe9b8"));
+    if (l.state === "soon") drawText(t({ es: "PRÓXIMAMENTE", en: "COMING SOON" }), x, py + 160, 34, "center", "#ffffff");
+    if (l.state === "saved" && thing.stampSaved) blitAt(thing.stampSaved, fx + FW - 190, fy + 40);
+    if (!focused) { ctx.fillStyle = "rgba(10,6,16,0.45)"; ctx.fillRect(snap(fx), snap(fy), FW, FH); }
+  }
+  return {
+    enter() { sel = Math.min(sel, list.length - 1); pos = sel; refresh().catch(() => {}); off?.(); off = packs()?.on?.(() => refresh().catch(() => {})) ?? null; },
+    exit() { off?.(); off = null; },
+    update(dt) { clock += dt; pos += (sel - pos) * Math.min(1, dt / 110); },
+    draw() {
+      const W = view.viewW, cx = W / 2;
+      if (wall?.width !== canvas.width || wall.height !== canvas.height) wall = paint(canvas.width, canvas.height, (c) => {
+        const p = pen(c, view.art), w = W + 4, red = "#4a1f2a";
+        p.bricks(p.box(0, 0, w, H, red, 0, 0), red); p.shadow(0, 0, w, 30, red);
+        p.box(0, 772, w, 92, "#8c1d2c", 0, 0); p.box(0, 772, w, 8, "#5e1220", 0, 0); // the carpet
+      });
+      ctx.drawImage(wall, 0, 0, wall.width / view.art, wall.height / view.art);
+      drawBoard(cx - 540, 18, 1080, 128);
+      drawText(t({ es: "CARTELERA DEL KINOVERSE", en: "KINOVERSE: NOW SHOWING" }), cx, 98, 52, "center", "#ffc53d");
+      list.forEach((l, i) => { const d = i - pos; if (Math.abs(d) <= 2.6 && Math.round(pos) !== i) drawPoster(l, cx + d * GAP, false); });
+      const cur = list[Math.round(pos)];
+      if (cur) drawPoster(cur, cx + (Math.round(pos) - pos) * GAP, true);
+      // The film in front: what it is, its power, the player's record, and what the button does.
+      const l = list[sel], y0 = TOP + FH + 34;
+      drawText(say(l.blurb), cx, y0 + 10, 34, "center", "#ffffff");
+      const got = l.state === "saved", icon = thing[l.power];
+      if (icon) blitAt(icon, cx - 300, y0 + 28);
+      drawText(`${got ? t({ es: "Poder ganado", en: "Power earned" }) : t({ es: "Te enseñará", en: "Teaches you" })}: ${say(l.powerName)}`, cx - 210, y0 + 76, 32, "left", got ? "#ffc53d" : "#cfc8e0");
+      if (l.record) drawText(`${t({ es: "Fotogramas", en: "Frames" })} ${l.record.frames ?? 0}/${l.frames} · ${t({ es: "Latas", en: "Reels" })} ${l.record.reels ?? 0}${l.record.bestMs ? ` · ${t({ es: "Mejor", en: "Best" })} ${fmtTime(l.record.bestMs)}` : ""}`, cx, y0 + 126, 28, "center", "#ffe9b8");
+      const label = { ready: t({ es: "▶  Jugar", en: "▶  Play" }), saved: t({ es: "▶  Jugar otra vez", en: "▶  Play again" }),
+        download: `${t({ es: "Descargar", en: "Download" })}${l.bytes ? ` · ${Math.max(1, Math.round(l.bytes / 1e6))} MB` : ""}`,
+        downloading: `${t({ es: "Descargando", en: "Downloading" })} ${Math.round(l.progress * 100)} % · ${t({ es: "toca para cancelar", en: "tap to cancel" })}`,
+        soon: t({ es: "Próximamente", en: "Coming soon" }) }[l.state];
+      drawBoard(cx - 300, y0 + 150, 600, 110);
+      drawText(label, cx, y0 + 216, 40, "center", l.state === "soon" ? "#9a96a8" : "#ffffff");
+      if (sel > 0) drawText("◀", cx - 420, y0 + 236, 80, "center", "#ffc53d"); // beside the button, clear of the posters
+      if (sel < list.length - 1) drawText("▶", cx + 420, y0 + 236, 80, "center", "#ffc53d");
+    },
+    input(e) {
+      const go = (d) => { sel = Math.max(0, Math.min(list.length - 1, sel + d)); };
+      if (e.type === "swipe") return e.dir === "left" ? go(1) : e.dir === "right" ? go(-1) : undefined;
+      if (e.type === "down") { if (e.key === "left") go(-1); else if (e.key === "right") go(1); else if (e.key === "ok") act(list[sel]); else if (e.key === "b") manager.switch("title", null, { type: "fade", duration: 250 }); return; }
+      if (e.type !== "tap") return;
+      const q = toLogical(e.x, e.y), W = view.viewW;
+      if (q.x < W / 2 - FW / 2 - 20) go(-1); else if (q.x > W / 2 + FW / 2 + 20) go(1); else act(list[sel]);
+    },
   };
 })();
 
@@ -443,6 +523,7 @@ const cine = (() => {
     if (i === 1) await say(ROLLO, "Si salvas el cine, te invito el balde grande.", "Save the cinema and the big bucket is on me.");
     await say(ROLLO, "Primera película: «Regreso al Martes». ¡Salta a la pantalla!", "First film: «Back to Tuesday». Jump into the screen!");
     stage = "gone";
+    saveProgress(kino.storage, "martes", { introSeen: true }).catch(() => {});
     manager.switch("play", null, { type: "fade", duration: 600 });
   }
 
@@ -601,6 +682,7 @@ const play = (() => {
     await tell("end");
     if (!powers.rewind) { powers.rewind = true; await kino.storage.set("salta.powers", JSON.stringify(powers)).catch(() => {}); }
     await tell("power");
+    await saveProgress(kino.storage, "martes", { saved: true, frames: sim.frames, reels: sim.coins, bestMs: sim.timeMs }).catch(() => {});
     manager.switch("win", { coins: sim.coins, timeMs: sim.timeMs, rank: await best.add(encodeScore(sim.coins, sim.timeMs)) }, { type: "fade", duration: 500 });
   }
   /** The sign with a wall poster: the picture big, what it shows, and a movie fact from Rollo. Any tap closes it. */
@@ -788,7 +870,7 @@ const play = (() => {
   };
 })();
 
-manager.add("title", title); manager.add("walk", walk); manager.add("cine", cine); manager.add("play", play); manager.add("pause", pause); manager.add("over", gameOver); manager.add("win", win);
+manager.add("title", title); manager.add("films", films); manager.add("walk", walk); manager.add("cine", cine); manager.add("play", play); manager.add("pause", pause); manager.add("over", gameOver); manager.add("win", win);
 manager.switch("title");
 kino.input.on((e) => manager.input(e)); // input() above listens to kino.input itself for held keys
 P.onDown((q) => { const b = PAUSE(); if (Math.hypot(q.x - b.x, q.y - b.y) <= b.r * 1.4) openPause(); });

@@ -72,7 +72,7 @@ const SHOPS = [
   { es: "Videoclub", en: "Video Club", goods: ["tape"] }, { es: "Café", en: "Coffee", goods: ["cup", "cake"] }, { es: "Frutería", en: "Fruit", goods: ["fruit"] },
   { es: "Floristería", en: "Flowers", goods: ["plant"] }, { es: "Juguetería", en: "Toys", goods: ["toy"] }, { es: "Almacén", en: "Corner Shop", goods: ["fruit", "bread", "cup"] },
 ];
-const NAMES = ["Luna", "Sol", "Rosa", "Nube", "Estrella", "Coral", "Kino", "Lola", "Tito", "Oliva", "Menta", "Pixel"];
+const NAMES = ["Luna", "Sol", "Rosa", "Estrella", "Coral", "Kino", "Lola", "Tito", "Oliva", "Menta", "Pixel"];
 const AWNINGS = [["#e0603f", "#fff4e0"], ["#2f7d5b", "#e9f5e6"], [RED, "#ffffff"], ["#5b3a29", "#f3e0c8"], ["#f59e0b", "#fff7dc"], ["#3f6fa8", "#e8f0fb"], ["#8a4a9e", "#f7e6fb"]];
 
 // --- Kinds -----------------------------------------------------------------------------------------------------------
