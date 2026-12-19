@@ -124,7 +124,7 @@ const keys = input();
 // Music: composed in code (game/music.mjs), rendered once to PCM and looped straight in Web Audio like the effects. Not an
 // <audio> element: playing one makes the WebView take the audio focus from the game, Kino tells the page "loss" and the
 // music pauses for good. Rendered after the first frames so start-up is not held up; muted with the TV knob, paused with the app.
-const RATE = 22050, MUSIC_VOL = 0.55, songs = {}, ac = sound.ac;
+const RATE = 22050, MUSIC_VOL = 0.3, songs = {}, ac = sound.ac;
 sound.onMute = () => { if (sound.master) sound.master.gain.value = sound.muted ? 0 : 1; };
 sound.onMute();
 const renderTune = (name) => {
@@ -149,9 +149,35 @@ const followTune = () => {
   if (!tunesReady || !tapped || !ac) return;
   const want = manager.current in SCENE_TUNE ? SCENE_TUNE[manager.current] : "sala";
   if (want && songs[want] && tune?.name !== want) { ac.resume?.(); try { playTune(want, 1200); } catch { /* no music */ } }
+  else if (tune) try { applyStatic(); } catch { /* no static sound */ }
 };
 // After every touch (bubbling, so the scene has already reacted): start or switch the track while the gesture counts.
 addEventListener("pointerup", () => { tapped = true; setTimeout(followTune, 0); });
+// Synth voices for what has no recorded sound: talk blips (a pitch per speaker) and the Static's hiss, which also lowers the music.
+const blip = (hz) => {
+  if (!ac?.createOscillator || sound.muted || ac.state !== "running") return;
+  const now = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  o.type = "square"; o.frequency.value = hz * (0.95 + Math.random() * 0.1);
+  g.gain.setValueAtTime(0.05, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+  o.connect(g); g.connect(sound.sfx || ac.destination); o.start(now); o.stop(now + 0.06);
+};
+const LOW_VOICES = /est[aá]tica|static|mat[oó]n|bully/i;
+const pitchOf = (who = "") => LOW_VOICES.test(who) ? 170 : 420 + ([...who].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 8) * 60;
+let hiss = null, hissLevel = 0, musicDuck = 1; // the play scene sets both every update; followTune applies them
+const applyStatic = () => {
+  if (!ac?.createBuffer || !tapped) return;
+  if (!hiss && hissLevel > 0) {
+    const buf = ac.createBuffer(1, RATE, RATE), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), gain = ac.createGain();
+    src.buffer = buf; src.loop = true; bp.type = "bandpass"; bp.frequency.value = 1800; bp.Q.value = 0.6; gain.gain.value = 0;
+    src.connect(bp); bp.connect(gain); gain.connect(sound.master || ac.destination); src.start();
+    hiss = gain;
+  }
+  const now = ac.currentTime, playing = manager.current === "play";
+  hiss?.gain.setTargetAtTime(playing ? hissLevel : 0, now, 0.25);
+  tune?.gain.gain.setTargetAtTime(MUSIC_VOL * (playing ? musicDuck : 1), now, 0.3);
+};
 const best = records("salta.records");
 const manager = scenes({ size: () => view });
 const fx = particles({ max: 300 });
@@ -601,6 +627,7 @@ const cine = (() => {
   const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: style });
   const CLAUDIA = "ClaudIA", KINO = "Kino", ROLLO = "Rollo", STATIC = t({ es: "¿La Estática?", en: "The Static?" });
   let sim, floor, street, traffic, car, films, lines, posters, seen, stage, active, said, rollo, darkT, missing, clock, detail = -1;
+  let buzz = false; // Rollo heard the Static coming: its hiss until the chase takes over
   const plugins = () => globalThis.kino?.plugins;
 
   async function posterBitmaps(url) { // the real poster, shrunk to the pixel grid: the wall's size and the sign's
@@ -766,7 +793,7 @@ const play = (() => {
   const posters = objs("poster").map((o) => ({ o, n: o.properties.n ?? 0, img: null, big: null, fake: { kind: "fakePoster", w: 120, h: 180, n: o.properties.n ?? 0, title: "?" } }));
   const REELS = [thing.reel, thing.reel1, thing.reel2, thing.reel3], gates = [1, 2, 3, 4].map((seed) => ({ kind: "gate", w: 96, h: 288, seed }));
   const MOVER = { lift: ["basket", 0, 438], swing: ["hangsign", 0, 0], slide: ["rollawning", 0, 0], sag: ["clothesline", 0, 0], crumble: ["flowerbox", 0, 16], truck: ["truck50", 50, 36] };
-  const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: style });
+  const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: style, onChar: (ch, i) => { if (i % 2 === 0) blip(pitchOf(box.speaker)); } });
   const ROLLO = "Rollo", KINO = "Kino", MATON = t({ es: "El Matón", en: "The Bully" }), STATIC = t({ es: "La Estática", en: "The Static" }), VENDOR = t({ es: "Vendedor", en: "Baker" });
   const LINES = {
     intro: [[ROLLO, "Bienvenido a «Regreso al Martes». El héroe iba a volver a su época, pero la Estática borró el final.", "Welcome to «Back to Tuesday». The hero was about to go back to his time, but the Static erased the ending."],
@@ -779,7 +806,7 @@ const play = (() => {
       [ROLLO, "La torre del reloj está al final de la calle. Hay que subir hasta el techo, donde brilla el pararrayos.", "The clock tower is at the end of the street. We must climb to the roof, where the lightning rod shines."]],
     gate: [[STATIC, "Los finales se olvidan. Déjalo en gris.", "Endings are forgotten. Leave it grey."]],
     skate: [[KINO, "¡Una patineta! Agárrate fuerte, Rollo.", "A skateboard! Hold on tight, Rollo."],
-      [ROLLO, "Kino… ¿escuchas ese zumbido? Viene de atrás.", "Kino… do you hear that buzzing? It's coming from behind."],
+      [ROLLO, "Kino… ¿escuchas ese zumbido? Viene de atrás.", "Kino… do you hear that buzzing? It's coming from behind.", () => { buzz = true; }],
       [ROLLO, "¡Es la Estática! ¡Rueda y no pares!", "It's the Static! Roll and don't stop!"]],
     bossDown: [[MATON, "Está bien… está bien… el martes tampoco era tan bonito.", "Fine… fine… Tuesday wasn't that pretty anyway."],
       [ROLLO, "¡Se deshizo en puntitos! Sigamos, Kino: la plaza está cerca.", "He fell apart into dots! Let's go, Kino: the square is close."]],
@@ -814,9 +841,9 @@ const play = (() => {
       sim.bossStart();
     });
   };
-  const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en] of (typeof LINES[id] === "function" ? LINES[id]() : LINES[id])) await box.say(who, t({ es, en })); }); return talking; };
+  const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en, cue] of (typeof LINES[id] === "function" ? LINES[id]() : LINES[id])) { cue?.(); await box.say(who, t({ es, en })); } }); return talking; };
   /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time. */
-  const pass = (text, x, y, ms = 4500) => { if (!text) return; bubbles = bubbles.filter((b) => Math.abs(b.x - x) > 200); bubbles.push({ text, x, y, t: ms }); rememberHeard(kino.storage, [text]); };
+  const pass = (text, x, y, ms = 4500) => { if (!text) return; bubbles = bubbles.filter((b) => Math.abs(b.x - x) > 200); bubbles.push({ text, x, y, t: ms }); blip(560); setTimeout(() => blip(620), 70); rememberHeard(kino.storage, [text]); };
   let storm = null;
   const drawStorm = () => {
     if (storm?.width !== canvas.width || storm.height !== canvas.height) storm = paint(canvas.width, canvas.height, (c) => paintStorm(c, canvas.width, canvas.height, view.art, rng(1955)));
@@ -913,6 +940,11 @@ const play = (() => {
     update(dt) {
       clock += dt;
       if (!sim) return;
+      // The Static's hiss: from Rollo's "buzzing" line, louder as its wall closes in during the chase; the music steps back meanwhile.
+      const ch = sim.chase, near = ch?.active ? Math.max(0, Math.min(1, 1 - (sim.player.x - (ch.x + ch.w)) / 1400)) : 0;
+      if (ch?.active || ch?.done || sim.state !== "play") buzz = false;
+      hissLevel = ch?.active ? 0.06 + 0.22 * near : buzz ? 0.28 : 0;
+      musicDuck = buzz && !ch?.active ? 0.3 : ch?.active ? 0.75 : 1;
       // While someone speaks, or a poster is read, the whole town waits; the finale plays on its own.
       const rw = !!ts.rewind || keys.held("x");
       if (!box.open && !finale && !reading) {

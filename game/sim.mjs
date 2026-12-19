@@ -261,6 +261,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     if (cx > c.to) { c.active = false; c.done = true; c.speed = 0; emit("chaseEnd", p.x, p.y + p.h); return; }
     chaseT += dtMs;
     c.speed = T.runMax * (CHASE_MIN + (CHASE_MAX - CHASE_MIN) * Math.min(1, chaseT / CHASE_RAMP_MS));
+    if (p.skating) c.speed = Math.min(c.speed, 0.92 * num(sim.skating.obj, "speed", 300)); // never outruns the board: on it, only a fall gets him caught
     c.x += c.speed * dtMs / 1000;
     if (!(p.safe > 0) && p.x < c.x + c.w && c.x < p.x + p.w) hurt(true, false);
   }

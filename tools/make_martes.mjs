@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { buildingOf, partsOf } from "../game/martes-parts.mjs";
 
 // The chase (act 2, tramo 3) needs a long street: everything from SPLIT on moves right by D, and the new stretch SPLIT..SPLIT+D is built below.
-const T = 96, FLOOR = 672, SPLIT = 10380, D = 200 * T, D2 = 25 * T, COLS = 165 + D / T + D2 / T, ROWS = 9, W = COLS * T, E = D + D2, TOWER_X = 14800 + E; // E: everything after the boss arena (x0 13500 + D .. x1 15300 + D) moves right by D2 as well
+const T = 96, FLOOR = 672, SPLIT = 10380, D = 364 * T, D2 = 25 * T, COLS = 165 + D / T + D2 / T, ROWS = 9, W = COLS * T, E = D + D2, TOWER_X = 14800 + E; // E: everything after the boss arena (x0 13500 + D .. x1 15300 + D) moves right by D2 as well
 const objs = [];
 let nid = 1;
 const add = (type, x, y, w, h, props) => {
@@ -25,7 +25,7 @@ const LAYOUT = [
   ["flatsB", "flats50", 3, 6881], ["house2", "house50", 5, 10400 + D], ["barber2", "barber", 2, 10930 + D], ["diner2", "diner", 3, 11700 + D],
   ["house3", "house50", 8, 12400 + D], ["gateHouse", "hardware", 2, 13700 + E], ["towerA", "hotel50", 2, 14380 + E], ["towerClock", "clocktower", 0, 14800 + E],
   // landmarks along the chase street (their awnings bounce; the obstacles below keep well clear of them)
-  ["chaseDiner", "diner", 4, 14000], ["chaseBarber", "barber", 3, 18600], ["chaseHardware", "hardware", 3, 23400], ["chaseSoda", "soda", 4, 27300],
+  ["chaseDiner", "diner", 4, 14000], ["chaseBarber", "barber", 3, 18600], ["chaseHardware", "hardware", 3, 23400], ["chaseSoda", "soda", 4, 27300], ["chaseFlats", "flats50", 3, 32200], ["chaseHotel", "hotel50", 2, 38600],
 ];
 const TOWER_FLOORS = 5; // the finale is a climb: the tower is 860 + 200 per floor tall
 const B = {};
@@ -64,13 +64,24 @@ add("slide", 5668, part("cinema", 0).y, 200, 20, { dx: -60, period: 4000, hold: 
 add("sag", 1236, part("diner1", 0).y - 12, 300, 12, { sag: 40 }); // clothesline from the diner roof to the barber wall
 for (const [x, y] of [[6480, FLOOR - 150], [6610, FLOOR - 300], [6740, FLOOR - 450]]) add("crumble", x, y, 120, 34, { delay: 600, respawn: 3000 }); // flower boxes up to the flats roof
 // the skate that starts the chase: right after checkpoint 3 (10360); the truck pulls him over the first chase stretch
-const SKATE_X = 10620, TRUCK_X = 10850, TO_X = 24000; // about 23 s of ride, ending on clear street (between the 21300 spark and the 24768 trench) at 560: he jumps the chase trenches, sparks and monsters on the board
+const SKATE_X = 10620, TRUCK_X = 10850, TO_X = TRUCK_X + 560 * 60; // a minute of ride (speed 560), ending on clear street before SPLIT + D at 560: he jumps the chase trenches, sparks and monsters on the board
 const truck = add("truck", TRUCK_X, FLOOR - 194, 270, 24, { toX: TO_X, speed: 560, trigger: 450 });
 add("skate", SKATE_X, FLOOR - 24, 90, 24, { truck: truck.id });
 
 // traps: street trenches (gaps in the ground layer: [first column, width in tiles]), electric puddles on the street, and lightning bolts over three tower balconies
 // 3552..3840 (between the house and the hardware store), 5664..5856 (hotel / cinema), then five along the chase street and 11232..11424 (+D, before the swing sign)
-const CHASE_TRENCHES = [[126, 2], [170, 3], [212, 2], [258, 3], [300, 2]];
+// the skate ride: no monsters, a gap or a spark to jump every ~3 s (gaps 2 or 3 tiles; a spark every third)
+// (never near a building: its awnings bounce him, so an obstacle there would be unfair; it moves past the building instead.
+// On to the end of the chase, on foot after the ride; the spot where he steps off the board stays clear)
+const nearBld = (x) => blds.find((b) => x + 160 + 900 > b.x && x - 900 < b.x + b.w);
+const RIDE = [];
+for (let x = 11900, i = 0; x < 11232 + D - 700; i++) {
+  const b = nearBld(x); if (b) x = b.x + b.w + 920;
+  if (x < 11232 + D - 700 && Math.abs(x - TO_X) > 900) RIDE.push({ x, i, kind: i % 3 === 2 ? "spark" : "trench" });
+  x += 1650 + (i % 3) * 260;
+}
+RIDE.push({ x: TO_X - 1050, i: RIDE.length, kind: "trench" }); // the last jump on the board
+const CHASE_TRENCHES = RIDE.filter((o) => o.kind === "trench").map((o) => [Math.round(o.x / T), 2 + (o.i % 2)]);
 const TRENCHES = [[37, 3], [59, 2], ...CHASE_TRENCHES, [117 + D / T, 2]];
 for (const [x, offset] of [[1260, 0], [1880, 800], [14190 + E, 1500]]) add("hazard", x, FLOOR - 24, 160, 24, { kind: "spark", period: 2400, on: 1100, offset, warn: 800 }); // the middle one sits under the street frame
 [[2, 0], [4, 1400], [6, 2800]].forEach(([i, offset]) => { const q = B.towerClock.parts[i]; add("hazard", q.x, q.y - 200, q.w, 200, { kind: "bolt", period: 4200, on: 700, offset, warn: 1000 }); }); // balconies of floors 4, 2 and 0: the ones between are safe
@@ -79,10 +90,9 @@ for (const [x, offset] of [[1260, 0], [1880, 800], [14190 + E, 1500]]) add("haza
 const reel = (cx, cy) => small("reel", cx, cy);
 const line = (x0, n, dx, cy) => { for (let i = 0; i < n; i++) reel(x0 + i * dx, cy); };
 const arc = (x0, n, dx, base, peak) => { for (let i = 0; i < n; i++) reel(x0 + i * dx, base - Math.sin(((i + 0.5) / n) * Math.PI) * peak); };
-const CHASE_SPARKS = [[12900, 400], [17300, 1200], [21300, 1600], [25500, 2000], [29100, 2200]]; // [x, offset]: a runner jumps them whatever the timing
+const CHASE_SPARKS = RIDE.filter((o) => o.kind === "spark").map((o, k) => [o.x, 100 + k * 230]); // [x, offset]: a rider jumps them whatever the timing; offsets all differ
 for (const [x, offset] of CHASE_SPARKS) add("hazard", x, FLOOR - 24, 160, 24, { kind: "spark", period: 2400, on: 1100, offset, warn: 800 });
-const CHASE_ENEMIES = [11300, 15700, 19900, 22000, 26200];
-for (const x of CHASE_ENEMIES) add("enemy", x, FLOOR - 96, 96, 96);
+const CHASE_ENEMIES = []; // owner: no monsters on the skate ride (and on foot, with the wall behind, one costs a life too fast)
 // checkpoints (64 x 128 on the street): the start of the roofs, back on the street after them, just before the chase, the boss arena entrance, in front of the gate
 const ARENA_X0 = 13500 + D, ARENA_X1 = 15300 + D;
 const CHECKPOINTS = [4700, 7440, 10360, 13300 + D, 13780 + E];
@@ -117,7 +127,7 @@ const F = {
 };
 
 // enemies: on the street (never within 6 tiles of the spawn) and on two long flat roofs
-for (const x of [2100, 7700, 8750, 10100, 12950 + D, 13350 + E]) add("enemy", x, FLOOR - 96, 96, 96);
+for (const x of [2100, 7700, 8750, 10100, 13350 + E]) add("enemy", x, FLOOR - 96, 96, 96);
 add("enemy", 1000, roofTop("diner1") - 96, 96, 96);
 add("enemy", 6100, roofTop("cinema") - 96, 96, 96);
 
@@ -156,9 +166,9 @@ for (const k of ["diner", "barber", "soda", "house50", "cinema50", "hardware", "
 const counts = { lift: 1, swing: 2, slide: 2, crumble: 3, truck: 1, skate: 1 };
 for (const [k, n] of Object.entries(counts)) check(of(k).length === n, `${k} count`);
 check(of("sag").length >= 1 && of("sag").length <= 2, "sag count");
-const nReels = of("reel").length; check(nReels >= 35 && nReels <= 60, "reel count " + nReels);
+const nReels = of("reel").length; check(nReels >= 35 && nReels <= 90, "reel count " + nReels);
 const en = of("enemy"), streetEn = en.filter((e) => e.y + e.height === FLOOR);
-check(streetEn.length >= 6 && streetEn.length <= 14 && en.length - streetEn.length >= 1 && en.length - streetEn.length <= 2, "enemy counts");
+check(streetEn.length >= 4 && streetEn.length <= 14 && en.length - streetEn.length >= 1 && en.length - streetEn.length <= 2, "enemy counts");
 for (const e of streetEn) check(e.x - 192 > 6 * T, "enemy too close to the spawn at " + e.x);
 check(of("poster").length >= 5 && of("poster").length <= 6, "poster count");
 const sorted = [...blds].sort((a, b) => a.x - b.x);
@@ -199,7 +209,7 @@ const tr = of("truck")[0], sk = of("skate")[0], cps0 = of("checkpoint");
 check(P(tr, "toX") - tr.x >= 1700 && P(sk, "truck") === tr.id && sk.x + sk.width < tr.x && sk.x > cps0[2].x + 64 && sk.x < CHASE_FROM + 300 && P(tr, "toX") < P(of("chaser")[0], "to"), "truck / skate: the skate starts the chase, right after checkpoint 3");
 
 // trenches: 2 or 3 tiles, away from the spawn, buildings and everything that stands on the street
-check(TRENCHES.length === 8 && CHASE_TRENCHES.length === 5, "trench count");
+check(TRENCHES.length === 3 + CHASE_TRENCHES.length && CHASE_TRENCHES.length >= 10, "trench count");
 const xover = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
 for (const [c, n] of TRENCHES) {
   const x0 = c * T, x1 = (c + n) * T;
@@ -209,8 +219,8 @@ for (const [c, n] of TRENCHES) {
 }
 // sparks: on the floor of the street, 6+ tiles from the spawn, on solid ground and clear of what stands there
 const sparks = of("hazard").filter((o) => P(o, "kind") === "spark"), bolts = of("hazard").filter((o) => P(o, "kind") === "bolt");
-check(sparks.length === 8 && bolts.length === 3 && of("hazard").length === 11, "hazard counts");
-check(new Set(sparks.map((o) => P(o, "offset"))).size === 8, "spark offsets must differ");
+check(sparks.length === 3 + CHASE_SPARKS.length && CHASE_SPARKS.length >= 3 && bolts.length === 3 && of("hazard").length === sparks.length + 3, `hazard counts ${sparks.length} ${CHASE_SPARKS.length} ${bolts.length} ${of("hazard").length}`);
+check(new Set(sparks.map((o) => P(o, "offset"))).size === sparks.length, "spark offsets must differ");
 for (const o of sparks) {
   check(o.y + o.height === FLOOR && o.width === 160 && o.height === 24 && P(o, "period") === 2400 && P(o, "on") === 1100 && o.x > 192 + 6 * T, "spark shape at " + o.x);
   for (const [c, n] of TRENCHES) check(!xover(o.x, o.x + o.width, c * T, (c + n) * T), "spark over a trench at " + o.x);
@@ -254,10 +264,10 @@ check(cps[0].x < lift1.x && cps[1].x > B.flatsB.x + B.flatsB.w && cps[2].x < CHA
 check(chaser.width === 300 && chaser.height === ROWS * T && chaser.x + 300 + 700 === P(chaser, "from") && P(chaser, "kind") === "static", "chaser shape");
 const inChase = (x) => x > P(chaser, "from") && x < P(chaser, "to");
 check(P(chaser, "to") - P(chaser, "from") >= 18000 && P(chaser, "to") < g0.x - 700, "chase length / end");
-check(TRENCHES.filter(([c]) => inChase(c * T)).length >= 2 && sparks.filter((o) => inChase(o.x)).length >= 2 && streetEn.filter((o) => inChase(o.x)).length >= 4, "obstacles inside the chase");
-// no obstacle gap in the chase street is longer than ~3000 units: [trenches, sparks, street enemies] sorted
+check(TRENCHES.filter(([c]) => inChase(c * T)).length >= 2 && sparks.filter((o) => inChase(o.x)).length >= 2 && streetEn.every((o) => !inChase(o.x)), "obstacles inside the chase (gaps and sparks, no monsters)");
+// no obstacle gap in the chase street is longer than ~4000 units (a building and its awnings fill the longer ones): [trenches, sparks, street enemies] sorted
 const marks = [...TRENCHES.map(([c]) => c * T), ...sparks.map((o) => o.x), ...streetEn.map((o) => o.x), P(chaser, "from"), P(chaser, "to")].filter((x) => x >= P(chaser, "from") && x <= P(chaser, "to")).sort((a, b) => a - b);
-marks.forEach((x, i) => { if (i) check(x - marks[i - 1] <= 3000, `empty stretch in the chase before ${x}`); });
+marks.forEach((x, i) => { if (i) check(x - marks[i - 1] <= 4000, `empty stretch in the chase before ${x}`); });
 // each obstacle is far from every awning (the bounce parts) so a runner's jump never lands on one by accident
 for (const x of [...CHASE_SPARKS.map(([x]) => x), ...CHASE_ENEMIES]) for (const q of all.filter((q) => q.type === "bounce")) check(!xover(x - 700, x + 160 + 700, q.x, q.x + q.w), `obstacle at ${x} within 700 of an awning of ${q.b}`);
 for (const [c, n] of CHASE_TRENCHES) for (const q of all.filter((q) => q.type === "bounce")) check(!xover(c * T - 700, (c + n) * T + 700, q.x, q.x + q.w), `trench at col ${c} within 700 of an awning of ${q.b}`);

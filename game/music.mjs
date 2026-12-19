@@ -1,7 +1,7 @@
 // The game's music, composed for Kinoverse and rendered in code at start-up (no audio files in the package): a tiny
 // chiptune tracker. Each track is a list of steps (one eighth note each): a note name ("A4", "A#4"), "-" to hold the
 // previous note, "." for silence; drum tracks use k (kick), s (snare), h (hat). renderSong() mixes a song to mono PCM
-// and toWav() wraps it so the engine's music channel (an <audio> element) can loop it from a blob URL.
+// the page loops it in Web Audio (toWav() wraps it as a WAV file, for listening to it outside the game).
 
 const bars = (...b) => b.join(" ");
 const rep = (n, s) => Array(n).fill(s).join(" ");
@@ -23,26 +23,24 @@ const sala = {
   ],
 };
 
-/** Level 1, «Regreso al Martes»: bright and running, A minor to C. */
+/** Level 1, «Regreso al Martes»: a big 80s adventure-film march in C (brass fanfare over running strings and timpani), in the
+ * spirit of the film it winks at but its own tune: no phrase of the original score. */
+const CH = { C: ["C", "E", "G"], F: ["F", "A", "C"], G: ["G", "B", "D"], Am: ["A", "C", "E"], Em: ["E", "G", "B"], D: ["D", "F#", "A"] };
+const PROG = ["C", "F", "C", "G", "Am", "F", "D", "G", "F", "G", "Em", "Am", "F", "G", "C", "C"];
+const strings = (c) => { const [r, t, f] = CH[c]; return `${r}4 ${f}4 ${r}5 ${f}4 ${t}4 ${f}4 ${r}5 ${f}4`; };
+const march = (c) => { const [r, , f] = CH[c]; return `${r}2 - ${r}3 - ${f}2 - ${r}3 -`; };
 const martes = {
-  bpm: 132,
+  bpm: 138,
   tracks: [
-    { wave: "square", duty: 0.25, vol: 0.2, notes: bars(
-      "E5 - A5 - C6 - B5 A5", "A5 - G5 - F5 - E5 -", "G5 - - E5 C5 - D5 E5", "D5 - - - B4 - . .",
-      "E5 - A5 - C6 - D6 E6", "F6 - E6 - D6 - C6 -", "E6 - D6 C6 G5 - E5 G5", "B5 - - - D6 - - -",
-      "C6 - A5 - F5 - A5 C6", "D6 - B5 - G5 - B5 D6", "E6 - B5 - G5 - E5 G5", "A5 - - - - - . .",
-      "F5 G5 A5 - C6 - A5 -", "G5 A5 B5 - D6 - B5 -", "C6 - E6 - G6 - E6 C6", "D6 - - - B5 - G5 -") },
-    { wave: "square", duty: 0.125, vol: 0.07, notes: bars(
-      "A4 C5 E5 C5 A4 C5 E5 C5", "F4 A4 C5 A4 F4 A4 C5 A4", "C4 E4 G4 E4 C4 E4 G4 E4", "G4 B4 D5 B4 G4 B4 D5 B4",
-      "A4 C5 E5 C5 A4 C5 E5 C5", "F4 A4 C5 A4 F4 A4 C5 A4", "C4 E4 G4 E4 C4 E4 G4 E4", "G4 B4 D5 B4 G4 B4 D5 B4",
-      "F4 A4 C5 A4 F4 A4 C5 A4", "G4 B4 D5 B4 G4 B4 D5 B4", "E4 G4 B4 G4 E4 G4 B4 G4", "A4 C5 E5 C5 A4 C5 E5 C5",
-      "F4 A4 C5 A4 F4 A4 C5 A4", "G4 B4 D5 B4 G4 B4 D5 B4", "C4 E4 G4 E4 C4 E4 G4 E4", "G4 B4 D5 B4 G4 B4 D5 B4") },
-    { wave: "triangle", vol: 0.42, notes: bars(
-      rep(4, "A2 A3"), rep(4, "F2 F3"), rep(4, "C2 C3"), rep(4, "G2 G3"),
-      rep(4, "A2 A3"), rep(4, "F2 F3"), rep(4, "C2 C3"), rep(4, "G2 G3"),
-      rep(4, "F2 F3"), rep(4, "G2 G3"), rep(4, "E2 E3"), rep(4, "A2 A3"),
-      rep(4, "F2 F3"), rep(4, "G2 G3"), rep(4, "C2 C3"), rep(4, "G2 G3")) },
-    { drums: true, vol: 0.3, notes: rep(16, "k h s h k k s h") },
+    { wave: "square", duty: 0.5, vol: 0.17, notes: bars(
+      "C5 - - G4 C5 E5 G5 -", "A5 - - - G5 F5 E5 F5", "G5 - - - E5 - C5 -", "D5 - - - - - G4 -",
+      "A4 - - E5 A5 - C6 -", "C6 - - - A5 - F5 -", "F#5 - A5 - D6 - C6 -", "B5 - - - - - . .",
+      "F5 - A5 - C6 - A5 -", "B5 - D6 - G6 - - -", "E6 - D6 - B5 - G5 -", "A5 - - - E5 - A5 -",
+      "F6 - E6 - D6 - C6 -", "D6 - C6 - B5 - D6 -", "C6 - - - G5 - E5 -", "C6 - - - - - . .") },
+    { wave: "square", duty: 0.25, vol: 0.06, notes: bars(...PROG.map((c) => { const [, t, f] = CH[c]; return `${t}4 - - - ${f}4 - - -`; })) }, // horns: the chord's third and fifth
+    { wave: "square", duty: 0.125, vol: 0.05, notes: bars(...PROG.map(strings)) },
+    { wave: "triangle", vol: 0.4, notes: bars(...PROG.map(march)) },
+    { drums: true, vol: 0.26, notes: bars(rep(7, "k . s . k k s ."), "k s s s k s k k", rep(7, "k . s . k k s ."), "k k s s k s s s") },
   ],
 };
 

@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/level1.tmj",
-      "bytes": 64840,
-      "sha256": "219582e3f0f000633979ed5a40b3c0b827681d61b34cf7374ca77b80d57aea21"
+      "bytes": 76890,
+      "sha256": "3c6fb8905b40ddb9e1f4a50fa84612abb378c829d55a152fdbf3337c8f8bdbdf"
     },
     {
       "path": "game/assets/tiles.tsj",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 95804,
-      "sha256": "f726bd737500c42d1082ef72789af4336c1c00895a84bfaa01f932f6dec9ee54"
+      "bytes": 97131,
+      "sha256": "5848d32ae33395bac520a6cdb446790b32d31818f86ec3cbc59cf2918b751549"
     },
     {
       "path": "game/martes-art.mjs",
@@ -222,8 +222,8 @@
     },
     {
       "path": "game/music.mjs",
-      "bytes": 6506,
-      "sha256": "23cf834eae3341e1231eb760385e0a8a40480e4d976cfa5b71195b80fa6ceff0"
+      "bytes": 6726,
+      "sha256": "a6327daf2a90d00dc9d26e160dd85894fab07740dad4f667cf23989c507b3650"
     },
     {
       "path": "game/pixel-pen.mjs",
@@ -237,8 +237,8 @@
     },
     {
       "path": "game/sim.mjs",
-      "bytes": 31801,
-      "sha256": "da01933759fe52b919fa17c3c92cb2973a33348f508de5549a8362d2bd083952"
+      "bytes": 31956,
+      "sha256": "b405687ccc930a01e44a49c722fc5fa574b311da7b4ff87a7ffe25264079729e"
     },
     {
       "path": "game/smoke.mjs",

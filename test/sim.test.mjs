@@ -562,6 +562,18 @@ test("the respawn gives a safe window at the checkpoint", async () => {
 const chaseMap = (extra = []) => build(FLOOR(120), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "chaser", col: 0, row: 0, w: 300, h: 9 * TS, props: { kind: "static", from: 3000, to: 9000 } },
   { type: "truck", col: 9, row: 5, w: 270, h: 24, props: { toX: 3500, speed: 560, trigger: 450 } }, { type: "skate", col: 6, row: 6.75, w: 90, h: 24, props: { truck: 3 } }, ...extra]);
 const gapOf = (sim) => sim.player.x - (sim.chase.x + sim.chase.w);
+
+test("on the board the wall never outruns the truck: past its ramp it holds at 92% of the truck's speed", async () => {
+  const sim = createSim(await build(FLOOR(400), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "chaser", col: 0, row: 0, w: 300, h: 9 * TS, props: { kind: "static", from: 3000, to: 36000 } },
+    { type: "truck", col: 9, row: 5, w: 270, h: 24, props: { toX: 30000, speed: 560, trigger: 450 } }, { type: "skate", col: 6, row: 6.75, w: 90, h: 24, props: { truck: 3 } }]), { viewW: 5000 });
+  let n = 0; while (!sim.player.skating && n++ < 600) sim.step({ right: true }, STEP);
+  assert.ok(sim.player.skating, "riding");
+  run(sim, 60 * 3, {}); const gap0 = gapOf(sim); // the wall is out and past its ramp after a few seconds
+  run(sim, 60 * 15, {});
+  assert.ok(sim.player.skating && sim.chase.active, "still riding, still chased");
+  assert.ok(sim.chase.speed <= 0.92 * 560 + 1e-6, "capped: " + sim.chase.speed);
+  assert.ok(gapOf(sim) > gap0, `the gap grows: ${gap0} -> ${gapOf(sim)}`);
+});
 const untilEvent = (sim, type, inp, all = [], max = 1500) => { for (let i = 0; i < max && !all.some((e) => e.type === type); i++) collect(sim, 1, inp, all); return all; };
 
 test("the chase is armed by the skate: CHASE_DELAY_MS later the wall appears 700 behind, ramps 70% to 95% of the run speed, and stops and dissolves at `to`, each event once", async () => {
