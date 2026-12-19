@@ -2,6 +2,8 @@
 // createSim(map, { viewW }) takes the map from loadTiled (minX / width may be infinite: the endless street); step(input, dtMs) advances one fixed step and returns the events it caused.
 // sim.viewW is the logical view width (it may change when the screen does).
 // Collision and gravity come from the kit: map.world (tile colliders from loadTiled) + physics() + controller().
+// Level objects by type: frame (collect all to open the gate), gate (solid until then), talk (trigger, `line`), npc (speaks when near, `line`), goal.
+// Extra events: { type: frame, x, y, count }, { type: gateOpen }, { type: talk, line, x, y }, { type: npc, line, x, y }. talk and npc fire once per run: a death does not replay them.
 // input: { left, right, run, jumpPressed, jumpHeld }. Events: { type: jump|coin|stomp|bump|break|hurt|win|over, x, y }.
 
 export const TUNING = {
@@ -40,11 +42,12 @@ export function createSim(map, { viewW = 1920 } = {}) {
   const spawnObj = objs("spawn")[0] || { x: 0, y: 0, w: 0, h: 0 };
 
   const sim = { map, viewW, levelW, levelH, events: [], lives: T.lives, timeMs: 0, state: "play", cam: { x: 0 } };
-  let blocks, enemies, coins, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {};
+  const said = new Set(); // talk / npc objects already announced this run (survives deaths)
+  let blocks, enemies, coins, frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {};
 
   const emit = (type, x, y) => sim.events.push({ type, x, y });
   const solidAt = (x, y) => world.at(x, y).some((o) => o.solid && !o.trigger && o.group === "solid");
-  const dispose = () => { for (const e of [p, ...(blocks || []), ...(enemies || [])]) if (e) world.remove(e); };
+  const dispose = () => { for (const e of [p, gate, ...(blocks || []), ...(enemies || [])]) if (e) world.remove(e); };
 
   function reset() {
     dispose();
@@ -54,6 +57,11 @@ export function createSim(map, { viewW = 1920 } = {}) {
       collider: box({ w: T.enemyBox, h: T.enemyBox }), body: { maxSpeed: { y: T.maxFall } }, group: "enemy", collidesWith: ["solid"],
       dir: -1, active: false, grounded: false, flat: 0, dead: false }));
     coins = objs("coin").map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: false }));
+    frames = objs("frame").map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: false }));
+    const gt = objs("gate")[0];
+    gate = gt ? world.add({ x: gt.x, y: gt.y, w: gt.w, h: gt.h, collider: box({ w: gt.w, h: gt.h }), solid: true, group: "solid", collidesWith: ["player", "enemy"] }) : null;
+    sim.npcs = objs("npc").map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, line: o.properties.line, src: o }));
+    sim.frameList = frames; sim.frames = 0; sim.framesTotal = frames.length; sim.gate = gate;
     const g = objs("goal")[0];
     goal = g ? { x: g.x, y: g.y, w: g.w, h: g.h } : null;
     p = world.add({ x: spawnObj.x + (spawnObj.w - T.playerW) / 2, y: spawnObj.y + spawnObj.h - T.playerH, w: T.playerW, h: T.playerH, vx: 0, vy: 0,
@@ -153,6 +161,12 @@ export function createSim(map, { viewW = 1920 } = {}) {
       enemiesAfterPhysics(dt);
       if (sim.state === "play") {
         for (const c of coins) if (!c.got && ov(p, c)) { c.got = true; sim.coins++; emit("coin", c.x + c.w / 2, c.y + c.h / 2); }
+        for (const f of frames) if (!f.got && ov(p, f)) {
+          f.got = true; sim.frames++; sim.events.push({ type: "frame", x: f.x + f.w / 2, y: f.y + f.h / 2, count: sim.frames });
+          if (gate && sim.frames >= sim.framesTotal) { world.remove(gate); gate = sim.gate = null; sim.events.push({ type: "gateOpen" }); }
+        }
+        for (const o of objs("talk")) if (!said.has(o) && ov(p, o)) { said.add(o); sim.events.push({ type: "talk", line: o.properties.line, x: o.x + o.w / 2, y: o.y + o.h / 2 }); }
+        for (const n of sim.npcs) if (!said.has(n.src) && Math.abs(p.x + p.w / 2 - (n.x + n.w / 2)) < 300) { said.add(n.src); sim.events.push({ type: "npc", line: n.line, x: n.x + n.w / 2, y: n.y }); }
         if (goal && ov(p, goal)) { sim.state = "won"; emit("win", p.x + p.w / 2, p.y); }
       }
     } else if (sim.state === "dying") {

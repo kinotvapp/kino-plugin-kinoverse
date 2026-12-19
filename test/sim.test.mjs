@@ -17,7 +17,7 @@ async function build(rows, objs = []) {
     tilesets: [{ firstgid: 1, name: "t", tilewidth: TS, tileheight: TS, tilecount: 2, columns: 2, tiles: [{ id: 0, properties: [prop("solid", true)] }, { id: 1, properties: [prop("oneWay", true)] }] }],
     layers: [
       { type: "tilelayer", name: "ground", width: cols, height: rows.length, data },
-      { type: "objectgroup", name: "objects", objects: objs.map((o, i) => ({ id: i + 1, type: o.type, x: o.col * TS, y: o.row * TS, width: o.w ?? TS, height: o.h ?? TS, properties: o.content ? [{ name: "content", type: "string", value: o.content }] : [] })) },
+      { type: "objectgroup", name: "objects", objects: objs.map((o, i) => ({ id: i + 1, type: o.type, x: o.col * TS, y: o.row * TS, width: o.w ?? TS, height: o.h ?? TS, properties: [o.content && { name: "content", type: "string", value: o.content }, o.line && { name: "line", type: "string", value: o.line }].filter(Boolean) })) },
     ],
   };
   return loadTiled("m.tmj", { loadJson: async () => json, loadImage: async () => ({ width: 1, height: 1 }) });
@@ -157,6 +157,45 @@ test("score encoding orders by coins, then by time", () => {
   assert.deepEqual(decodeScore(encodeScore(7, 61234)), { coins: 7, timeMs: 61234 });
 });
 
+test("frames count up and the gate opens only with the last one", async () => {
+  const m = await build(FLOOR(30), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "gate", col: 20, row: 4, h: 3 * TS },
+    { type: "frame", col: 4, row: 6 }, { type: "frame", col: 8, row: 6 }, { type: "frame", col: 12, row: 6 }]);
+  const sim = createSim(m); const all = [];
+  assert.equal(sim.framesTotal, 3); assert.ok(sim.gate);
+  for (let i = 0; i < 400 && sim.frames < 2; i++) { sim.step({ right: true }, STEP); all.push(...sim.events); }
+  assert.equal(sim.frames, 2); assert.ok(sim.gate, "still closed with 2 of 3");
+  assert.deepEqual(all.filter((e) => e.type === "frame").map((e) => e.count), [1, 2]);
+  const open = [];
+  for (let i = 0; i < 400 && sim.gate; i++) { sim.step({ right: true }, STEP); open.push(...sim.events); }
+  assert.equal(sim.frames, 3); assert.equal(sim.gate, null);
+  assert.deepEqual(open.map((e) => e.type), ["frame", "gateOpen"]);
+  run(sim, 200, { right: true });
+  assert.ok(sim.player.x > 20 * TS, "walks through where the gate was");
+});
+
+test("a closed gate blocks the way", async () => {
+  const m = await build(FLOOR(30), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "gate", col: 10, row: 4, h: 3 * TS }, { type: "frame", col: 25, row: 6 }]);
+  const sim = createSim(m); run(sim, 400, { right: true });
+  assert.ok(sim.player.x + sim.player.w <= 10 * TS + 1);
+});
+
+test("talk fires once, even after a death; the npc speaks when he is near", async () => {
+  const m = await build(FLOOR(30), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "talk", col: 3, row: 5, w: 2 * TS, h: 2 * TS, line: "intro" },
+    { type: "npc", col: 20, row: 5, h: 2 * TS, line: "vendor" }]);
+  const sim = createSim(m), all = [];
+  for (let i = 0; i < 60; i++) { sim.step({ right: true }, STEP); all.push(...sim.events); }
+  assert.deepEqual(all.filter((e) => e.type === "talk").map((e) => e.line), ["intro"]);
+  assert.ok(!all.some((e) => e.type === "npc"), "the npc is still far");
+  for (let i = 0; i < 400 && !all.some((e) => e.type === "npc"); i++) { sim.step({ right: true }, STEP); all.push(...sim.events); }
+  assert.equal(all.filter((e) => e.type === "npc").length, 1);
+  assert.equal(all.find((e) => e.type === "npc").line, "vendor");
+  sim.player.y = 5000; // die, respawn at the start and walk through both again
+  for (let i = 0; i < 200 && sim.lives === 3; i++) sim.step({}, STEP);
+  for (let i = 0; i < 600; i++) { sim.step({ right: true }, STEP); all.push(...sim.events); }
+  assert.equal(sim.lives, 2);
+  assert.equal(all.filter((e) => e.type === "talk" || e.type === "npc").length, 2);
+});
+
 const LEVEL = "game/assets/level1.tmj";
 test("he runs after two seconds going the same way; stopping or turning starts again", () => {
   const runs = autoRun(), go = (dir, ms) => { let r; for (let i = 0; i < ms / STEP; i++) r = runs(dir, STEP); return r; };
@@ -175,12 +214,18 @@ test("level1 can be completed by a simple bot in under 3 minutes", { skip: exist
     const gap = !solidAt(ahead(70), feet + 20) && !solidAt(ahead(70), feet + 20 + TS) && !solidAt(ahead(70), feet + 20 + 2 * TS);
     const wall = solidAt(ahead(p.w / 2 + 50), feet - 40) || solidAt(ahead(p.w / 2 + 50), feet - 40 - TS);
     const foe = sim.enemies.some((e) => !e.dead && e.flat <= 0 && e.x > p.x && e.x - p.x < 260 && Math.abs(e.y - p.y) < 150);
-    const want = p.grounded && (gap || wall || foe), airHold = !p.grounded && p.vy < 0;
+    // a platform top about two tiles above his feet, 0 to 2 tiles ahead, with room above it
+    const up = sim.frameList.some((f) => !f.got && f.x > p.x && f.x - p.x < 15 * TS && f.y < feet - 150); // an awning only when a frame is up there
+    const step = [0, 1, 2].some((k) => { const c = Math.floor(ahead(70 + 96 * k) / TS); return [...Array(9).keys()].some((r) => { const t = m.tileAt("ground", c, r)?.properties; const rise = feet - r * TS; return (t?.solid || (t?.oneWay && up)) && !m.tileAt("ground", c, r - 1)?.properties?.solid && rise > 150 && rise < 220; }); });
+    const want = p.grounded && (gap || wall || foe || step), airHold = !p.grounded && p.vy < 0;
     const jumpPressed = want && !was, jumpPressedNow = jumpPressed; was = want;
     if (jumpPressedNow) short = sim.lives < 3 && gap && !wall && [...Array(12).keys()].some((i) => solidAt(ahead(70 + 24 * i), feet + 20) && i < 9); // a gap under ~200 wide // after a death, cut gap jumps short to land before the enemy
     return { right: true, run: runs(1, STEP), jumpPressed, jumpHeld: want || (airHold && !short) };
   };
   let steps = 0;
   while (sim.state !== "won" && sim.state !== "over" && steps < 10800) { sim.step(bot(), STEP); steps++; }
+  assert.equal(sim.frames, 5, `frames ${sim.frames} state ${sim.state} x=${Math.round(sim.player.x / TS * 10) / 10} y=${Math.round(sim.player.y)} lives ${sim.lives} t=${(steps / 60).toFixed(0)}`);
+  assert.equal(sim.gate, null, "went through the gate");
+  assert.ok(steps < 10800, "under 3 minutes");
   assert.equal(sim.state, "won", `bot ended ${sim.state} at x=${Math.round(sim.player.x)} of ${m.width} after ${(steps / 60).toFixed(1)}s, lives ${sim.lives}`);
 });

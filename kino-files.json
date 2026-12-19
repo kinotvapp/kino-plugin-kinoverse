@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/level1.tmj",
-      "bytes": 25819,
-      "sha256": "cb2566466c85a4d433ff637d5c2dc7d7fa70191451113c6a40adfc758f0933b2"
+      "bytes": 27236,
+      "sha256": "3a7da979c49c7933a43c18457297628e910a57c377bb18c6331148d0f818d5be"
     },
     {
       "path": "game/assets/tiles.tsj",
@@ -49,6 +49,16 @@
       "path": "game/audio/win.ogg",
       "bytes": 8524,
       "sha256": "b707808f9e8caf85a6b0dbf85a48ae4ef61c47d58ae0c0a1deb911a7e30714bd"
+    },
+    {
+      "path": "game/cartelera.mjs",
+      "bytes": 6681,
+      "sha256": "fe495a1e8662e7566ac332efbf32c93cc025beafcfd1a0df2a07c65d19f0424f"
+    },
+    {
+      "path": "game/cine-art.mjs",
+      "bytes": 4099,
+      "sha256": "2e9619f545c0b4807bea03d405ef6d55dcf246c86665340827bec68381619ea5"
     },
     {
       "path": "game/index.html",
@@ -172,13 +182,18 @@
     },
     {
       "path": "game/level-art.mjs",
-      "bytes": 3995,
-      "sha256": "3a30f1f41bdcf54be74742f03548a22cff465a9a0ba219acc7184201ce29bd7a"
+      "bytes": 9539,
+      "sha256": "cd7e00a7967471dc0bbbc62b24a6a7bd28ad2cf16bed61592b4c1c1ab7e71571"
     },
     {
       "path": "game/main.js",
-      "bytes": 21675,
-      "sha256": "d940b12c8e9b5a4822e0f5c1dd46d219160b06c76413621a824031b487461fdc"
+      "bytes": 34357,
+      "sha256": "dfcbaf1f2267e8faa0209819035d85166249633ad9facabb5d6fba67ecb1e6ba"
+    },
+    {
+      "path": "game/martes-art.mjs",
+      "bytes": 16866,
+      "sha256": "a6e445db1caf5fab80034a7c242c87ffab6c088504a961db19aa84b557505b44"
     },
     {
       "path": "game/pixel-pen.mjs",
@@ -187,8 +202,8 @@
     },
     {
       "path": "game/sim.mjs",
-      "bytes": 9351,
-      "sha256": "8e758e6aaff77964c82cc307b598926a74dac8419b2576ee615354d6501d1f98"
+      "bytes": 11033,
+      "sha256": "7ab293960a7dab6820a3e1f376e8e735c983105b16a277acdc003221caece705"
     },
     {
       "path": "game/sprites/player-54.png",
@@ -207,13 +222,13 @@
     },
     {
       "path": "game/street-art.mjs",
-      "bytes": 24372,
-      "sha256": "8bf3390299b4819adc45c48a210a1879c2f6d881ce04bf441054b7772fd2a174"
+      "bytes": 24407,
+      "sha256": "bf82eb9262af594b7019a39193621de368f43f16f54282191b1839eb5d0ddd3f"
     },
     {
       "path": "game/street.mjs",
-      "bytes": 4373,
-      "sha256": "ab3377a4d62f0e62c53621e9e160855649cc8c61daeae7fae7fab41802d8f193"
+      "bytes": 4403,
+      "sha256": "129a58b478832fffec712fa5a7847d19a5cab0d2b41d2f10f6d9d64b88641746"
     }
   ],
   "packs": {}
