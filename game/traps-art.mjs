@@ -16,7 +16,23 @@ const staticWall = (seed) => ({
   },
 });
 const ORANGE = "#ff7a2f", WHITE = "#f3e9dc", RED = "#d23a3a";
+/** One frame of the static that floods up the tower: noise with a ragged, fraying top edge. */
+const staticFlood = (seed) => ({
+  w: 600, h: 700,
+  paint(p) {
+    const r = rng(seed, 91), s = p.box(0, 40, 600, 660, STATIC[0], 0, 0);
+    let edge = 0;
+    p.rows(s, (a, b, y, j) => {
+      const dim = r() < 0.1;
+      for (let x = a; x < b; x++) {
+        if (j < 14) { edge = Math.sin(x / 7 + seed) * 5 + Math.sin(x / 2.3) * 3; if (j < 7 + edge) continue; }
+        const c = STATIC[Math.floor(r() * STATIC.length)]; p.rect(x, y, 1, 1, dim ? shade(c, 0.6) : c);
+      }
+    });
+  },
+});
 export const TRAPS_ART = {
+  staticFlood0: staticFlood(1), staticFlood1: staticFlood(2), staticFlood2: staticFlood(3),
   staticWall0: staticWall(1), staticWall1: staticWall(2), staticWall2: staticWall(3),
   cone: {
     w: 44, h: 64,

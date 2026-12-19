@@ -735,7 +735,7 @@ const play = (() => {
   const REELS = [thing.reel, thing.reel1, thing.reel2, thing.reel3], gates = [1, 2, 3, 4].map((seed) => ({ kind: "gate", w: 96, h: 288, seed }));
   const MOVER = { lift: ["basket", 0, 438], swing: ["hangsign", 0, 0], slide: ["rollawning", 0, 0], sag: ["clothesline", 0, 0], crumble: ["flowerbox", 0, 16], truck: ["truck50", 50, 36] };
   const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: style });
-  const ROLLO = "Rollo", KINO = "Kino", STATIC = t({ es: "La Estática", en: "The Static" }), VENDOR = t({ es: "Vendedor", en: "Baker" });
+  const ROLLO = "Rollo", KINO = "Kino", MATON = t({ es: "El Matón", en: "The Bully" }), STATIC = t({ es: "La Estática", en: "The Static" }), VENDOR = t({ es: "Vendedor", en: "Baker" });
   const LINES = {
     intro: [[ROLLO, "Bienvenido a «Regreso al Martes». El héroe iba a volver a su época, pero la Estática borró el final.", "Welcome to «Back to Tuesday». The hero was about to go back to his time, but the Static erased the ending."],
       [KINO, "¿Y sin final qué pasa?", "And with no ending, what happens?"], [ROLLO, "Que el martes no se acaba nunca. Imagínate: ni viernes.", "Tuesday never ends. Imagine: no Friday, ever."],
@@ -746,6 +746,13 @@ const play = (() => {
     gateOpen: [[ROLLO, "¡Los cinco! La Estática ya no puede tapar el camino.", "All five! The Static can't block the way any more."],
       [ROLLO, "La torre del reloj está al final de la calle. Hay que subir hasta el techo, donde brilla el pararrayos.", "The clock tower is at the end of the street. We must climb to the roof, where the lightning rod shines."]],
     gate: [[STATIC, "Los finales se olvidan. Déjalo en gris.", "Endings are forgotten. Leave it grey."]],
+    skate: [[KINO, "¡Una patineta! Agárrate fuerte, Rollo.", "A skateboard! Hold on tight, Rollo."],
+      [ROLLO, "Kino… ¿escuchas ese zumbido? Viene de atrás.", "Kino… do you hear that buzzing? It's coming from behind."],
+      [ROLLO, "¡Es la Estática! ¡Rueda y no pares!", "It's the Static! Roll and don't stop!"]],
+    bossDown: [[MATON, "Está bien… está bien… el martes tampoco era tan bonito.", "Fine… fine… Tuesday wasn't that pretty anyway."],
+      [ROLLO, "¡Se deshizo en puntitos! Sigamos, Kino: la plaza está cerca.", "He fell apart into dots! Let's go, Kino: the square is close."]],
+    climb: [[ROLLO, "¡La estática sube desde abajo! ¡Trepa rápido y no mires atrás!", "The static is rising from below! Climb fast and don't look back!"],
+      [ROLLO, "Si nos alcanza, volvemos al pie de la torre.", "If it catches us, we go back to the foot of the tower."]],
     gateShut: () => {
       const got = sim.frames, need = sim.framesTotal - sim.frames;
       return [[ROLLO, `Esta pared solo se abre con los ${sim.framesTotal} fotogramas. Tienes ${got}: ${need === 1 ? "te falta 1" : `te faltan ${need}`}.`, `This wall only opens with all ${sim.framesTotal} frames. You have ${got}: ${need} to go.`],
@@ -760,6 +767,21 @@ const play = (() => {
   };
   let gateNag = 0, camY = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, homage = null;
   const fog = smoke({ max: 220 }), WIND = 70, VENTS = Array.from({ length: Math.floor(map.width / 2900) }, (_, i) => 1700 + i * 2900); // steam from the drains, all along the street
+  // The Matón: a short talk before the fight, where the player picks Kino's answer; on a retry, just a taunt.
+  const bossTalk = () => {
+    if (said.has("boss")) { pass(t({ es: "¿Otra vez tú? Ven, ven.", en: "You again? Come on, then." }), sim.boss.x + sim.boss.w / 2, sim.boss.y - 20, 2500); sim.bossStart(); return; }
+    said.add("boss");
+    talking = talking.then(async () => {
+      await box.say(MATON, voices.maton?.() || t({ es: "¿Y tú qué eres? ¿Un televisor con patas? Este estacionamiento es mío.", en: "And what are you? A TV with legs? This parking lot is mine." }));
+      const i = await box.choose(KINO, "…", [t({ es: "Vengo por el martes.", en: "I came for Tuesday." }), t({ es: "Solo voy de paso…", en: "Just passing through…" }), t({ es: "¿Y tú qué eres, una nube de mal genio?", en: "And what are you, a grumpy cloud?" })]);
+      const reply = [["¿El martes? El martes se queda gris. Como todo.", "Tuesday? Tuesday stays grey. Like everything."],
+        ["Nadie pasa. Aquí todo se repite… y tú te vas a repetir en el suelo.", "Nobody passes. Here everything repeats… and you'll repeat on the floor."],
+        ["¡¿Nube?! ¡Te voy a dejar sin señal!", "Cloud?! I'm going to knock your signal out!"]][i] ?? ["…", "…"];
+      await box.say(MATON, t({ es: reply[0], en: reply[1] }));
+      await box.say(ROLLO, t({ es: "Cuando embiste no sabe frenar: haz que choque contra la pared y salta encima cuando quede mareado.", en: "When he charges he can't stop: make him hit the wall and jump on him while he's dizzy." }));
+      sim.bossStart();
+    });
+  };
   const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en] of (typeof LINES[id] === "function" ? LINES[id]() : LINES[id])) await box.say(who, t({ es, en })); }); return talking; };
   /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time. */
   const pass = (text, x, y, ms = 4500) => { if (!text) return; bubbles = bubbles.filter((b) => Math.abs(b.x - x) > 200); bubbles.push({ text, x, y, t: ms }); rememberHeard(kino.storage, [text]); };
@@ -799,6 +821,14 @@ const play = (() => {
     else if (e.type === "bounce") for (let i = 0; i < 5; i++) fog.puff(e.x + (i - 2) * 22, e.y, { vx: (i - 2) * 60, vy: -40, size: 9, grow: 20, life: 450, color: "#d8c8b0" });
     else if (e.type === "crumble") fx.burst(e.x ?? sim.player.x, e.y ?? sim.player.y + 88, { count: 10, speed: [80, 260], life: [300, 600], size: [8, 14], gravity: 1800, colors: ["#b8653a", "#2f8f5b", "#ef4444"], fade: false });
     else if (e.type === "checkpoint") { sound.play("coin"); fx.burst(e.x, e.y, { count: 14, speed: [100, 300], life: [300, 700], size: [8, 14], colors: ["#ffffff", "#ffc53d"], gravity: 200 }); pass(t({ es: "¡Corte! Si te pasa algo, volvemos aquí.", en: "Cut! If anything happens, we come back here." }), rollo.x + 45, rollo.y, 2500); }
+    else if (e.type === "skateOn" && sim.chase && !sim.chase.done) { // the chase is armed by the skate: the line plays (the world waits), then the wall comes
+      if (!said.has("skate")) tell("skate"); else pass(t({ es: "¡Otra vez a la patineta! ¡Rápido!", en: "Back on the board! Quick!" }), rollo.x + 45, rollo.y, 2500);
+    }
+    else if (e.type === "bossArena") bossTalk();
+    else if (e.type === "bossHit") { sound.play("stomp"); const b = sim.boss; pass(e.hp === 2 ? t({ es: "¡Eso no me dolió!", en: "That didn't hurt!" }) : e.hp === 1 ? t({ es: "¡Ahora sí me enojaste!", en: "Now you've made me mad!" }) : "", b.x + b.w / 2, b.y - 20, 2500); }
+    else if (e.type === "bossDefeated") { sound.play("win"); fx.burst(sim.boss.x + sim.boss.w / 2, sim.boss.y + 80, { count: 40, speed: [150, 600], life: [500, 1200], size: [10, 20], colors: ["#b9b4c4", "#6d6878", "#ffffff", "#4f8a94"], gravity: 200 }); tell("bossDown"); }
+    else if (e.type === "climbStart") { if (!said.has("climb")) tell("climb"); else pass(t({ es: "¡Otra vez! ¡Arriba, arriba!", en: "Again! Up, up!" }), rollo.x + 45, rollo.y, 2500); }
+    else if (e.type === "climbFail") { sound.play("hurt"); flash = 300; pass(t({ es: "¡Nos alcanzó! De vuelta abajo…", en: "It caught us! Back down…" }), rollo.x + 45, rollo.y, 3000); }
     else if (e.type === "chaseStart") { sound.play("hurt"); pass(t({ es: "¡La estática nos persigue! ¡Corre y no pares!", en: "The static is after us! Run and don't stop!" }), rollo.x + 45, rollo.y, 3500); }
     else if (e.type === "chaseEnd") pass(t({ es: "¡La dejamos atrás! Uf.", en: "We left it behind! Phew." }), rollo.x + 45, rollo.y, 3000);
     else if (e.type === "hazardOn") sound.play(e.kind === "bolt" ? "hurt" : "bump");
@@ -875,7 +905,9 @@ const play = (() => {
         pass(t({ es: need === 1 ? "Falta 1 fotograma. ¡Sigue la flecha!" : `Faltan ${need} fotogramas. ¡Sigue la flecha!`, en: `${need} frame${need === 1 ? "" : "s"} to go. Follow the arrow!` }), rollo.x + 45, rollo.y, 3000);
       }
       // The camera looks up when he climbs high: the level is one screen tall, the roofs reach its top edge.
-      camY += (Math.min(0, Math.max(Math.min(-520, tower.y - 100), p.y - 330)) - camY) * Math.min(1, dt / 160); // up to the top of the tower
+      let toY = Math.min(0, Math.max(Math.min(-520, tower.y - 100), p.y - 330));
+      if (sim.climb?.active) toY = Math.min(toY, sim.climb.y - 744); // the rising static pushes the camera up: it stays at the bottom of the view
+      camY += (toY - camY) * Math.min(1, dt / 160); // up to the top of the tower
       // Rollo fills a pause with a movie fact; the static monsters whisper now and then.
       idleT = p.grounded && Math.abs(p.vx) < 10 && !box.open && !reading ? idleT + dt : 0;
       if (idleT > 7000) { idleT = -20000; pass(voices.rollo?.(), rollo.x + 45, rollo.y, 6000); }
@@ -953,6 +985,17 @@ const play = (() => {
         if (!vis({ x: x0 - 200, w: x1 - x0 + 400 })) continue;
         blit(thing.barrier, x0 - 180, 672 - 90); blit(thing.cone, x0 - 50, 672 - 64); blit(thing.cone, x1 + 6, 672 - 64); blit(thing.barrier, x1 + 40, 672 - 90);
       }
+      const B = sim.boss;
+      if (B && (B.state !== "gone" || clock - (B.goneAt ??= clock) < 900) && vis(B, 200)) { // the Matón, by state; dizzy stars when stunned
+        const pose = B.state === "walk" ? (Math.floor(clock / 180) % 2 ? thing.maton_walk0 : thing.maton_walk1) : B.state === "charge" || B.state === "windup" ? thing.maton_charge : B.state === "hurt" ? thing.maton_hurt : B.state === "gone" ? thing.maton_gone : thing.maton;
+        const bx = B.x + B.w / 2, by = B.y + B.h;
+        ctx.save(); ctx.translate(snap(bx), 0); if (B.dir > 0) ctx.scale(-1, 1); if (B.state === "gone") ctx.globalAlpha = Math.max(0, 1 - (clock - B.goneAt) / 900);
+        blit(pose, -110 + (B.state === "windup" ? Math.sin(clock / 30) * 6 : 0), by - 260); ctx.restore();
+        if (B.state === "stunned") for (let i = 0; i < 3; i++) { const a = clock / 260 + i * 2.1; drawText("✦", bx + Math.cos(a) * 70, by - 250 + Math.sin(a) * 18, 40, "center", "#ffe27a"); }
+      }
+      if (B?.arena?.locked) for (const wx of [B.arena.x0, B.arena.x1]) { ctx.globalAlpha = 0.8; blit(thing["staticWall" + (Math.floor(clock / 70) % 3)], wx - 150, cy - 48); ctx.globalAlpha = 1; }
+      const C = sim.climb;
+      if (C?.active) for (let x = Math.floor(cx / 600) * 600; x < cx + W; x += 600) blit(thing["staticFlood" + ((Math.floor(clock / 70) + x / 600) % 3)], x, C.y - 40); // the static flooding up the tower
       for (const c of sim.checkpoints ?? []) if (vis(c)) blit(c.on ? thing.checkpoint_on : thing.checkpoint, c.x + c.w / 2 - 45, c.y + c.h - 150);
       const ch = sim.chase;
       if (ch?.active) blit(thing["staticWall" + (Math.floor(clock / 70) % 3)], ch.x + ch.w / 2 - 150, cy - 48); // the wall chasing him, as tall as the view
@@ -1014,6 +1057,10 @@ const play = (() => {
       const lamps = MARTES_LANES.findIndex((l) => l.name === "props");
       for (const o of town.visible(lamps, cx - 200, cx + W + 200)) if (o.kind === "lamp50") light(o.x + o.w / 2 - cx, o.y + 94 - cy, 300, "#ffcf7a", 1.2);
       for (const b of bubbles) bubble(b.text, b.x - cx, b.y - cy);
+      if (B?.arena?.locked && B.state !== "intro") { // his health, top centre
+        drawText(MATON, W / 2, 120, 34, "center", "#ffffff");
+        for (let i = 0; i < B.maxHp; i++) blit(i < B.hp ? thing.chargePip : thing.chargePipOff, W / 2 - B.maxHp * 22 + i * 44, 136);
+      }
       const wall = sim.chase;
       if (wall?.active && wall.x + wall.w < cx) { // the wall is off screen behind him: a static band on the left edge, thicker as it gets closer
         const near = Math.max(0, 1 - (cx - wall.x - wall.w) / 900);
