@@ -72,6 +72,14 @@ Se usan arquetipos y situaciones, nunca nombres, caras, ropa característica, ve
 - **Si ClaudIA no responde,** se usan nuestras frases.
 - **Nunca nombres de la película original:** se le pide a la IA y además el juego descarta cualquier frase que los traiga.
 
+## Cada jugador vive su propia partida
+- **La cartelera es la de hoy:** cambia con el día.
+- **ClaudIA escribe frases nuevas cada partida,** y el juego recuerda lo que ya escuchaste para que no se repita.
+- **Gustos:** con el permiso de biblioteca, ClaudIA recomienda según lo que la persona ve en Kino. Kino solo lo entrega en el momento en que la persona toca algo, y nunca títulos para adultos ni datos de otros perfiles.
+- **Carteles de la película homenajeada:** fotos distintas de las galerías de KIMDb (respaldo: TMDB), descargadas al ancho exacto en que se ven, con su descripción para «Leer».
+- **Variación del nivel (por hacer):** cartas del cartero en lugares distintos, clima (lluvia, neblina, tormenta seca), fondo del pueblo y carteles distintos en cada partida.
+- **Memoria (por hacer):** Rollo recuerda lo que hiciste, por ejemplo el hueco donde caíste tres veces.
+
 ## Lo que se usa de Kino
 - **ClaudIA** (plugin `xuper-plugin/kino-plugin-claudia`): la cartelera del día, sus comentarios y sus recomendaciones en la taquilla.
 - **API KIMDb** (plugin `kinotvapp/kino-plugin-imdb-api`): las fichas de las películas de la cartelera.
