@@ -72,8 +72,8 @@
     },
     {
       "path": "game/homage.mjs",
-      "bytes": 2542,
-      "sha256": "45a0b5f7febba4f1726b623ac3b6d22a74d063e1bf3aee1a1ec72b240fafc189"
+      "bytes": 2664,
+      "sha256": "87fa478c7254fe8eec599841b54c9a4c89c84fd4c90d7162a7e808396e28696a"
     },
     {
       "path": "game/index.html",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 97131,
-      "sha256": "5848d32ae33395bac520a6cdb446790b32d31818f86ec3cbc59cf2918b751549"
+      "bytes": 99961,
+      "sha256": "140f2207ab8d04e31cfa28bcddd4a687e4ee0ded530b0aa04d928ca3cdd71a05"
     },
     {
       "path": "game/martes-art.mjs",

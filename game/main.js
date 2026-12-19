@@ -199,7 +199,7 @@ const BTN = () => {
   return {
     left: { x: L + 90, y: H - 130, r: 90, label: "◀" }, right: { x: L + 300, y: H - 130, r: 90, label: "▶" },
     jump: { x: R - 110, y: H - 140, r: 110, label: t({ es: "Saltar", en: "Jump" }) },
-    ...(manager.current === "play" && powers.rewind ? { rewind: { x: R - 330, y: H - 120, r: 86, label: "" } } : {}),
+    ...(manager.current === "play" ? { rewind: { x: R - 330, y: H - 120, r: 86, label: "" } } : {}), // shortcut: only level teaches Rewind; when a level teaches another power, gate this on the level's power
   };
 };
 const P = pointers({ target: canvas, toLogical });
@@ -217,6 +217,7 @@ const touchState = () => {
   return out;
 };
 let charges = 0; // the rewind charges the touch button shows (set by the film being played)
+let healCan = null; // a reused offscreen where the grey copy is masked to the un-healed zone
 const drawTouch = (s) => {
   if (!touchOn()) return;
   ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 6;
@@ -627,7 +628,6 @@ const cine = (() => {
   const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: style });
   const CLAUDIA = "ClaudIA", KINO = "Kino", ROLLO = "Rollo", STATIC = t({ es: "¿La Estática?", en: "The Static?" });
   let sim, floor, street, traffic, car, films, lines, posters, seen, stage, active, said, rollo, darkT, missing, clock, detail = -1;
-  let buzz = false; // Rollo heard the Static coming: its hiss until the chase takes over
   const plugins = () => globalThis.kino?.plugins;
 
   async function posterBitmaps(url) { // the real poster, shrunk to the pixel grid: the wall's size and the sign's
@@ -781,6 +781,11 @@ const cine = (() => {
 // martes-parts.mjs), rides what moves, and the town is grey until he finds the 5 frames. The plot is scripted; ClaudIA seasons
 // the neighbours' lines (charlas.mjs), and the posters on the walls show the film it pays homage to (homage.mjs).
 const HOMAGE = { q: "Back to the Future", year: 1985, tmdb: 105 }; // what the level winks at: only to fetch its pictures and facts
+// Our own blurb for the parody, by archetype only (no name, line or image of the original): what the reading signs tell about the film.
+const MARTES_SYNOPSIS = {
+  es: "Un pueblo de los cincuenta quedó atrapado en un martes que no termina: el reloj de la torre se detuvo y el tiempo con él. Dicen que un aprendiz curioso y un viejo relojero intentan darle cuerda para que al fin llegue el miércoles. Pero la Estática se alimenta del final olvidado, y cada rayo de la tormenta es su última oportunidad.",
+  en: "A 1950s town got stuck in a Tuesday that never ends: the clock-tower froze, and time with it. They say a curious apprentice and an old clockmaker are trying to wind it back so Wednesday can finally come. But the Static feeds on the forgotten ending, and every bolt of the storm is their last chance.",
+};
 const play = (() => {
   const objs = (type) => map.objects.filter((o) => o.type === type);
   const buildings = objs("building").map((o) => ({ kind: o.properties.kind, ...buildingOf(o), x: o.x, y: o.y }));
@@ -824,7 +829,7 @@ const play = (() => {
     power: [[ROLLO, "Rebobinar: retrocedes 3 segundos. Y si caes o te golpean, rebobina solo mientras tengas carga. Cada 10 latas, una carga más.", "Rewind: you go back 3 seconds. And if you fall or get hit, it rewinds by itself while you have charge. Every 10 reels, one more charge."],
       [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
   };
-  let gateNag = 0, camY = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, homage = null;
+  let gateNag = 0, camY = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, healX, healTarget, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, buzz = false, homage = null;
   const fog = smoke({ max: 220 }), WIND = 70, VENTS = Array.from({ length: Math.floor(map.width / 2900) }, (_, i) => 1700 + i * 2900); // steam from the drains, all along the street
   // The Matón: a short talk before the fight, where the player picks Kino's answer; on a retry, just a taunt.
   const bossTalk = () => {
@@ -873,7 +878,7 @@ const play = (() => {
     const SFX = { frame: "coin", charge: "coin", bounce: "jump", rewindStart: "bump", jump: "jump", coin: "coin", stomp: "stomp", bump: "bump", break: "break", hurt: "hurt", win: "win", over: "over" };
     if (SFX[e.type]) sound.play(SFX[e.type]); // events with their own sound below (checkpoint, chase, hazards) play it there
     if (e.type === "coin") pops.push({ x: e.x, y: e.y, t: 0 });
-    else if (e.type === "frame") { fx.burst(e.x, e.y, { count: 16, speed: [120, 420], life: [400, 800], size: [10, 18], colors: ["#ffd23f", "#ffffff", "#ef4444"], gravity: 300 }); if (e.count === 1) tell("frame1"); if (e.count === 4) tell("frame4"); }
+    else if (e.type === "frame") { fx.burst(e.x, e.y, { count: 16, speed: [120, 420], life: [400, 800], size: [10, 18], colors: ["#ffd23f", "#ffffff", "#ef4444"], gravity: 300 }); healTarget = Math.max(healTarget, e.x + 700); if (e.count === 1) tell("frame1"); if (e.count === 4) tell("frame4"); } // each frame heals the town up to where it was found
     else if (e.type === "gateOpen") tell("gateOpen");
     else if (e.type === "talk") { tell(e.line); if (e.line === "gate" && sim.frames < sim.framesTotal) tell("gateShut"); }
     else if (e.type === "npc") { const n = sim.npcs.find((x) => x.line === e.line); pass(voices[e.line]?.(), n.x + n.w / 2, n.y); }
@@ -915,17 +920,21 @@ const play = (() => {
     const pic = p.big || p.img, pw = pic?.lw ?? 360, ph = pic?.lh ?? 540, px = x0 + 70, py = y0 + (h - ph) / 2;
     if (pic) ctx.drawImage(pic, snap(px), snap(py), pw, ph); else blit(p.fake, px, py);
     const tx = px + pw + 60, tw = x0 + W - tx - 70;
-    let y = y0 + 110;
-    drawText(t({ es: "Dato de cine", en: "Movie fact" }), tx, y, 50, "left", "#ffc53d"); y += 70;
-    ctx.font = "bold 32px sans-serif";
-    for (const l of [p.pic?.caption, p.fact].filter(Boolean).flatMap((s) => [...wrapLines(s, tw), ""]).slice(0, 9)) { if (l) drawText(l, tx, y, 32, "left", "#ffffff"); y += l ? 44 : 22; }
+    let y = y0 + 96;
+    drawText(t({ es: "La película", en: "The film" }), tx, y, 44, "left", "#ffc53d"); y += 58;
+    ctx.font = "bold 30px sans-serif";
+    for (const l of wrapLines(t(MARTES_SYNOPSIS), tw).slice(0, 7)) { drawText(l, tx, y, 30, "left", "#ffffff"); y += 40; }
+    y += 20;
+    drawText(t({ es: "Dato de cine", en: "Movie fact" }), tx, y, 44, "left", "#ffc53d"); y += 58;
+    ctx.font = "bold 30px sans-serif";
+    for (const l of [p.pic?.caption, p.fact].filter(Boolean).flatMap((s) => [...wrapLines(s, tw), ""]).slice(0, 4)) { if (l) drawText(l, tx, y, 30, "left", "#ffffff"); y += l ? 40 : 18; }
     drawText(t({ es: "Toca para cerrar", en: "Tap to close" }), x0 + W - 70, y0 + h - 50, 26, "right", "#8f86a8");
   }
   return {
     async enter() {
       sim?.dispose(); camY = 0;
-      sim = createSim(map, { viewW: view.viewW, parts: partsOf, powers: { rewind: !!powers.rewind, rewindCharges: 3 } }); box.close();
-      prevJump = true; prevRewind = false; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; nextBolt = 4000; finale = null; hands = 0; color = 0;
+      sim = createSim(map, { viewW: view.viewW, parts: partsOf, powers: { rewind: true, rewindCharges: 3 } }); box.close(); // «Regreso al Martes» is the film that teaches Rewind: you have it all through the level
+      prevJump = true; prevRewind = false; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; nextBolt = 4000; finale = null; hands = 0; color = 0; healX = healTarget = sim.player.x - view.viewW; // the whole town starts grey, ahead and behind
       bubbles = []; idleT = 0; nextWhisper = 6000; reading = null;
       weather = { rain: 0.5 + Math.random() * 0.8, wind: (Math.random() - 0.3) * 160 }; // every game its own storm
       rollo = { x: sim.player.x - 120, y: sim.player.y - 80 }; wasGround = true;
@@ -960,6 +969,7 @@ const play = (() => {
       fx.update(dt);
       const p = sim.player, want = sim.framesTotal ? sim.frames / sim.framesTotal : 1;
       color += (want - color) * Math.min(1, dt / 400);
+      healX += (healTarget - healX) * Math.min(1, dt / 600); // the colour sweeps up to the newest frame
       rollo.x += (p.x + p.w / 2 - p.facing * 110 - 45 - rollo.x) * Math.min(1, dt / 220);
       rollo.y += (p.y - 70 + Math.sin(clock / 260) * 10 - rollo.y) * Math.min(1, dt / 220);
       flash = Math.max(0, flash - dt);
@@ -990,7 +1000,7 @@ const play = (() => {
       if ((nextBolt -= dt) <= 0) { flash = 160; boltX = sim.cam.x + 200 + Math.random() * (view.viewW - 400); nextBolt = 7000 - sim.frames * 900 + Math.random() * 4000; }
       if (sim.state === "won" && !finale) theEnd().catch(() => {});
       if (finale) {
-        finale.t += dt; color = 1;
+        finale.t += dt; color = 1; healTarget = map.width + 8000; // the ending heals the whole town, tower and all
         if (finale.t > 400 && finale.t < 1400) flash = Math.max(flash, finale.t < 700 ? 200 : 0);
         hands = Math.min(1, Math.max(0, (finale.t - 1600) / 1800));
         if (finale.t > 3600 && finale.done) { finale.done(); finale.done = null; }
@@ -1013,10 +1023,24 @@ const play = (() => {
       });
       // A night haze over the far town, grey until the frames come back.
       ctx.fillStyle = "rgba(16,14,40,0.42)"; ctx.fillRect(0, 0, W + 4, H);
-      if (color < 0.99) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = `grayscale(${(0.92 * (1 - color)).toFixed(2)})`; ctx.drawImage(canvas, 0, 0); ctx.restore(); }
-      // The town he climbs: half grey while the Static wins, with a thin light on every edge he can stand on.
-      if (color < 0.99) ctx.filter = `grayscale(${(0.55 * (1 - color)).toFixed(2)})`;
-      for (const b of buildings) if (vis(b)) blit(b, b.x - cx, b.y - cy); // the clock tower is one of them: he climbs it
+      // The colour the Static ate comes back by zone: a grey copy shown only right of the healing frontier, with a soft edge.
+      const scale = canvas.width / W, hx = (healX - cx) * scale, FW = 240; // frontier and feather, in canvas pixels
+      if (hx < canvas.width) {
+        if (!healCan || healCan.width !== canvas.width || healCan.height !== canvas.height) { healCan = document.createElement("canvas"); healCan.width = canvas.width; healCan.height = canvas.height; }
+        const g = healCan.getContext("2d");
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+        g.filter = "grayscale(0.92)"; g.clearRect(0, 0, healCan.width, healCan.height); g.drawImage(canvas, 0, 0); g.filter = "none";
+        const grad = g.createLinearGradient(hx, 0, hx + FW, 0); grad.addColorStop(0, "rgba(0,0,0,0)"); grad.addColorStop(1, "rgba(0,0,0,1)"); // keep only the grey, fading in to the right
+        g.globalCompositeOperation = "destination-in"; g.fillStyle = grad; g.fillRect(0, 0, healCan.width, healCan.height); g.globalCompositeOperation = "source-over";
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(healCan, 0, 0); ctx.restore();
+      }
+      // The town he climbs heals building by building as the frontier passes each one.
+      for (const b of buildings) if (vis(b)) {
+        const c = Math.min(1, Math.max(0, (healX - (b.x + b.w / 2)) / 600 + 0.5));
+        ctx.filter = c > 0.98 ? "none" : `grayscale(${(0.55 * (1 - c)).toFixed(2)})`;
+        blit(b, b.x - cx, b.y - cy); // the clock tower is one of them: he climbs it
+      }
+      ctx.filter = "none";
       // The clock's hands: stuck at a quarter to four until the finale turns them to midnight, Wednesday.
       ctx.save(); ctx.translate(snap(CLOCK.x - cx), snap(CLOCK.y - cy)); ctx.fillStyle = INK;
       for (const [len, turns, width] of [[48, 0.62 + hands * 1.38, 10], [66, -0.25 + hands * 1.25 * 12, 7]]) { ctx.save(); ctx.rotate(turns * Math.PI * 2); ctx.fillRect(-width / 2, -len, width, len); ctx.restore(); }
