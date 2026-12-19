@@ -7,6 +7,7 @@ import { BOOTH, CINE, POSTER, SLOTS } from "./cine-art.mjs";
 import { MARTES, MARTES_LANES, paintStorm } from "./martes-art.mjs";
 import { CHARACTERS } from "./characters-art.mjs";
 import { POSTERS } from "./posters-art.mjs";
+import { TRAPS_ART } from "./traps-art.mjs";
 import { DOOR_SIGN, DVD_COVER, POSTER_TEXT, SHELF_BAND, SHELF_SLOTS, TITLE_ART, TV_KNOBS, TV_SCREEN } from "./title-art.mjs";
 import { LEVELS, levelStates, loadProgress, saveProgress, say } from "./levels.mjs";
 import { buildingOf, partsOf } from "./martes-parts.mjs";
@@ -57,7 +58,7 @@ const glow = postfx(canvas, { effects: ["lights", "bloom", "vignette"], layout: 
 if (glow.canvas) glow.canvas.style.imageRendering = "pixelated";
 
 // --- Painting: every thing is painted once, pixel by pixel, into a bitmap, and let go when a frame goes by without it ---
-const ART = { ...KINDS, ...MARTES, ...LEVEL_ART, ...CINE, ...CHARACTERS, ...POSTERS, ...TITLE_ART };
+const ART = { ...KINDS, ...MARTES, ...LEVEL_ART, ...CINE, ...CHARACTERS, ...POSTERS, ...TITLE_ART, ...TRAPS_ART };
 const easel = new OffscreenCanvas(1, 1), ec = easel.getContext("2d", { willReadFrequently: true });
 const paint = (w, h, draw) => { easel.width = w; easel.height = h; draw(ec); return easel.transferToImageBitmap(); }; // in pixels
 const painted = new Set();
@@ -69,7 +70,7 @@ function ensure(o) {
   o.seen = frame;
 }
 const blit = (o, x, y) => { ensure(o); ctx.drawImage(o.img, snap(x), snap(y), o.img.width / view.art, o.img.height / view.art); };
-const thing = Object.fromEntries(Object.entries({ ...LEVEL_ART, ...CHARACTERS, ...POSTERS }).map(([kind, { w, h }]) => [kind, { kind, w, h }]));
+const thing = Object.fromEntries(Object.entries({ ...LEVEL_ART, ...CHARACTERS, ...POSTERS, ...TRAPS_ART }).map(([kind, { w, h }]) => [kind, { kind, w, h }]));
 const COINS = [thing.coin0, thing.coin1, thing.coin2, thing.coin3];
 let sky = null;
 function drawSky() {
@@ -725,6 +726,9 @@ const play = (() => {
   const TOWER_X = 14800;
   const objs = (type) => map.objects.filter((o) => o.type === type);
   const buildings = objs("building").map((o) => ({ kind: o.properties.kind, ...buildingOf(o), x: o.x, y: o.y }));
+  // The street's trenches: the columns where the ground has a hole (road works), found once from the map.
+  const trenches = [];
+  for (let c = 0; c < map.cols; c++) if (!map.tileAt("ground", c, 7)) { const last = trenches.at(-1); if (last && last.c1 === c - 1) last.c1 = c; else trenches.push({ c0: c, c1: c }); }
   const tower = buildings.find((b) => b.kind === "clocktower"), CLOCK = { x: tower.x + 300, y: tower.y + 370 }; // its clock face (LEVEL_ART.clocktower)
   const NPC_ART = { vendor: "vendor", mailman: "mailman", flyer: "flyergirl" };
   const decor = objs("decor").map((o) => ({ o, t: thing[o.properties.kind] || { kind: o.properties.kind, ...ART[o.properties.kind] } })).filter((d) => d.t?.w);
@@ -794,6 +798,9 @@ const play = (() => {
     else if (e.type === "npc") { const n = sim.npcs.find((x) => x.line === e.line); pass(voices[e.line]?.(), n.x + n.w / 2, n.y); }
     else if (e.type === "bounce") for (let i = 0; i < 5; i++) fog.puff(e.x + (i - 2) * 22, e.y, { vx: (i - 2) * 60, vy: -40, size: 9, grow: 20, life: 450, color: "#d8c8b0" });
     else if (e.type === "crumble") fx.burst(e.x ?? sim.player.x, e.y ?? sim.player.y + 88, { count: 10, speed: [80, 260], life: [300, 600], size: [8, 14], gravity: 1800, colors: ["#b8653a", "#2f8f5b", "#ef4444"], fade: false });
+    else if (e.type === "hazardOn") sound.play(e.kind === "bolt" ? "hurt" : "bump");
+    else if (e.type === "rewindStart" && e.auto && !said.has("saved")) { said.add("saved"); pass(t({ es: "¡Uf! Te rebobiné justo a tiempo.", en: "Phew! I rewound you just in time." }), rollo.x + 45, rollo.y, 3500); }
+    else if (e.type === "hurt" && e.fall && !sim.rewind.enabled && !said.has("fell")) { said.add("fell"); pass(t({ es: "¡Cuidado con las caídas: una pantalla no rebota!", en: "Mind the falls: a screen doesn't bounce!" }), rollo.x + 45, rollo.y, 3500); }
     else if (e.type === "charge") pass(t({ es: `¡Una carga más para rebobinar! (${e.charges})`, en: `One more rewind charge! (${e.charges})` }), rollo.x + 45, rollo.y, 2500);
     else if (e.type === "stomp") fx.burst(e.x, e.y, { count: 8, speed: [120, 320], life: [250, 450], size: [10, 18], colors: ["#fff", "#cfd8dc"], shape: "circle" });
   };
@@ -938,6 +945,24 @@ const play = (() => {
         if (m.type === "sag") ctx.drawImage((ensure(a), a.img), snap(m.x), snap(m.y), m.w, a.h); else blit(a, m.x - look[1] + shake + (m.type === "truck" ? 0 : (m.w - (a.platform?.w ?? m.w)) / 2), m.y - look[2]);
       }
       for (const e of sim.enemies) if (!e.dead && vis(e)) blit(e.flat > 0 ? thing.enemyFlat : thing.enemy, e.x + e.w / 2 - 48, e.y + e.h - 96);
+      for (const tr of trenches) { // road works: cones and a barrier at both edges of a hole in the street
+        const x0 = tr.c0 * 96, x1 = (tr.c1 + 1) * 96;
+        if (!vis({ x: x0 - 200, w: x1 - x0 + 400 })) continue;
+        blit(thing.barrier, x0 - 180, 672 - 90); blit(thing.cone, x0 - 50, 672 - 64); blit(thing.cone, x1 + 6, 672 - 64); blit(thing.barrier, x1 + 40, 672 - 90);
+      }
+      for (const z of sim.hazards ?? []) {
+        if (!vis(z, 300)) continue;
+        if (z.kind === "spark") {
+          blit(thing.cable, z.x - 200, z.y + z.h - 120); blit(thing.puddle, z.x, z.y);
+          if (z.active || (z.warn && Math.floor(clock / 90) % 2 === 0)) { // arcs of electricity: a few jagged lines, new every frame
+            ctx.fillStyle = z.active ? "#bfefff" : "#ffe27a";
+            for (let i = 0; i < (z.active ? 7 : 2); i++) { let x = z.x + 10 + Math.random() * (z.w - 20), y = z.y + z.h - 4; for (let k = 0; k < 6; k++) { ctx.fillRect(snap(x), snap(y), 2 / view.art, 2 / view.art); x += (Math.random() - 0.5) * 24; y -= 10 + Math.random() * 12; } }
+          }
+        } else if (z.kind === "bolt") {
+          if (z.warn && Math.floor(clock / 120) % 2 === 0) { drawText("!", z.x + z.w / 2, z.y + 80, 90, "center", "#ffe27a"); ctx.fillStyle = "rgba(255,240,180,0.25)"; ctx.fillRect(snap(z.x), snap(z.y), z.w, z.h); }
+          if (z.active) blit(thing.bolt, z.x + z.w / 2 - 60, z.y + z.h - 700);
+        }
+      }
       if (sim.goal) blit(thing.goal, sim.goal.x + sim.goal.w / 2 - 72, sim.goal.y + sim.goal.h - 384);
       ctx.restore();
       // Once the gate is open, the way up is shown: the rod beats with light and an arrow bounces over the tower's basket.
@@ -978,6 +1003,7 @@ const play = (() => {
       light(P0.x + P0.w / 2 - cx, P0.y - 30 - cy, 220, "#9fc4ff", 0.55);
       light(rollo.x + 45 - cx, rollo.y + 45 - cy, 150, "#ffd98a", 0.8);
       for (const f of sim.frameList) if (!f.got && vis(f)) light(f.x + 32 - cx, f.y + 32 - cy, 170, "#ffc53d");
+      for (const z of sim.hazards ?? []) if (z.active && vis(z)) light(z.x + z.w / 2 - cx, z.y + z.h / 2 - cy, z.kind === "bolt" ? 420 : 220, z.kind === "bolt" ? "#fff6d0" : "#8fd8ff", z.kind === "bolt" ? 1.6 : 1.1);
       if (!sim.gate && sim.goal && vis(sim.goal, 400)) light(sim.goal.x + 48 - cx, sim.goal.y + 60 - cy, 260 + 80 * Math.sin(clock / 220), "#ffe27a", 1.3); // the rod calls
       const lamps = MARTES_LANES.findIndex((l) => l.name === "props");
       for (const o of town.visible(lamps, cx - 200, cx + W + 200)) if (o.kind === "lamp50") light(o.x + o.w / 2 - cx, o.y + 94 - cy, 300, "#ffcf7a", 1.2);

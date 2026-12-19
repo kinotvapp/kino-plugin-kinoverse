@@ -1,0 +1,37 @@
+// The traps of level 1, painted with the pixel pen: road-works cones and a barrier by the trenches, and the fallen cable of an
+// electric puddle. The puddle's sparks and the bolts are drawn live by the page.
+import { INK, shade } from "./pixel-pen.mjs";
+
+const ORANGE = "#ff7a2f", WHITE = "#f3e9dc", RED = "#d23a3a";
+export const TRAPS_ART = {
+  cone: {
+    w: 44, h: 64,
+    paint(p) {
+      p.volume(p.poly([[16, 4], [28, 4], [40, 54], [4, 54]], ORANGE), ORANGE, 3);
+      p.box(10, 22, 24, 8, WHITE, 0, 0); p.box(7, 38, 30, 8, WHITE, 0, 0);
+      p.box(0, 52, 44, 12, shade(ORANGE, 0.7), 2);
+    },
+  },
+  barrier: {
+    w: 170, h: 90,
+    paint(p) {
+      for (const x of [18, 140]) { p.line([[x, 30], [x - 12, 88]], INK, 6); p.line([[x, 30], [x + 12, 88]], INK, 6); }
+      const s = p.box(0, 6, 170, 30, WHITE, 3);
+      p.rows(s, (a, b, y, j) => { for (let x = a; x < b; x++) if (Math.floor((x - j) / 8) % 2 === 0) p.rect(x, y, 1, 1, RED); });
+      p.oval(76, 0, 18, 14, "#ffcf4a", 3);
+    },
+  },
+  cable: {
+    w: 220, h: 120,
+    paint(p) {
+      p.volume(p.box(0, 0, 18, 120, "#5a4a3a"), "#5a4a3a", 2); // a broken pole stump
+      p.box(-4, 0, 26, 8, "#3a2a20", 2);
+      p.line([[14, 10], [60, 40], [110, 86], [170, 106], [216, 104]], INK, 6);
+      p.line([[14, 10], [60, 40], [110, 86], [170, 106], [216, 104]], "#3a3f4d", 3);
+    },
+  },
+  puddle: {
+    w: 160, h: 24,
+    paint(p) { p.oval(0, 4, 160, 20, "#2a3a5a", 3); p.oval(20, 8, 70, 6, "#4a6a9a", 0); },
+  },
+};
