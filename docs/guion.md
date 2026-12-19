@@ -28,6 +28,10 @@
 *Fachada del cine, con los afiches de las películas que de verdad están en cartelera hoy. Al pararse frente a uno se abre su ficha: título, año, calificación y avance para leer.*
 
 > **KINO:** (frente a un afiche) Mmm, esta se ve buena.
+>
+> **CLAUDIA:** (por el parlante, sola, sin que nadie le pregunte) *comenta en vivo el afiche que Kino está mirando*
+
+*Frases escritas por si ClaudIA no contesta:* «Esa la vi tres veces. La tercera, despierta.» / «Lleva pañuelos. O palomitas. O las dos.» / «Buena elección. El final no te lo cuento.»
 
 *Cuando ha leído al menos uno, se ilumina la taquilla.*
 
@@ -128,9 +132,16 @@
 ## Qué es fijo y qué está vivo
 
 - **Fijo:** toda la historia. Está escrita y funciona sin internet.
-- **Vivo, la cartelera:** los títulos y afiches del día. Sin internet se muestran tres afiches inventados.
-- **Vivo, ClaudIA:** recomienda y contesta sobre la cartelera. Solo habla cuando la persona toca una opción (regla de Kino) y, si no responde, usa frases ya escritas.
+- **Vivo, la cartelera:** la lista del día sale de TMDB a través de Kino; la ficha, la nota y el tráiler, de KIMDb. Sin internet se muestran tres afiches inventados.
+- **Vivo, ClaudIA:** comenta y recomienda cuando la historia quiere, sin que la persona toque nada. Las respuestas se piden antes, mientras Kino se acerca al cine, para que no haya espera. Si no llegan, usa las frases escritas.
 - **Películas de los niveles:** inventadas por nosotros. Evocan un género o una época, sin nombres, personajes, música ni autos de películas reales.
+
+## De dónde salen los datos
+
+- **API KIMDb** (`kinotvapp/kino-plugin-imdb-api`): puerta `imdb`, con `title`, `trailer`, `images`, `cast`, `fromTmdb` y más. Sin ajustes ni llaves. La usan en `bundles` Latino, MegaVideo, TeleLatino y otros. No trae una lista de «hoy en cines»: por eso la lista sale de TMDB.
+- **ClaudIA** (`xuper-plugin/kino-plugin-claudia`): puerta `ai`, con `ask`, `askJson` y `recommend`. Cada llamada tiene 10 s como máximo. Ya la usa Archive Audio.
+- Los dos van en `bundles` y `consumes` del juego: se instalan con él, en la misma pantalla.
+- La regla del toque es de `kino.ai` (la IA propia de Kino), no de la puerta de ClaudIA.
 
 ## Otras películas posibles
 
