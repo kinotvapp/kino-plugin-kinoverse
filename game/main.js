@@ -736,12 +736,17 @@ const play = (() => {
     intro: [[ROLLO, "Bienvenido a «Regreso al Martes». El héroe iba a volver a su época, pero la Estática borró el final.", "Welcome to «Back to Tuesday». The hero was about to go back to his time, but the Static erased the ending."],
       [KINO, "¿Y sin final qué pasa?", "And with no ending, what happens?"], [ROLLO, "Que el martes no se acaba nunca. Imagínate: ni viernes.", "Tuesday never ends. Imagine: no Friday, ever."],
       [ROLLO, "Aquí se sube por los edificios: toldos, balcones, escaleras de incendio. Busca los 5 fotogramas y ve a la torre del reloj.", "Here you climb the buildings: awnings, balconies, fire escapes. Find the 5 frames and head for the clock tower."]],
-    frame1: [[ROLLO, "¡Eso! Mira, volvió el color.", "That's it! Look, the colour is back."]],
+    frame1: [[ROLLO, "¡Eso! Mira, volvió el color.", "That's it! Look, the colour is back."],
+      [ROLLO, "Lleva la cuenta arriba: hacen falta los 5 fotogramas para abrir el camino a la torre.", "Keep count up there: all 5 frames are needed to open the way to the tower."]],
     frame4: [[ROLLO, "Falta uno. Está arriba. Siempre está arriba.", "One to go. It's up there. It's always up there."]],
     gateOpen: [[ROLLO, "¡Los cinco! La Estática ya no puede tapar el camino.", "All five! The Static can't block the way any more."],
       [ROLLO, "La torre del reloj está al final de la calle. Hay que subir hasta el techo, donde brilla el pararrayos.", "The clock tower is at the end of the street. We must climb to the roof, where the lightning rod shines."]],
     gate: [[STATIC, "Los finales se olvidan. Déjalo en gris.", "Endings are forgotten. Leave it grey."]],
-    gateShut: [[ROLLO, "Sin los cinco fotogramas no pasamos.", "We can't get through without all five frames."]],
+    gateShut: () => {
+      const got = sim.frames, need = sim.framesTotal - sim.frames;
+      return [[ROLLO, `Esta pared solo se abre con los ${sim.framesTotal} fotogramas. Tienes ${got}: ${need === 1 ? "te falta 1" : `te faltan ${need}`}.`, `This wall only opens with all ${sim.framesTotal} frames. You have ${got}: ${need} to go.`],
+        [ROLLO, "Brillan en dorado. Sigue la flecha del borde de la pantalla: te lleva al más cercano.", "They shine gold. Follow the arrow at the edge of the screen: it leads to the nearest one."]];
+    },
     tower: [[ROLLO, "¡El rayo necesita un pararrayos! ¡Algo alto, de metal, con puntas!", "The lightning needs a lightning rod! Something tall, metal, with spikes!"], [KINO, "Ay, no.", "Oh, no."],
       [ROLLO, "¡Súbete a la canasta! ¡Arriba, hasta el techo de la torre!", "Get on the basket! Up, all the way to the tower's roof!"]],
     end: [[VENDOR, "¿Miércoles? ¡MIÉRCOLES! ¡No preparé nada para el miércoles!", "Wednesday? WEDNESDAY! I didn't bake anything for Wednesday!"],
@@ -749,9 +754,9 @@ const play = (() => {
     power: [[ROLLO, "Rebobinar: retrocedes 3 segundos. Y si caes o te golpean, rebobina solo mientras tengas carga. Cada 10 latas, una carga más.", "Rewind: you go back 3 seconds. And if you fall or get hit, it rewinds by itself while you have charge. Every 10 reels, one more charge."],
       [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
   };
-  let camY = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, homage = null;
+  let gateNag = 0, camY = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, homage = null;
   const fog = smoke({ max: 220 }), WIND = 70, VENTS = [1700, 4300, 7600, 10400, 13100];
-  const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en] of LINES[id]) await box.say(who, t({ es, en })); }); return talking; };
+  const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en] of (typeof LINES[id] === "function" ? LINES[id]() : LINES[id])) await box.say(who, t({ es, en })); }); return talking; };
   /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time. */
   const pass = (text, x, y, ms = 4500) => { if (!text) return; bubbles = bubbles.filter((b) => Math.abs(b.x - x) > 200); bubbles.push({ text, x, y, t: ms }); rememberHeard(kino.storage, [text]); };
   let storm = null;
@@ -852,6 +857,12 @@ const play = (() => {
       rollo.x += (p.x + p.w / 2 - p.facing * 110 - 45 - rollo.x) * Math.min(1, dt / 220);
       rollo.y += (p.y - 70 + Math.sin(clock / 260) * 10 - rollo.y) * Math.min(1, dt / 220);
       flash = Math.max(0, flash - dt);
+      // Bumping into the closed gate again: a reminder in passing, not a stop.
+      gateNag = Math.max(0, gateNag - dt);
+      if (sim.gate && said.has("gate") && !gateNag && Math.abs(p.x + p.w - sim.gate.x) < 40 && p.grounded) {
+        gateNag = 7000; const need = sim.framesTotal - sim.frames;
+        pass(t({ es: need === 1 ? "Falta 1 fotograma. ¡Sigue la flecha!" : `Faltan ${need} fotogramas. ¡Sigue la flecha!`, en: `${need} frame${need === 1 ? "" : "s"} to go. Follow the arrow!` }), rollo.x + 45, rollo.y, 3000);
+      }
       // The camera looks up when he climbs high: the level is one screen tall, the roofs reach its top edge.
       camY += (Math.min(0, Math.max(-520, p.y - 330)) - camY) * Math.min(1, dt / 160);
       // Rollo fills a pause with a movie fact; the static monsters whisper now and then.
@@ -913,7 +924,11 @@ const play = (() => {
         ctx.fillStyle = INK; ctx.fillRect(snap(x - 8), snap(y - 8), 136, 196); ctx.fillStyle = "#ffc53d"; ctx.fillRect(snap(x - 4), snap(y - 4), 128, 188);
         if (p.img) ctx.drawImage(p.img, snap(x), snap(y), 120, 180); else blit(p.fake, x, y);
       }
-      if (sim.gate && vis(sim.gate)) blit(gates[Math.floor(clock / 90) % gates.length], sim.gate.x, sim.gate.y);
+      if (sim.gate && vis(sim.gate)) {
+        blit(gates[Math.floor(clock / 90) % gates.length], sim.gate.x, sim.gate.y);
+        blit(thing.frame, sim.gate.x + 16, sim.gate.y + 60);
+        drawText(`${sim.frames}/${sim.framesTotal}`, sim.gate.x + 48, sim.gate.y + 190, 52, "center", "#ffc53d"); // the lock: frames found of the needed ones
+      }
       for (const n of sim.npcs) if (vis(n)) { const a = thing[NPC_ART[n.line]] || thing.vendor; blit(a, n.x + (n.w - a.w) / 2, n.y + n.h - a.h); }
       for (const m of sim.movers) {
         const look = MOVER[m.type];
@@ -964,6 +979,14 @@ const play = (() => {
       const lamps = MARTES_LANES.findIndex((l) => l.name === "props");
       for (const o of town.visible(lamps, cx - 200, cx + W + 200)) if (o.kind === "lamp50") light(o.x + o.w / 2 - cx, o.y + 94 - cy, 300, "#ffcf7a", 1.2);
       for (const b of bubbles) bubble(b.text, b.x - cx, b.y - cy);
+      if (sim.gate && said.has("gate") && !finale) {
+        const missing = sim.frameList.filter((f) => !f.got), f = missing.sort((a, b) => Math.abs(a.x - P0.x) - Math.abs(b.x - P0.x))[0];
+        if (f && !vis(f, -40)) {
+          const left = f.x < cx, ax = left ? pad("left") + 60 : W - pad("right") - 60, ay = Math.max(220, Math.min(560, f.y - cy)), bob = Math.sin(clock / 160) * 10;
+          blit(thing.frame, ax - 32 + (left ? bob : -bob), ay - 90);
+          drawText(left ? "◀" : "▶", ax + (left ? bob : -bob), ay + 30, 70, "center", "#ffe27a");
+        }
+      }
       const near = posters.find((p) => Math.abs(p.o.x + 60 - (P0.x + P0.w / 2)) < 110 && P0.y + P0.h > p.o.y && P0.y < p.o.y + 260);
       if (near && !reading && !box.open) bubble(t({ es: "Toca para leer", en: "Tap to read" }), near.o.x + 60 - cx, near.o.y - 10 - cy);
       // HUD: the photo fades with the lives, the frames, the reels, the time, the rewind charges.
