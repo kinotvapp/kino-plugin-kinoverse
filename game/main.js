@@ -6,6 +6,8 @@ import { LEVEL_ART } from "./level-art.mjs";
 import { BOOTH, CINE, POSTER, SLOTS } from "./cine-art.mjs";
 import { MARTES, MARTES_LANES, paintStorm } from "./martes-art.mjs";
 import { comments, loadCartelera, recommend } from "./cartelera.mjs";
+import { smoke } from "./smoke.mjs";
+import { postfx } from "./kit/postfx.mjs";
 import { KINDS, paintSky } from "./street-art.mjs";
 import { createStreet, createTraffic, FLOOR, LANES, rng } from "./street.mjs";
 import { autoRun, createSim, encodeScore, decodeScore, TUNING } from "./sim.mjs";
@@ -38,6 +40,11 @@ kino.device.onChange?.(applyDevice);
 /** A logical coordinate on the pixel grid. */
 const snap = (v) => Math.round(v * view.art) / view.art;
 const toLogical = (x, y) => ({ x: (x * view.dpr) / view.scale, y: (y * view.dpr) / view.scale });
+
+// Night lights for the films (WebGL, opt-in): a dark ambient with up to 8 coloured lights, bloom on what shines, a vignette.
+// The canvas is small, so uploading it each frame is cheap. Without WebGL it is a no-op and the plain canvas shows.
+const glow = postfx(canvas, { effects: ["lights", "bloom", "vignette"], layout: { get scale() { return view.art; } }, bloom: { threshold: 0.82, intensity: 0.55, radius: 2 }, vignette: { strength: 0.35 } });
+if (glow.canvas) glow.canvas.style.imageRendering = "pixelated";
 
 // --- Painting: every thing is painted once, pixel by pixel, into a bitmap, and let go when a frame goes by without it ---
 const ART = { ...KINDS, ...MARTES, ...LEVEL_ART, ...CINE };
@@ -537,7 +544,8 @@ const play = (() => {
     end: [[VENDOR, "¿Miércoles? ¡MIÉRCOLES! ¡No preparé nada para el miércoles!", "Wednesday? WEDNESDAY! I didn't bake anything for Wednesday!"],
       [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
   };
-  let sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, vendorT, color;
+  let sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, vendorT, color, wasGround;
+  const fog = smoke({ max: 220 }), WIND = 70, VENTS = [1700, 4300, 7600, 10400, 13100]; // manholes along the street
   const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en] of LINES[id]) await box.say(who, t({ es, en })); }); return talking; };
   let storm = null;
   const drawStorm = () => {
@@ -564,7 +572,7 @@ const play = (() => {
     enter() {
       sim?.dispose(); sim = createSim(map, { viewW: view.viewW }); box.close();
       prevJump = true; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; nextBolt = 4000; finale = null; hands = 0; vendorT = 0; color = 0;
-      rollo = { x: sim.player.x - 120, y: sim.player.y - 80 };
+      rollo = { x: sim.player.x - 120, y: sim.player.y - 80 }; wasGround = true;
       tell("intro"); // Rollo speaks first: the town waits
     },
     resume() { prevJump = true; },
@@ -581,6 +589,12 @@ const play = (() => {
       rollo.x += (p.x + p.w / 2 - p.facing * 110 - 45 - rollo.x) * Math.min(1, dt / 220);
       rollo.y += (p.y - 70 + Math.sin(clock / 260) * 10 - rollo.y) * Math.min(1, dt / 220);
       vendorT = Math.max(0, vendorT - dt); flash = Math.max(0, flash - dt);
+      // Smoke and steam: manholes breathe, his feet raise dust, and after the bolt his antennas smoke.
+      if (Math.random() < dt / 260) for (const v of VENTS) if (Math.abs(v - sim.cam.x - view.viewW / 2) < view.viewW) fog.puff(v + (Math.random() - 0.5) * 30, 676, { vy: -50, size: 12, grow: 26, life: 2200, color: "#c8c6d8" });
+      if (p.grounded && !wasGround && !finale) for (let i = 0; i < 4; i++) fog.puff(p.x + p.w / 2 + (i - 1.5) * 18, p.y + p.h, { vx: (i - 1.5) * 50, vy: -25, size: 10, grow: 18, life: 500, color: "#8d7f78" });
+      wasGround = p.grounded;
+      if (finale && finale.t > 700 && Math.random() < dt / 90) fog.puff(p.x + p.w / 2 + (Math.random() - 0.5) * 40, p.y - 40, { vy: -90, size: 10, grow: 34, life: 1500, color: "#6d6878" });
+      fog.update(dt, WIND);
       if ((nextBolt -= dt) <= 0) { flash = 160; boltX = sim.cam.x + 200 + Math.random() * (view.viewW - 400); nextBolt = 7000 - sim.frames * 900 + Math.random() * 4000; }
       if (sim.state === "won" && !finale) theEnd().catch(() => {});
       if (finale) {
@@ -630,13 +644,27 @@ const play = (() => {
       drawHero(sim);
       if (finale && finale.t < 1500) { const p = sim.player; ctx.globalAlpha = finale.t < 1100 ? 1 : 0.5; blit(thing.bolt, p.x + p.w / 2 - 60, p.y - 700 + 40); ctx.globalAlpha = 1; }
       fx.draw(ctx);
+      fog.draw(ctx, snap);
       ctx.restore();
       // Rain over everything, heavier while the Static is winning; and the flash of a bolt.
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "rgba(190,205,235,0.55)";
       const drops = finale ? 0 : 50 + Math.round((1 - color) * 70);
       for (let i = 0; i < drops; i++) { const x = (i * 97 + clock * 0.05 + (cx * view.art)) % (canvas.width + 20), y = (i * 53 + clock * 0.4) % canvas.height; ctx.fillRect(Math.floor(canvas.width - x), Math.floor(y), 1, 5); }
+      if (!finale) { // splashes where the drops hit the pavement
+        ctx.fillStyle = "rgba(210,220,245,0.6)"; const fy = Math.round(676 * view.art), tick = Math.floor(clock / 90);
+        for (let i = 0; i < 14; i++) { const x = (i * 211 + tick * 97 * (i + 1)) % canvas.width; ctx.fillRect(x - 1, fy - 1, 1, 1); ctx.fillRect(x + 1, fy - 1, 1, 1); ctx.fillRect(x, fy, 1, 1); }
+      }
       if (flash > 0) { ctx.fillStyle = `rgba(255,255,240,${Math.min(0.7, flash / 220)})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
       ctx.restore();
+      // The lights of the night (logical screen units): his own screen, Rollo, the frames, the street lamps.
+      glow.lights.clear();
+      glow.set("lights", { ambient: flash > 0 ? 1 : 0.5 + 0.42 * color });
+      const P0 = sim.player, light = (x, y, radius, c, intensity = 1) => glow.lights.add({ x, y, radius, color: c, intensity });
+      light(P0.x + P0.w / 2 - cx, P0.y - 30, 220, "#9fc4ff", 0.55);
+      light(rollo.x + 45 - cx, rollo.y + 45, 150, "#ffd98a", 0.8);
+      for (const f of sim.frameList) if (!f.got && vis(f)) light(f.x + 32 - cx, f.y + 32, 170, "#ffc53d");
+      const lamps = MARTES_LANES.findIndex((l) => l.name === "props");
+      for (const o of town.visible(lamps, cx - 200, cx + W + 200)) if (o.kind === "lamp50") light(o.x + o.w / 2 - cx, o.y + LIFT + 40, 300, "#ffcf7a", 1.2);
       for (const n of sim.npcs) if (vendorT > 0) bubble(t({ es: "¡Pan fresco del martes! Igual que ayer, que también fue martes.", en: "Fresh Tuesday bread! Same as yesterday, which was Tuesday too." }), n.x + n.w / 2 - cx, n.y);
       // HUD: lives, frames, coins, time
       const L = pad("left"), base = pad("top") + 30;
@@ -660,5 +688,6 @@ loop({ update: (dt) => { manager.update(dt); keys.endFrame(); }, draw() {
   frame++; spare = 1;
   uiCtx.setTransform(1, 0, 0, 1, 0, 0); uiCtx.clearRect(0, 0, ui.width, ui.height);
   manager.draw(ctx);
+  if (manager.current === "play" && glow.available) glow.render(); else if (glow.canvas) glow.canvas.style.display = "none";
   for (const o of painted) if (o.seen !== frame) drop(o); // out of sight: painted again if it comes back
 } });

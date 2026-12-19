@@ -187,8 +187,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 47853,
-      "sha256": "04caa017448f5a7272bfbf5f8d47ae460f362744c9c8d971ce9ff79d04f97062"
+      "bytes": 50766,
+      "sha256": "c01d122873019c57bf3dc0d53760c1b6a850146c6bf054bd4b7f4b2644b1ee1c"
     },
     {
       "path": "game/martes-art.mjs",
@@ -202,8 +202,13 @@
     },
     {
       "path": "game/sim.mjs",
-      "bytes": 11033,
-      "sha256": "7ab293960a7dab6820a3e1f376e8e735c983105b16a277acdc003221caece705"
+      "bytes": 16870,
+      "sha256": "586ddbd848b62424cdc573928fb8c5a768e67ea41db57675e611c1072f656752"
+    },
+    {
+      "path": "game/smoke.mjs",
+      "bytes": 1605,
+      "sha256": "0aa7e36b37f41118ab857108dc3564582a732f90a3304edc583928e01996b435"
     },
     {
       "path": "game/sprites/player-54.png",
