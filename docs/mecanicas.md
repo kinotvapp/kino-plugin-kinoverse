@@ -36,12 +36,20 @@ Kino es un televisor. Cada película que salva le enseña un **poder de televiso
 ## Piezas por película
 
 ### 1. Regreso al Martes
-- **Ambiente:** pueblo de los cincuenta, de noche, con tormenta. Gris hasta recuperar los fotogramas.
+- **Duración:** unos 12 minutos la primera vez, en 5 tramos con puntos de control: la calle, los techos, la persecución, el jefe intermedio y la plaza con la torre.
+- **Ambiente:** pueblo de los cincuenta, de noche y con tormenta. Gris hasta recuperar los fotogramas. Luces de noche y humo.
 - **Se trepan:** toldos que rebotan, balcones, escaleras de incendio, techos, chimeneas, tanques y neones.
 - **Se mueven:** canasta del limpiavidrios, letrero colgante, persiana, cuerda de ropa, matera que cae y camión de reparto con patineta.
 - **Enemigos:** monstruos de estática.
-- **Guiños:** torre del reloj, volante de «¡Salva la torre del reloj!», señal «88», patineta tras el camión, foto que se borra (las vidas) y cable del pararrayos.
-- **Vecinos:** el vendedor del martes eterno, el cartero y la chica del volante.
+- **Jefe intermedio, el Matón de Estática:** embiste por el estacionamiento del diner. Se le pisa 3 veces (haciéndolo chocar contra el camión o cayéndole desde un toldo) y cada vez va más rápido.
+- **Jefa final, la Estática,** en la torre: (1) ondas de interferencia que se saltan, (2) borra las plataformas pisadas, (3) atraer 3 rayos con las antenas. El tercero enciende el Teleauto y da **Rebobinar**.
+- **Encargo:** las 3 cartas del cartero en los techos, que dan un fotograma.
+- **Personajes (homenajes de espíritu, no copias):** el Profe Chispas (inventor), Lalo (chico de patineta), el Teleauto (televisor gigante con ruedas), el vendedor, el cartero y la chica del volante.
+- **Guiños:** torre del reloj, volante de «¡Salva la torre del reloj!», señal «88», patineta tras el camión, foto que se borra (las vidas), cable del pararrayos hasta el Teleauto.
+- **Después:** interiores (diner con rocola, barbería, ferretería), escenas eliminadas que solo se alcanzan con poderes posteriores, y medallas (todas las latas, sin rebobinar, contra reloj, todos los secretos).
+
+### Regla de los homenajes
+Se usan arquetipos y situaciones, nunca nombres, caras, ropa característica, vehículos, logos, música ni frases de la película original: el juego se publica en la tienda de Kino.
 
 ### 2. El Barco Que Sí Flotaba (idea)
 - Un barco que se inclina: el suelo cambia de ángulo y los muebles se deslizan.

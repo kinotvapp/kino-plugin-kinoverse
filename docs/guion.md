@@ -79,33 +79,66 @@
 
 ## Acto 2: Primera película, «Regreso al Martes»
 
-**Ambiente:** un pueblo de los años cincuenta, con tormenta. Tiendas de época, autos redondos y una torre con un reloj detenido. Para los habitantes siempre es martes.
+**Ambiente:** un pueblo de los años cincuenta, de noche y con tormenta. Para los habitantes siempre es martes. Todo está casi gris; cada fotograma devuelve el color.
 
-### Escena 5. La llegada
+**Personajes nuevos** (homenajes de espíritu, nunca copias de la película original):
+- **El Profe Chispas:** inventor de pelo blanco despeinado, gafas de soldador y bata con quemaduras. Habla con exclamaciones inventadas («¡Por los tubos de vacío!»). Construyó el Teleauto para salir del martes.
+- **Lalo:** chico de patineta, chaqueta de jean y audífonos, también atrapado en el martes. Presta su tabla.
+- **El Teleauto:** un televisor gigante de los cincuenta sobre ruedas, con bobinas de cobre y un reloj en el capó.
+- **El Matón de Estática** (jefe intermedio): un abusón grande y gris que embiste.
+- **La Estática** (jefa final): el ruido gris que borra películas.
 
-*Kino cae en la calle principal. Todo está medio gris.*
-
+### Tramo 1. La calle principal (~2 min)
 > **ROLLO:** Bienvenido a «Regreso al Martes». El héroe iba a volver a su época, pero la Estática borró el final.
 >
 > **KINO:** ¿Y sin final qué pasa?
 >
 > **ROLLO:** Que el martes no se acaba nunca. Imagínate: ni viernes.
 
-**Misión:** recoger los 5 fotogramas perdidos y llegar a la torre antes de que caiga el rayo.
+*Se aprende: toldos que rebotan, monstruos y vecinos. El vendedor del martes eterno y el puesto de periódicos con «MARTES».*
 
-### Escena 6. El recorrido
+> **VENDEDOR:** ¡Pan fresco del martes! Igual que ayer, que también fue martes.
 
-*Nivel de plataformas. Cada fotograma devuelve el color a un pedazo del pueblo.*
+*La chica del volante entrega uno:*
+> **CHICA DEL VOLANTE:** ¡Salva la torre del reloj! Bueno, en realidad ya nadie sabe de qué hay que salvarla.
 
-> **VENDEDOR:** (al pasar) ¡Pan fresco del martes! Igual que ayer, que también fue martes.
+### Tramo 2. Los techos (~3 min)
+*Escaleras de incendio, cuerdas de ropa, letreros que se columpian y materas que caen. El cartero perdió 3 cartas en los techos.*
+
+> **CARTERO:** Tres cartas, mismo destinatario, mismo martes. Si las encuentras, te doy algo que se me cayó del cielo.
+
+*Al devolverlas, el cartero da un fotograma.*
+
+> **CARTERO:** Llegó sin remitente. Parece un pedacito de película.
+
+*En un techo, el taller del Profe Chispas, con el Teleauto tapado con una lona.*
+
+> **PROFE CHISPAS:** ¡Por los tubos de vacío! ¡Un televisor que camina! ¡Justo lo que necesitaba!
 >
-> **ROLLO:** (primer fotograma) ¡Eso! Mira, volvió el rojo.
+> **PROFE CHISPAS:** Mi Teleauto puede sacarnos del martes, pero necesita un rayo. Y el único que caerá es esta noche, en la torre del reloj.
 >
-> **ROLLO:** (cuarto fotograma) Falta uno. Está arriba. Siempre está arriba.
+> **ROLLO:** Y la Estática no lo va a permitir.
 
-### Escena 7. La torre
+### Tramo 3. La persecución (~1,5 min)
+*Lalo, en la acera, con su patineta.*
 
-*La Estática cubre el reloj. Kino sube mientras caen rayos.*
+> **LALO:** ¿Vas a la plaza? Agárrate del camión de la leche, es el único que se mueve en este pueblo.
+
+*Tramo en patineta enganchado al camión, esquivando estática a toda velocidad. La señal «88» pasa volando.*
+
+### Tramo 4. Jefe intermedio: el Matón de Estática (~2 min)
+*En el estacionamiento del diner.*
+
+> **MATÓN DE ESTÁTICA:** ¿Qué miras, pantallita? Aquí siempre es martes, y los martes mando yo.
+
+*Embiste de un lado a otro. Hay que hacerlo chocar contra el camión o caerle encima desde un toldo con rebote. Tres pisotones; cada vez va más rápido.*
+
+> **MATÓN DE ESTÁTICA:** (al deshacerse en ruido) ¡Esto no se queda así! ¡El martes que viene...!
+>
+> **ROLLO:** No va a haber martes que viene. Esa es la idea.
+
+### Tramo 5. La plaza y la torre: la Estática (~3 min)
+*El Profe conecta un cable desde la torre hasta el Teleauto, en la plaza. Una pared de estática cierra el paso hasta tener los 5 fotogramas.*
 
 > **LA ESTÁTICA:** Los finales se olvidan. Déjalo en gris.
 >
@@ -113,16 +146,28 @@
 >
 > **KINO:** (se mira las antenas) Ay, no.
 
-*Kino salta en la punta de la torre y el rayo le cae en las antenas. La luz barre a la Estática, vuelve el color y el reloj avanza: miércoles.*
+*Jefa final en tres fases, subiendo la torre:*
+1. *Ondas de interferencia que hay que saltar.*
+2. *Borra las plataformas que Kino pisa.*
+3. *Kino tiene que atraer 3 rayos con las antenas mientras ella intenta taparlo.*
 
+*El tercer rayo baja por el cable hasta el Teleauto. El reloj avanza: miércoles. La Estática se deshace.*
+
+> **PROFE CHISPAS:** ¡Funciona! ¡Por los tubos de vacío, funciona!
+>
 > **VENDEDOR:** ¿Miércoles? ¡MIÉRCOLES! ¡No preparé nada para el miércoles!
+>
+> **ROLLO:** Kino, ese rayo te dejó algo. Mira tu control.
 
-### Escena 8. De vuelta
-
-*Kino sale de la pantalla, humeando. En la pared del cine se enciende el primer afiche recuperado.*
+*Kino gana Rebobinar ⏪.*
 
 > **ROLLO:** Una película salvada. Quedan muchas.
 >
+> **KINO:** Electrizante.
+
+### Escena final. De vuelta en el cine
+*Kino sale de la pantalla, humeando. En la pared del cine se enciende el primer afiche recuperado.*
+
 > **CLAUDIA:** ¿Qué tal la función?
 >
 > **KINO:** Electrizante.
