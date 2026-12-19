@@ -6,7 +6,7 @@ import { KINDS, between, bits, door, pick, wall, windowPane } from "./street-art
 
 const GLOW = "#ffd98a", CREAM = "#efe6d2", IRON = "#3a3f4d", CHROME = "#cfd8e3", RED = "#c8323f";
 const WALLS = ["#9fd3c7", "#f0b9c2", "#efdc9a", "#a9c4e4", "#e6d6bd", "#c9b8e6"]; // pastel, a bit dim for the night
-const NAMES = ["Luna", "Sol", "Rosa", "Dot", "Joe", "Betty", "Mac", "Lola"];
+const NAMES = ["Luna", "Sol", "Rosa", "Dot", "Joe", "Betty", "Lupe", "Lola"];
 const FINISH = ["planks", "plaster", "bricks"];
 
 /** Glass, lit from inside: a warm pane with a slanted reflection. */
