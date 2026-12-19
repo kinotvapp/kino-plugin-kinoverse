@@ -723,13 +723,12 @@ const cine = (() => {
 // the neighbours' lines (charlas.mjs), and the posters on the walls show the film it pays homage to (homage.mjs).
 const HOMAGE = { q: "Back to the Future", year: 1985, tmdb: 105 }; // what the level winks at: only to fetch its pictures and facts
 const play = (() => {
-  const TOWER_X = 14800;
   const objs = (type) => map.objects.filter((o) => o.type === type);
   const buildings = objs("building").map((o) => ({ kind: o.properties.kind, ...buildingOf(o), x: o.x, y: o.y }));
   // The street's trenches: the columns where the ground has a hole (road works), found once from the map.
   const trenches = [];
   for (let c = 0; c < map.cols; c++) if (!map.tileAt("ground", c, 7)) { const last = trenches.at(-1); if (last && last.c1 === c - 1) last.c1 = c; else trenches.push({ c0: c, c1: c }); }
-  const tower = buildings.find((b) => b.kind === "clocktower"), CLOCK = { x: tower.x + 300, y: tower.y + 370 }; // its clock face (LEVEL_ART.clocktower)
+  const tower = buildings.find((b) => b.kind === "clocktower"), TOWER_X = tower.x, CLOCK = { x: tower.x + 300, y: tower.y + 370 }; // its clock face (LEVEL_ART.clocktower)
   const NPC_ART = { vendor: "vendor", mailman: "mailman", flyer: "flyergirl" };
   const decor = objs("decor").map((o) => ({ o, t: thing[o.properties.kind] || { kind: o.properties.kind, ...ART[o.properties.kind] } })).filter((d) => d.t?.w);
   const posters = objs("poster").map((o) => ({ o, n: o.properties.n ?? 0, img: null, big: null, fake: { kind: "fakePoster", w: 120, h: 180, n: o.properties.n ?? 0, title: "?" } }));
@@ -760,7 +759,7 @@ const play = (() => {
       [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
   };
   let gateNag = 0, camY = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, homage = null;
-  const fog = smoke({ max: 220 }), WIND = 70, VENTS = [1700, 4300, 7600, 10400, 13100];
+  const fog = smoke({ max: 220 }), WIND = 70, VENTS = Array.from({ length: Math.floor(map.width / 2900) }, (_, i) => 1700 + i * 2900); // steam from the drains, all along the street
   const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en] of (typeof LINES[id] === "function" ? LINES[id]() : LINES[id])) await box.say(who, t({ es, en })); }); return talking; };
   /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time. */
   const pass = (text, x, y, ms = 4500) => { if (!text) return; bubbles = bubbles.filter((b) => Math.abs(b.x - x) > 200); bubbles.push({ text, x, y, t: ms }); rememberHeard(kino.storage, [text]); };
