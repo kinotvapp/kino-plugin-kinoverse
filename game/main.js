@@ -4,6 +4,7 @@ import { box, box as box_, dialogue, imageUrl, input, loadAssets, loadTiled, loo
 import { INK, pen } from "./pixel-pen.mjs";
 import { LEVEL_ART } from "./level-art.mjs";
 import { BOOTH, CINE, POSTER, SLOTS } from "./cine-art.mjs";
+import { MARTES, MARTES_LANES, paintStorm } from "./martes-art.mjs";
 import { comments, loadCartelera, recommend } from "./cartelera.mjs";
 import { KINDS, paintSky } from "./street-art.mjs";
 import { createStreet, createTraffic, FLOOR, LANES, rng } from "./street.mjs";
@@ -39,7 +40,7 @@ const snap = (v) => Math.round(v * view.art) / view.art;
 const toLogical = (x, y) => ({ x: (x * view.dpr) / view.scale, y: (y * view.dpr) / view.scale });
 
 // --- Painting: every thing is painted once, pixel by pixel, into a bitmap, and let go when a frame goes by without it ---
-const ART = { ...KINDS, ...LEVEL_ART, ...CINE };
+const ART = { ...KINDS, ...MARTES, ...LEVEL_ART, ...CINE };
 const easel = new OffscreenCanvas(1, 1), ec = easel.getContext("2d", { willReadFrequently: true });
 const paint = (w, h, draw) => { easel.width = w; easel.height = h; draw(ec); return easel.transferToImageBitmap(); }; // in pixels
 const painted = new Set();
@@ -201,7 +202,7 @@ const title = (() => {
   const m = menu({ fit: view, style, gap: 26, anchor: "bottom", onBack: () => kino.app.exit() });
   m.add(button(t({ es: "Ir al cine", en: "Go to the cinema" }), () => manager.switch("cine", null, { type: "fade", duration: 250 })));
   m.add(button(t({ es: "Pasear", en: "Walk" }), () => manager.switch("walk", null, { type: "fade", duration: 250 })));
-  m.add(button(t({ es: "Nivel 1", en: "Level 1" }), () => manager.switch("play", null, { type: "fade", duration: 250 })));
+  m.add(button(t({ es: "Regreso al Martes", en: "Back to Tuesday" }), () => manager.switch("play", null, { type: "fade", duration: 250 })));
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
   return {
     enter() { top = null; best.top().then((l) => { top = l[0] ?? null; }); },
@@ -225,6 +226,7 @@ const pause = (() => {
     label(t({ es: "Pausa", en: "Paused" })),
     button(t({ es: "Continuar", en: "Continue" }), () => manager.pop()),
     button(t({ es: "Reiniciar", en: "Restart" }), () => manager.switch(scene, null, { type: "fade", duration: 250 })),
+    button(t({ es: "Menú principal", en: "Main menu" }), () => manager.switch("title", null, { type: "fade", duration: 250 })),
     button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()),
   ]));
   return { enter(name) { scene = name; }, update: (dt) => m.update(dt), draw() { ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, 0, view.viewW, H); m.draw(ctx, view.viewW, H); }, input: (e) => m.handle(e) };
@@ -296,7 +298,7 @@ const walk = (() => {
 
 // --- Act 1, the cinema: today's films from ClaudIA and API KIMDb (cartelera.mjs), ClaudIA at the box office, and Rollo ---
 /** A speech bubble in whole pixels: text over a dark rounded box, its tail pointing down at (x, y). */
-function bubble(text, x, y, maxW = 900) {
+function bubble(text, x, y, maxW = Math.min(view.viewW - 60, 1500)) {
   const u = 1 / view.art; // one pixel
   ctx.font = "bold 36px sans-serif";
   const shown = ctx.measureText(text).width > maxW - 60 ? text.slice(0, Math.floor(text.length * (maxW - 60) / ctx.measureText(text).width) - 1) + "…" : text;
@@ -307,6 +309,33 @@ function bubble(text, x, y, maxW = 900) {
   ctx.fillStyle = "#fff8e6"; for (let i = 0; i < 4; i++) ctx.fillRect(snap(x) - (4 - i) * u, by + h + i * u - u, (8 - 2 * i) * u, u);
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = INK; ctx.fillText(shown, bx + w / 2, by + h / 2); // plain pixels: no outline on a light box
 }
+/** A cinema sign: a red frame with chasing bulbs around a velvet panel. The board is painted once per size; the bulbs move. */
+const boards = new Map();
+function drawBoard(x, y, w, h) {
+  const key = `${Math.round(w)}x${Math.round(h)}@${view.art}`;
+  let b = boards.get(key);
+  if (!b) {
+    b = paint(Math.ceil(w * view.art), Math.ceil(h * view.art), (c) => {
+      const p = pen(c, view.art), RED = "#b4323f";
+      p.volume(p.box(0, 0, w, h, RED, 14), RED, 3);
+      p.box(26, 26, w - 52, h - 52, "#ffc53d", 6, 0);
+      const s = p.box(32, 32, w - 64, h - 64, "#2a1532", 4, 4);
+      p.rows(s, (a, z, py, j) => { if (j < 2) p.rect(a, py, z - a, 1, "#4a2a52"); else for (let i = a + ((j >> 1) % 2); i < z; i += 4) p.rect(i, py, 1, 1, "#22102a"); }); // velvet
+    });
+    boards.set(key, b);
+  }
+  ctx.drawImage(b, snap(x), snap(y), b.width / view.art, b.height / view.art);
+  const step = 44, bulb = 3 / view.art, tick = Math.floor(performance.now() / 220), dot = (bx, by, i) => {
+    ctx.fillStyle = (i + tick) % 3 ? "#ffe27a" : "#7a4a2a"; ctx.fillRect(snap(bx) - bulb / 2, snap(by) - bulb / 2, bulb, bulb);
+  };
+  const nx = Math.floor((w - 30) / step), ny = Math.floor((h - 30) / step);
+  for (let i = 0; i <= nx; i++) { const bx = x + 15 + i * ((w - 30) / nx); dot(bx, y + 13, i); dot(bx, y + h - 13, nx * 2 - i); }
+  for (let i = 1; i < ny; i++) { const by = y + 15 + i * ((h - 30) / ny); dot(x + 13, by, nx * 3 + ny - i); dot(x + w - 13, by, nx + i); }
+}
+/** The dialogue box sits on a cinema sign: the kit draws only its text. */
+const BOX = { h: 260, margin: 30 };
+const boxStyle = { font: "bold 42px sans-serif", nameFont: "bold 34px sans-serif", nameColor: "#ffc53d", background: "rgba(0,0,0,0)", accent: "#ffc53d", padding: 50 };
+const boardUnder = (box) => { if (box.open) drawBoard(BOX.margin, H - BOX.h - BOX.margin, view.viewW - 2 * BOX.margin, BOX.h); };
 /** Lines of `text` no wider than `w` at the current font. */
 function wrapLines(text, w) {
   const out = [];
@@ -318,12 +347,11 @@ const BIG_POSTER = { w: 340, h: 510 };
 function drawDetail(f, poster) {
   const W = Math.min(view.viewW - 80, 1600), x0 = (view.viewW - W) / 2, y0 = 60, h = H - 120, u = 1 / view.art;
   ctx.fillStyle = "rgba(8,6,20,0.6)"; ctx.fillRect(0, 0, view.viewW + 4, H);
-  ctx.fillStyle = "#ffc53d"; ctx.fillRect(snap(x0 - 3 * u), snap(y0 - 3 * u), snap(W + 6 * u), snap(h + 6 * u));
-  ctx.fillStyle = "#211a33"; ctx.fillRect(snap(x0), snap(y0), snap(W), snap(h));
-  const pw = BIG_POSTER.w, ph = BIG_POSTER.h, px = x0 + 50, py = y0 + (h - ph) / 2;
+  drawBoard(x0, y0, W, h);
+  const pw = BIG_POSTER.w, ph = BIG_POSTER.h, px = x0 + 70, py = y0 + (h - ph) / 2;
   if (poster?.big) ctx.drawImage(poster.big, snap(px), snap(py), pw, ph); else if (poster) blit({ ...poster.thing, kind: "fakePoster" }, px, py);
-  const tx = px + pw + 60, tw = x0 + W - tx - 50;
-  let y = y0 + 90;
+  const tx = px + pw + 60, tw = x0 + W - tx - 70;
+  let y = y0 + 110;
   ctx.font = "bold 56px sans-serif"; for (const l of wrapLines(f.title, tw).slice(0, 2)) { drawText(l, tx, y, 56, "left", "#ffc53d"); y += 64; }
   const facts = [f.year, f.runtime ? `${f.runtime} min` : null, f.genres].filter(Boolean).join(" · ");
   if (facts) { drawText(facts, tx, y, 34, "left"); y += 50; }
@@ -332,9 +360,9 @@ function drawDetail(f, poster) {
   if (f.director) { drawText(t({ es: "Dirección: ", en: "Directed by " }) + f.director, tx, y, 32, "left", "#cfc8e0"); y += 56; }
   ctx.font = "bold 32px sans-serif";
   const about = f.overview ? (/[.!?…]$/.test(f.overview) ? f.overview : f.overview + "…") : t({ es: "Sin sinopsis por ahora.", en: "No synopsis yet." });
-  for (const l of wrapLines(about, tw).slice(0, Math.max(1, Math.floor((y0 + h - 110 - y) / 44)))) { drawText(l, tx, y, 32, "left", "#ffffff"); y += 44; }
-  if (f.trailer) drawText(`▶ ${f.trailer}`, tx, y0 + h - 70, 30, "left", "#a8e6ff");
-  drawText(t({ es: "Toca para cerrar", en: "Tap to close" }), x0 + W - 50, y0 + h - 30, 26, "right", "#8f86a8");
+  for (const l of wrapLines(about, tw).slice(0, Math.max(1, Math.floor((y0 + h - 130 - y) / 44)))) { drawText(l, tx, y, 32, "left", "#ffffff"); y += 44; }
+  if (f.trailer) drawText(`▶ ${f.trailer}`, tx, y0 + h - 90, 30, "left", "#a8e6ff");
+  drawText(t({ es: "Toca para cerrar", en: "Tap to close" }), x0 + W - 70, y0 + h - 50, 26, "right", "#8f86a8");
 }
 const cine = (() => {
   // The way there has no cinema of its own: there is only one in this story.
@@ -342,8 +370,7 @@ const cine = (() => {
   const CX = 2600, END = CX + 1360; // the facade starts at CX; he can walk up to its doors
   const facade = { kind: "cinemaKino", w: 1500, h: 620 }, facadeDark = { ...facade, lit: false };
   const clerk = { kind: "claudia", w: 120, h: 130 }, clerkBlink = { ...clerk, blink: true };
-  const box = dialogue({ speed: 45, lines: 2, margin: 30, fit: view, toLogical,
-    style: { font: "bold 42px sans-serif", nameFont: "bold 34px sans-serif", nameColor: "#ffc53d", background: "rgba(24,20,40,0.95)", accent: "#ffc53d", padding: 28 }, choiceStyle: style });
+  const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: style });
   const CLAUDIA = "ClaudIA", KINO = "Kino", ROLLO = "Rollo", STATIC = t({ es: "¿La Estática?", en: "The Static?" });
   let sim, floor, street, traffic, car, films, lines, posters, seen, stage, active, said, rollo, darkT, missing, clock, detail = -1;
   const plugins = () => globalThis.kino?.plugins;
@@ -374,7 +401,7 @@ const cine = (() => {
       await box.ask(CLAUDIA, async () => {
         const rec = await recommend(plugins() || { call: () => Promise.reject(new Error("none")) }, films);
         return rec.index === null ? rec.line : `«${films[rec.index].title}». ${rec.line}`;
-      }).then((text) => text && box.say(CLAUDIA, text), () => box.say(CLAUDIA, t({ es: "Hoy todas valen la pena.", en: "They're all worth it today." })));
+      }).catch(() => box.say(CLAUDIA, t({ es: "Hoy todas valen la pena.", en: "They're all worth it today." }))); // ask() shows her answer itself
     }
     await box.say(CLAUDIA, t({ es: "Aquí tienes. Sala 1. Y oye, si la pantalla se pone gris, no es parte de la película.", en: "Here you go. Screen 1. And hey, if the screen goes grey, that's not part of the film." }));
     await box.say(KINO, t({ es: "¿Cómo que gris?", en: "What do you mean, grey?" }));
@@ -477,7 +504,7 @@ const cine = (() => {
       }
       if (missing.length && stage === "walk") drawText(t({ es: "Toca aquí para instalar ", en: "Tap here to install " }) + (missing[0].includes("claudia") ? "ClaudIA" : "API KIMDb"), view.viewW / 2, H - 40, 30, "center", "#ffc53d");
       if (detail >= 0) drawDetail(films[detail], posters[detail]);
-      box.draw(ctx, view.viewW, H);
+      boardUnder(box); box.draw(ctx, view.viewW, H);
       if (!box.open && detail < 0) drawTouch(ts);
     },
     input(e) {
@@ -491,61 +518,137 @@ const cine = (() => {
   };
 })();
 
-// --- Play ---
+// --- Act 2, level 1: «Regreso al Martes». A 1950s town stuck on a Tuesday, in a storm, grey until he finds the 5 frames ---
 const play = (() => {
-  let sim, endT, pops, clock;
+  const TOWER_X = 14800, TOWER_Y = 690 - 860, CLOCK = { x: TOWER_X + 300, y: TOWER_Y + 370 }, LIFT = 54; // the town stands on row 7
+  const town = createStreet(1955, MARTES_LANES, MARTES), gates = [1, 2, 3, 4].map((seed) => ({ kind: "gate", w: 96, h: 288, seed }));
+  const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: style });
+  const ROLLO = "Rollo", KINO = "Kino", STATIC = t({ es: "La Estática", en: "The Static" }), VENDOR = t({ es: "Vendedor", en: "Baker" });
+  const LINES = {
+    intro: [[ROLLO, "Bienvenido a «Regreso al Martes». El héroe iba a volver a su época, pero la Estática borró el final.", "Welcome to «Back to Tuesday». The hero was about to go back to his time, but the Static erased the ending."],
+      [KINO, "¿Y sin final qué pasa?", "And with no ending, what happens?"], [ROLLO, "Que el martes no se acaba nunca. Imagínate: ni viernes.", "Tuesday never ends. Imagine: no Friday, ever."],
+      [ROLLO, "Recoge los 5 fotogramas perdidos y sube a la torre del reloj.", "Find the 5 lost frames and climb the clock tower."]],
+    frame1: [[ROLLO, "¡Eso! Mira, volvió el color.", "That's it! Look, the colour is back."]],
+    frame4: [[ROLLO, "Falta uno. Está arriba. Siempre está arriba.", "One to go. It's up there. It's always up there."]],
+    gateOpen: [[ROLLO, "¡Los cinco! La Estática ya no puede tapar el camino.", "All five! The Static can't block the way any more."]],
+    gate: [[STATIC, "Los finales se olvidan. Déjalo en gris.", "Endings are forgotten. Leave it grey."]],
+    gateShut: [[ROLLO, "Sin los cinco fotogramas no pasamos.", "We can't get through without all five frames."]],
+    tower: [[ROLLO, "¡El rayo necesita un pararrayos! ¡Algo alto, de metal, con puntas!", "The lightning needs a lightning rod! Something tall, metal, with spikes!"], [KINO, "Ay, no.", "Oh, no."]],
+    end: [[VENDOR, "¿Miércoles? ¡MIÉRCOLES! ¡No preparé nada para el miércoles!", "Wednesday? WEDNESDAY! I didn't bake anything for Wednesday!"],
+      [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
+  };
+  let sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, vendorT, color;
+  const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en] of LINES[id]) await box.say(who, t({ es, en })); }); return talking; };
+  let storm = null;
+  const drawStorm = () => {
+    if (storm?.width !== canvas.width || storm.height !== canvas.height) storm = paint(canvas.width, canvas.height, (c) => paintStorm(c, canvas.width, canvas.height, view.art, rng(1955)));
+    ctx.drawImage(storm, 0, 0, storm.width / view.art, storm.height / view.art);
+  };
   const onEvent = (e) => {
-    sound.play(e.type);
-    if (e.type === "coin") { pops.push({ x: e.x, y: e.y, t: 0 }); fx.burst(e.x, e.y, { count: 6, speed: [80, 220], life: [250, 450], size: [8, 14], colors: ["#ffd23f", "#fff3b0"], shape: "circle", gravity: 600 }); }
+    sound.play(e.type === "frame" ? "coin" : e.type);
+    if (e.type === "coin") pops.push({ x: e.x, y: e.y, t: 0 });
+    else if (e.type === "frame") { fx.burst(e.x, e.y, { count: 16, speed: [120, 420], life: [400, 800], size: [10, 18], colors: ["#ffd23f", "#ffffff", "#ef4444"], gravity: 300 }); if (e.count === 1) tell("frame1"); if (e.count === 4) tell("frame4"); }
+    else if (e.type === "gateOpen") tell("gateOpen");
+    else if (e.type === "talk") { tell(e.line); if (e.line === "gate" && sim.frames < sim.framesTotal) tell("gateShut"); }
+    else if (e.type === "npc") vendorT = 4500;
     else if (e.type === "break") fx.burst(e.x, e.y, { count: 14, speed: [250, 700], angle: -Math.PI / 2, spread: Math.PI * 1.2, life: [500, 900], size: [14, 26], gravity: 2600, colors: ["#b5651d", "#8a4b12", "#d98b3a"], fade: false });
     else if (e.type === "stomp") fx.burst(e.x, e.y, { count: 8, speed: [120, 320], life: [250, 450], size: [10, 18], colors: ["#fff", "#cfd8dc"], shape: "circle" });
   };
+  async function theEnd() { // the bolt hits his antennas, the Static goes, the clock moves on: Wednesday
+    finale = { t: 0 };
+    await new Promise((done) => { finale.done = done; });
+    await tell("end");
+    manager.switch("win", { coins: sim.coins, timeMs: sim.timeMs, rank: await best.add(encodeScore(sim.coins, sim.timeMs)) }, { type: "fade", duration: 500 });
+  }
   return {
-    enter() { sim?.dispose(); sim = createSim(map, { viewW: view.viewW }); prevJump = false; endT = 0; pops = []; clock = 0; anim.landT = 0; },
+    enter() {
+      sim?.dispose(); sim = createSim(map, { viewW: view.viewW }); box.close();
+      prevJump = true; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; nextBolt = 4000; finale = null; hands = 0; vendorT = 0; color = 0;
+      rollo = { x: sim.player.x - 120, y: sim.player.y - 80 };
+      tell("intro"); // Rollo speaks first: the town waits
+    },
     resume() { prevJump = true; },
     update(dt) {
       clock += dt;
-      for (const e of advance(sim, dt)) onEvent(e);
+      // While someone speaks the whole town waits (no monster walks into him), and the finale plays on its own.
+      if (!box.open && !finale) for (const e of advance(sim, dt, SMALL)) onEvent(e);
+      box.update(dt);
       for (const o of pops) o.t += dt;
       pops = pops.filter((o) => o.t < 450);
       fx.update(dt);
-      if (sim.state === "won" || sim.state === "over") {
-        endT += dt;
-        if (endT > 900) {
-          if (sim.state === "over") manager.switch("over", null, { type: "fade", duration: 300 });
-          else { const d = { coins: sim.coins, timeMs: sim.timeMs }; endT = -1e9; best.add(encodeScore(d.coins, d.timeMs)).then((rank) => manager.switch("win", { ...d, rank }, { type: "fade", duration: 300 })); }
-        }
+      const p = sim.player, want = sim.framesTotal ? sim.frames / sim.framesTotal : 1;
+      color += (want - color) * Math.min(1, dt / 400);
+      rollo.x += (p.x + p.w / 2 - p.facing * 110 - 45 - rollo.x) * Math.min(1, dt / 220);
+      rollo.y += (p.y - 70 + Math.sin(clock / 260) * 10 - rollo.y) * Math.min(1, dt / 220);
+      vendorT = Math.max(0, vendorT - dt); flash = Math.max(0, flash - dt);
+      if ((nextBolt -= dt) <= 0) { flash = 160; boltX = sim.cam.x + 200 + Math.random() * (view.viewW - 400); nextBolt = 7000 - sim.frames * 900 + Math.random() * 4000; }
+      if (sim.state === "won" && !finale) theEnd().catch(() => {});
+      if (finale) {
+        finale.t += dt; color = 1;
+        if (finale.t > 400 && finale.t < 1400) flash = Math.max(flash, finale.t < 700 ? 200 : 0);
+        hands = Math.min(1, Math.max(0, (finale.t - 1600) / 1800));
+        if (finale.t > 3600 && finale.done) { finale.done(); finale.done = null; }
       }
+      if (sim.state === "over") manager.switch("over", null, { type: "fade", duration: 300 });
     },
     draw() {
-      const cx = snap(sim.cam.x);
-      drawBackdrop(cx);
-      map.draw(ctx, { x: cx, y: 0, w: view.viewW, h: H });
+      const cx = snap(sim.cam.x), W = view.viewW;
+      drawStorm();
+      MARTES_LANES.forEach((lane, i) => {
+        const x0 = cx * lane.factor;
+        for (const o of town.visible(i, x0 - AHEAD, x0 + W + AHEAD)) {
+          const on = o.x < x0 + W && o.x + o.w > x0;
+          if (lane.factor === 1 && o.x + o.w > TOWER_X - 80) continue; // the square in front of the tower is empty
+          if (on) blit(o, o.x - x0, o.y + (lane.factor === 1 ? LIFT : 0)); else if (o.img || spare-- > 0) ensure(o);
+        }
+        if (i === 0 && flash > 0) { ctx.globalAlpha = 0.9; blit(thing.bolt, boltX - cx * lane.factor * 0 - 60, -40); ctx.globalAlpha = 1; }
+      });
+      blit(thing.clocktower, TOWER_X - cx, TOWER_Y);
+      // The clock hands: stuck at a quarter to four until the finale turns them to midnight, Wednesday.
+      ctx.save(); ctx.translate(snap(CLOCK.x - cx), snap(CLOCK.y)); ctx.fillStyle = INK;
+      for (const [len, turns, width] of [[48, 0.62 + hands * 1.38, 10], [66, -0.25 + hands * 1.25 * 12, 7]]) { ctx.save(); ctx.rotate(turns * Math.PI * 2); ctx.fillRect(-width / 2, -len, width, len); ctx.restore(); }
+      ctx.fillRect(-9, -9, 18, 18); ctx.restore();
+      map.draw(ctx, { x: cx, y: 0, w: W, h: H });
       ctx.save(); ctx.translate(-cx, 0);
-      const vis = (o) => o.x + o.w > cx - 100 && o.x < cx + view.viewW + 100;
+      const vis = (o) => o.x + o.w > cx - 100 && o.x < cx + W + 100;
+      if (sim.gate && vis(sim.gate)) blit(gates[Math.floor(clock / 90) % gates.length], sim.gate.x, sim.gate.y);
+      for (const n of sim.npcs) if (vis(n)) blit(thing.vendor, n.x + (n.w - 110) / 2, n.y + n.h - 170);
       for (const b of sim.blocks) {
         if (b.broken || !vis(b)) continue;
         const bump = b.hitT > 0 ? Math.sin((b.hitT / 160) * Math.PI) * 18 : 0;
         blit(b.content === "brick" ? thing.brick : b.used ? thing.blockUsed : thing.blockItem, b.x, b.y - bump);
       }
+      for (const e of sim.enemies) if (!e.dead && vis(e)) blit(e.flat > 0 ? thing.enemyFlat : thing.enemy, e.x + e.w / 2 - 48, e.y + e.h - 96);
+      ctx.restore();
+      // Grey until the frames come back: one filtered copy of what is drawn so far.
+      if (color < 0.99) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = `grayscale(${(0.92 * (1 - color)).toFixed(2)})`; ctx.drawImage(canvas, 0, 0); ctx.restore(); }
+      ctx.save(); ctx.translate(-cx, 0);
       const coin = COINS[Math.floor(clock / 110) % COINS.length];
       for (const k of sim.coinList) if (!k.got && vis(k)) blit(coin, k.x, k.y);
+      for (const f of sim.frameList) if (!f.got && vis(f)) blit(thing.frame, f.x, f.y + Math.round(Math.sin(clock / 300 + f.x) * 6));
       for (const o of pops) { ctx.globalAlpha = 1 - o.t / 450; blit(coin, o.x - 32, o.y - 40 - o.t * 0.35); ctx.globalAlpha = 1; }
-      for (const e of sim.enemies) if (!e.dead && vis(e)) blit(e.flat > 0 ? thing.enemyFlat : thing.enemy, e.x + e.w / 2 - 48, e.y + e.h - 96);
-      if (sim.goal) blit(thing.goal, sim.goal.x, sim.goal.y);
+      blit(thing.rollo, rollo.x, rollo.y);
       drawHero(sim);
+      if (finale && finale.t < 1500) { const p = sim.player; ctx.globalAlpha = finale.t < 1100 ? 1 : 0.5; blit(thing.bolt, p.x + p.w / 2 - 60, p.y - 700 + 40); ctx.globalAlpha = 1; }
       fx.draw(ctx);
       ctx.restore();
-      // HUD: lives, coins, time
+      // Rain over everything, heavier while the Static is winning; and the flash of a bolt.
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "rgba(190,205,235,0.55)";
+      const drops = finale ? 0 : 50 + Math.round((1 - color) * 70);
+      for (let i = 0; i < drops; i++) { const x = (i * 97 + clock * 0.05 + (cx * view.art)) % (canvas.width + 20), y = (i * 53 + clock * 0.4) % canvas.height; ctx.fillRect(Math.floor(canvas.width - x), Math.floor(y), 1, 5); }
+      if (flash > 0) { ctx.fillStyle = `rgba(255,255,240,${Math.min(0.7, flash / 220)})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      ctx.restore();
+      for (const n of sim.npcs) if (vendorT > 0) bubble(t({ es: "¡Pan fresco del martes! Igual que ayer, que también fue martes.", en: "Fresh Tuesday bread! Same as yesterday, which was Tuesday too." }), n.x + n.w / 2 - cx, n.y);
+      // HUD: lives, frames, coins, time
       const L = pad("left"), base = pad("top") + 30;
-      blit(thing.life, L, base - 48);
-      drawText(`× ${sim.lives}`, L + 70, base + 6, 44);
-      blit(COINS[0], L + 190, base - 48);
-      drawText(`× ${sim.coins}`, L + 256, base + 6, 44);
-      drawText(fmtTime(sim.timeMs), view.viewW / 2, base + 6, 44, "center");
-      drawTouch(ts);
+      blit(thing.life, L, base - 48); drawText(`× ${sim.lives}`, L + 70, base + 6, 44);
+      blit(thing.frame, L + 190, base - 50); drawText(`${sim.frames}/${sim.framesTotal}`, L + 266, base + 6, 44, "left", "#ffc53d");
+      blit(COINS[0], L + 400, base - 48); drawText(`× ${sim.coins}`, L + 466, base + 6, 44);
+      drawText(fmtTime(sim.timeMs), W / 2, base + 6, 44, "center");
+      boardUnder(box); box.draw(ctx, W, H);
+      if (!box.open && !finale) drawTouch(ts);
     },
-    input: pauseKey,
+    input(e) { if (box.open) box.handle(e); else pauseKey(e); },
   };
 })();
 
