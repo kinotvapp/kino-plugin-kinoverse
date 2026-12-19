@@ -207,8 +207,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 76831,
-      "sha256": "4512466a3bccb818b0ded4da63cb55019db3addb76cf4924b0e8f9e763b0f494"
+      "bytes": 77978,
+      "sha256": "1ba5878ea701f10a84f807a1ca9f603b6c571b312ff2e660d7bd035d374ccf9c"
     },
     {
       "path": "game/martes-art.mjs",
@@ -267,8 +267,8 @@
     },
     {
       "path": "game/title-art.mjs",
-      "bytes": 23634,
-      "sha256": "b5ee157690a28f03cab17106bf63d6c7cd03c3c618af0f751b795c272bc116c2"
+      "bytes": 28662,
+      "sha256": "d4a0ec4013bae6dc56b512527cd52f629c3d1ff143bffac1896238d56a818393"
     }
   ],
   "packs": {}

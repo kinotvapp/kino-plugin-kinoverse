@@ -33,17 +33,20 @@ const view = { scale: 1, art: 1, block: 1, viewW: 1920, viewH: H, offsetX: 0, of
 const ui = document.body.appendChild(document.createElement("canvas")), uiCtx = ui.getContext("2d");
 Object.assign(ui.style, { position: "absolute", left: "0px", top: "0px", pointerEvents: "none" });
 const applyDevice = (d) => {
-  const dpr = d.dpr || 1, devW = Math.round(d.width * dpr), devH = Math.round(d.height * dpr);
+  // The page's own box, not the whole screen: on a phone with a camera cut-out the page can be narrower than kino.device says.
+  const cssW = Math.min(d.width, globalThis.innerWidth || d.width), cssH = Math.min(d.height, globalThis.innerHeight || d.height);
+  const dpr = d.dpr || 1, devW = Math.round(cssW * dpr), devH = Math.round(cssH * dpr);
   const block = Math.max(1, Math.round(devH / ROWS));
   canvas.width = Math.ceil(devW / block); canvas.height = Math.round(devH / block);
   Object.assign(view, { dpr, block, scale: devH / H, art: canvas.height / H, viewW: devW / (devH / H) });
-  ui.width = devW; ui.height = devH; Object.assign(ui.style, { width: d.width + "px", height: d.height + "px" });
-  Object.assign(canvas.style, { position: "absolute", left: "0px", top: "0px", width: (canvas.width * block) / dpr + "px", height: d.height + "px", imageRendering: "pixelated" });
+  ui.width = devW; ui.height = devH; Object.assign(ui.style, { width: cssW + "px", height: cssH + "px" });
+  Object.assign(canvas.style, { position: "absolute", left: "0px", top: "0px", width: (canvas.width * block) / dpr + "px", height: cssH + "px", imageRendering: "pixelated" });
   ctx.setTransform(view.art, 0, 0, view.art, 0, 0);
   ctx.imageSmoothingEnabled = false;
 };
 applyDevice(kino.device);
 kino.device.onChange?.(applyDevice);
+globalThis.addEventListener?.("resize", () => applyDevice(kino.device));
 /** A logical coordinate on the pixel grid. */
 const snap = (v) => Math.round(v * view.art) / view.art;
 const toLogical = (x, y) => ({ x: (x * view.dpr) / view.scale, y: (y * view.dpr) / view.scale });
@@ -128,7 +131,7 @@ const drawText = (text, x, y, size = 44, align = "left", color = "#fff") => {
   for (const [a, b] of [[-2, 0], [2, 0], [0, -2], [0, 2], [2, 2], [-2, 2], [2, -2], [-2, -2]]) ctx.fillText(text, x + a * px, y + b * px);
   ctx.fillStyle = color; ctx.fillText(text, x, y);
 };
-const inset = (side) => ((kino.device.insets?.[side] || 0) * view.dpr) / view.scale; // notch / rounded corners, when Kino reports them
+const inset = (side) => ((kino.device.safeArea?.[side] || 0) * view.dpr) / view.scale; // notch, rounded corners, gesture bar (Kino's safeArea)
 const pad = (side) => 48 + inset(side);
 
 // --- Touch controls: the thumb is hit-tested by position every frame, so it can slide left <-> right without lifting ---
@@ -218,12 +221,12 @@ function drawHero(sim, sheet = SMALL) {
 // leaves, and the video-store shelf holds the films this person watched in Kino (the library, read after their first tap).
 const title = (() => {
   const DW = 2200; // the room is composed this wide and painted smaller, pixel-crisp, when the screen is narrower
-  const at = { room: [0, 0], shelf: [580, 20], poster: [1110, 10], door: [1940, 24], plant: [20, 520], lamp: [470, 240], cat: [1010, 778], kino: [819, 385], sofa: [644, 520], tv: [1240, 240] };
+  const at = { room: [0, 0], shelf: [580, 20], poster: [1110, 10], door: [1940, 24], plant: [20, 520], lamp: [540, 240], cat: [860, 790], kino: [810, 506], sofa: [700, 540], tv: [1240, 240] };
   const piece = (kind, more = {}) => ({ kind, w: TITLE_ART[kind].w, h: TITLE_ART[kind].h, ...more });
-  const room = { kind: "livingRoom", w: DW, h: 864 }, P = { shelf: piece("shelf"), poster: piece("posterWalk"), door: piece("door"), plant: piece("plant"), lamp: piece("floorLamp"), cat: piece("cat"), kino: piece("kinoBack"), kino2: piece("kinoBack2"), sofa: piece("sofa"), tv: piece("tvSet"), logo: piece("logo"), dvd: piece("dvdCase"), blank: piece("dvdCaseBlank") };
+  const room = { kind: "livingRoom", w: DW, h: 864 }, P = { shelf: piece("shelf"), poster: piece("posterWalk"), door: piece("door"), plant: piece("plant"), lamp: piece("floorLamp"), cat: piece("cat"), kino: piece("kinoSit"), kino2: piece("kinoSit2"), kino3: piece("kinoSit3"), sofa: piece("sofaSide"), lampOff: piece("floorLampOff"), tv: piece("tvSet"), logo: piece("logo"), dvd: piece("dvdCase"), blank: piece("dvdCaseBlank") };
   const statics = [1, 2, 3, 4].map((seed) => ({ kind: "staticCover", w: 240, h: 360, seed }));
   const CHANNELS = [{ es: "Jugar", en: "Play", go: "films" }, { es: "Ir al cine", en: "Go to the cinema", go: "cine" }];
-  let k = 1, ox = 0, oy = 0, ch = 0, noise = 0, clock = 0, top = null, shelf = [], asked = false, note = null;
+  let lampOn = true, k = 1, ox = 0, oy = 0, ch = 0, noise = 0, clock = 0, top = null, shelf = [], asked = false, note = null;
   const cache = new Map(); // painted pieces for this size
   const layout = () => { k = Math.min(1, view.viewW / DW); ox = (view.viewW - DW * k) / 2; oy = H - 864 * k; };
   /** A piece at design coordinates, painted at this screen's scale (crisp pixels, never stretched). */
@@ -270,8 +273,10 @@ const title = (() => {
       drawText(t({ es: "Pasear", en: "Take a walk" }), sx(at.poster[0] + POSTER_TEXT.x + POSTER_TEXT.w / 2), sy(at.poster[1] + POSTER_TEXT.y + 36), 34 * k, "center", "#ffe9b8");
       put(P.door, ...at.door);
       drawText(t({ es: "SALIR", en: "EXIT" }), sx(at.door[0] + DOOR_SIGN.x + DOOR_SIGN.w / 2), sy(at.door[1] + DOOR_SIGN.y + 30), 30 * k, "center", "#fff4f0");
-      put(P.plant, ...at.plant); put(P.lamp, ...at.lamp); put(P.cat, ...at.cat);
-      put(clock % 2600 > 2300 ? P.kino2 : P.kino, ...at.kino); put(P.sofa, ...at.sofa); put(P.tv, ...at.tv);
+      put(P.plant, ...at.plant); put(lampOn ? P.lamp : P.lampOff, ...at.lamp); put(P.cat, ...at.cat);
+      put(P.sofa, ...at.sofa); put(clock % 3100 > 2950 ? P.kino3 : clock % 2600 > 2300 ? P.kino2 : P.kino, ...at.kino); // he blinks, his antennas twitch
+      if (!lampOn) { ctx.fillStyle = "rgba(6,5,22,0.45)"; ctx.fillRect(0, 0, view.viewW + 4, H); } // lamp off: only the TV lights the room
+      put(P.tv, ...at.tv);
       // The TV's screen: the channel, or a burst of static while it changes.
       const scr = { x: at.tv[0] + TV_SCREEN.x, y: at.tv[1] + TV_SCREEN.y, w: TV_SCREEN.w, h: TV_SCREEN.h }, cxs = sx(scr.x + scr.w / 2);
       if (noise > 0) { const st = statics[Math.floor(clock / 60) % statics.length]; ctx.save(); ctx.beginPath(); ctx.rect(snap(sx(scr.x)), snap(sy(scr.y)), scr.w * k, scr.h * k); ctx.clip(); put(st, scr.x, scr.y, 240, 360); put(st, scr.x + 230, scr.y, 240, 360); ctx.restore(); }
@@ -291,9 +296,9 @@ const title = (() => {
       drawText(t({ es: "Toca la pantalla del televisor · la perilla cambia de canal", en: "Tap the TV screen · the dial changes channel" }), view.viewW / 2, H - 16, 24, "center", "#8f86a8");
       if (note) bubble(note.text, note.x, note.y);
       // The TV lights the room, and Kino's back.
-      glow.lights.clear(); glow.set("lights", { ambient: 0.5 });
+      glow.lights.clear(); glow.set("lights", { ambient: lampOn ? 0.5 : 0.3 });
       glow.lights.add({ x: cxs, y: sy(scr.y + scr.h / 2), radius: 900 * k, color: noise > 0 ? "#dddddd" : "#9fc4ff", intensity: 1.1 });
-      glow.lights.add({ x: sx(at.lamp[0] + 75), y: sy(at.lamp[1] + 40), radius: 420 * k, color: "#ffcf7a", intensity: 1 });
+      if (lampOn) glow.lights.add({ x: sx(at.lamp[0] + 75), y: sy(at.lamp[1] + 40), radius: 420 * k, color: "#ffcf7a", intensity: 1 });
       glow.lights.add({ x: sx(at.door[0] + 200), y: sy(at.door[1] + 400), radius: 360 * k, color: "#ffd98a", intensity: 0.9 });
       glow.lights.add({ x: sx(at.shelf[0] + 260), y: sy(at.shelf[1] + 30), radius: 380 * k, color: "#ff7ad9", intensity: 0.6 });
     },
@@ -309,6 +314,7 @@ const title = (() => {
       if (TV_KNOBS[0] && Math.hypot(q.x - sx(tx + TV_KNOBS[0].x), q.y - sy(ty + TV_KNOBS[0].y)) < 70 * k) return zap(1);
       if (TV_KNOBS[1] && Math.hypot(q.x - sx(tx + TV_KNOBS[1].x), q.y - sy(ty + TV_KNOBS[1].y)) < 70 * k) { sound.setMuted(!sound.muted); note = { text: sound.muted ? t({ es: "🔇 Sin sonido", en: "🔇 Sound off" }) : t({ es: "🔊 Con sonido", en: "🔊 Sound on" }), x: sx(tx + 600), y: sy(ty + 330), t: 1500 }; return; }
       if (inRect(q, ...at.poster, P.poster.w, P.poster.h)) return manager.switch("walk", null, { type: "fade", duration: 300 });
+      if (inRect(q, at.lamp[0] - 40, at.lamp[1] - 20, P.lamp.w + 80, P.lamp.h + 20)) { lampOn = !lampOn; sound.play("bump"); return; } // anywhere on the lamp: click
       if (inRect(q, ...at.door, P.door.w, P.door.h)) return kino.app.exit();
       SHELF_SLOTS.forEach((sl, i) => {
         if (!inRect(q, at.shelf[0] + sl.x, at.shelf[1] + sl.y, sl.w, sl.h)) return;
@@ -328,7 +334,7 @@ const pause = (() => {
     label(t({ es: "Pausa", en: "Paused" })),
     button(t({ es: "Continuar", en: "Continue" }), () => manager.pop()),
     button(t({ es: "Reiniciar", en: "Restart" }), () => manager.switch(scene, null, { type: "fade", duration: 250 })),
-    button(t({ es: "Menú principal", en: "Main menu" }), () => manager.switch("title", null, { type: "fade", duration: 250 })),
+    button(t({ es: "Volver al sofá", en: "Back to the sofa" }), () => manager.switch("title", null, { type: "fade", duration: 250 })),
     button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()),
   ]));
   return { enter(name) { scene = name; }, update: (dt) => m.update(dt), draw() { ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, 0, view.viewW, H); m.draw(ctx, view.viewW, H); }, input: (e) => m.handle(e) };
@@ -446,6 +452,7 @@ const films = (() => {
       ctx.drawImage(wall, 0, 0, wall.width / view.art, wall.height / view.art);
       drawBoard(cx - 540, 18, 1080, 128);
       drawText(t({ es: "CARTELERA DEL KINOVERSE", en: "KINOVERSE: NOW SHOWING" }), cx, 98, 52, "center", "#ffc53d");
+      drawBoard(pad("left"), 30, 300, 100); drawText(t({ es: "◀ Volver al sofá", en: "◀ Back to the sofa" }), pad("left") + 150, 92, 30, "center", "#ffffff");
       list.forEach((l, i) => { const d = i - pos; if (Math.abs(d) <= 2.6 && Math.round(pos) !== i) drawPoster(l, cx + d * GAP, false); });
       const cur = list[Math.round(pos)];
       if (cur) drawPoster(cur, cx + (Math.round(pos) - pos) * GAP, true);
@@ -471,6 +478,7 @@ const films = (() => {
       if (e.type === "down") { if (e.key === "left") go(-1); else if (e.key === "right") go(1); else if (e.key === "ok") act(list[sel]); else if (e.key === "b") manager.switch("title", null, { type: "fade", duration: 250 }); return; }
       if (e.type !== "tap") return;
       const q = toLogical(e.x, e.y), W = view.viewW;
+      if (q.x < pad("left") + 300 && q.y < 140) return manager.switch("title", null, { type: "fade", duration: 250 });
       if (q.x < W / 2 - FW / 2 - 20) go(-1); else if (q.x > W / 2 + FW / 2 + 20) go(1); else act(list[sel]);
     },
   };
