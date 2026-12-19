@@ -58,3 +58,12 @@ test("ClaudIA's comments and pick: hers when she answers, ours when not", async 
   assert.equal(bad.index, null);
   assert.ok((await recommend(doors({ "claudia.askJson": { json: "not json" } }), films)).line.length > 10);
 });
+
+test("ClaudIA's pick knows what the person likes, when Kino told us", async () => {
+  let prompt = "";
+  const p = doors({ "claudia.askJson": (a) => { prompt = a.prompt; return { json: '{"number": 1, "line": "Esta da miedo, como te gusta."}' }; } });
+  await recommend(p, [film(1), film(2)], { genres: ["Terror"], titles: ["Horror One"] });
+  assert.match(prompt, /Terror, Horror One/);
+  await recommend(p, [film(1), film(2)], null);
+  assert.doesNotMatch(prompt, /Terror/);
+});

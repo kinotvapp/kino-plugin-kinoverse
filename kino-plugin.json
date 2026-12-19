@@ -5,9 +5,12 @@
   "apiVersion": 41,
   "entry": "plugin.js",
   "description": "Plataformas de aventura para el celular: corre, salta, pisa enemigos y llega a la meta.",
-  "hosts": [],
+  "hosts": [
+    "m.media-amazon.com"
+  ],
   "capabilities": [
-    "screen"
+    "screen",
+    "library"
   ],
   "categories": [
     "games"
@@ -22,8 +25,8 @@
       "offline": true,
       "index": {
         "path": "kino-files.json",
-        "bytes": 7133,
-        "sha256": "7a65b05dd16160014087b6d66276a38c96ed2eee3538d2564845fc74f2fa7a83"
+        "bytes": 7743,
+        "sha256": "87c6a37ac5a80533309d4d54fc2f8fdf0e31b49957d4abb280985036f99f29f2"
       }
     }
   },
@@ -51,7 +54,9 @@
       "calls": [
         "fromTmdb",
         "title",
-        "trailer"
+        "trailer",
+        "search",
+        "images"
       ]
     }
   },

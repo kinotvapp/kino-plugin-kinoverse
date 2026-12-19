@@ -37,7 +37,7 @@ export const safeLine = (s, max = 130) => { const c = clean(s, max); return c &&
  * One ask to ClaudIA (door `ai`) for every role, with facts from API KIMDb about the film the level is inspired by
  * (`homage`: { query, year }). Resolves { role: [lines] }, always complete: our own lines fill whatever is missing.
  */
-export async function loadCharlas(plugins, { level, homage }) {
+export async function loadCharlas(plugins, { level, homage, heard = [] }) {
   const own = OWN(), out = Object.fromEntries(Object.keys(ROLES).map((k) => [k, own[k]]));
   const es = (globalThis.kino?.device?.lang || "es").startsWith("es");
   let facts = "";
@@ -55,6 +55,7 @@ export async function loadCharlas(plugins, { level, homage }) {
         : "You write short funny lines for a family platform video game. Kino is a TV set who jumps into films. Each line: 16 words at most, no emojis or quotes. NEVER use names of characters, places, objects or quoted lines of real films: only hints and general trivia.",
       prompt: (es ? `Nivel: «${level}», una parodia de una película famosa de viajes en el tiempo de los años 80, ambientada en un pueblo de los años 50 atrapado en un martes eterno, con una torre del reloj y una tormenta.` : `Level: «${level}», a parody of a famous 1980s time-travel film, set in a 1950s town stuck in an endless Tuesday, with a clock tower and a storm.`)
         + (facts ? (es ? `\nDatos reales de la película que se homenajea (úsalos para las curiosidades de Rollo, sin nombres propios): ${facts}` : `\nReal facts about the film it pays homage to (use them for Rollo's trivia, no proper names): ${facts}`) : "")
+        + (heard.length ? (es ? `\nEsta persona ya escuchó estas frases en otras partidas: no las repitas ni las parafrasees:\n- ${heard.slice(-30).join("\n- ")}` : `\nThis player already heard these lines in other games: don't repeat or paraphrase them:\n- ${heard.slice(-30).join("\n- ")}`) : "")
         + (es ? `\nEscribe:\n${roles}` : `\nWrite:\n${roles}`),
       schema: `{${Object.keys(ROLES).map((k) => `"${k}": ["string"]`).join(", ")}}`, language: es ? "es" : "en", maxTokens: 1400,
     });
@@ -65,6 +66,15 @@ export async function loadCharlas(plugins, { level, homage }) {
     }
   } catch { /* our own lines stay */ }
   return out;
+}
+
+/** The lines this player already heard (kino.storage, this device), at most 60, newest last. */
+export async function heardLines(storage) {
+  try { const v = JSON.parse((await storage.get("salta.heard")) || "[]"); return Array.isArray(v) ? v.filter((l) => typeof l === "string").slice(-60) : []; } catch { return []; }
+}
+export async function rememberHeard(storage, lines) {
+  const all = [...(await heardLines(storage)), ...lines].filter((l, i, a) => a.indexOf(l) === i).slice(-60);
+  try { await storage.set("salta.heard", JSON.stringify(all)); } catch { /* nothing to remember then */ }
 }
 
 /** Takes the lines of one role in turn, round and round. */

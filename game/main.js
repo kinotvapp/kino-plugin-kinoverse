@@ -406,7 +406,9 @@ const cine = (() => {
       const i = await box.choose(CLAUDIA, t({ es: "¿Qué te doy?", en: "What can I get you?" }), [t({ es: "Recomiéndame una", en: "Recommend one" }), t({ es: "Un boleto, por favor", en: "A ticket, please" })]);
       if (i !== 0) break;
       await box.ask(CLAUDIA, async () => {
-        const rec = await recommend(plugins() || { call: () => Promise.reject(new Error("none")) }, films);
+        // Right after the press (Kino lets the game read what this person watched only then): her pick is for this person.
+        const tastes = await kino.script.call("tastes", {}).catch(() => null);
+        const rec = await recommend(plugins() || { call: () => Promise.reject(new Error("none")) }, films, tastes);
         return rec.index === null ? rec.line : `«${films[rec.index].title}». ${rec.line}`;
       }).catch(() => box.say(CLAUDIA, t({ es: "Hoy todas valen la pena.", en: "They're all worth it today." }))); // ask() shows her answer itself
     }

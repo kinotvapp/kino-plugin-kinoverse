@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.kino ??= { device: { lang: "es" } };
-const { loadCharlas, ROLES, safeLine, speaker } = await import("../game/charlas.mjs");
+const { heardLines, loadCharlas, rememberHeard, ROLES, safeLine, speaker } = await import("../game/charlas.mjs");
 
 const doors = (answers) => ({ calls: [], async call(alias, call, arg) { this.calls.push([`${alias}.${call}`, arg]); const a = answers[`${alias}.${call}`]; if (a === undefined) throw Object.assign(new Error("x"), { code: "provider_missing" }); return typeof a === "function" ? a(arg) : a; } });
 const homage = { level: "Regreso al Martes", homage: { q: "time travel 1985", year: 1985 } };
@@ -32,4 +32,13 @@ test("a line that names the original film's people or things is dropped", () => 
 test("a speaker takes its lines in turn", () => {
   const next = speaker(["a", "b"]);
   assert.deepEqual([next(), next(), next()], ["a", "b", "a"]);
+});
+
+test("what the player already heard is remembered and ClaudIA is asked not to repeat it", async () => {
+  const mem = new Map(), storage = { get: async (k) => mem.get(k), set: async (k, v) => { mem.set(k, v); } };
+  await rememberHeard(storage, ["Uno", "Dos"]); await rememberHeard(storage, ["Dos", "Tres"]);
+  assert.deepEqual(await heardLines(storage), ["Uno", "Dos", "Tres"]);
+  let prompt = "";
+  await loadCharlas(doors({ "claudia.askJson": (a) => { prompt = a.prompt; return { json: "{}" }; } }), { ...homage, heard: await heardLines(storage) });
+  assert.match(prompt, /no las repitas[\s\S]*- Tres/);
 });

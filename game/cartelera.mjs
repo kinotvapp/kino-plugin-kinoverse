@@ -28,6 +28,9 @@ export const FALLBACK_LINES = () => [
   t({ es: "Dicen que la segunda mitad es mejor. Yo digo que todo.", en: "They say the second half is better. I say all of it." }),
 ];
 
+/** What the person likes, as one short line for a prompt (only plain words, cut), or "". */
+const taste = (t) => [...(t?.genres || []), ...(t?.titles || [])].map((x) => clean(x, 40)).filter(Boolean).slice(0, 6).join(", ");
+
 /** The films on now: [{ title, year?, rating?, imdbRating?, director?, overview?, poster?, tmdb?, imdb?, trailer? }], 3 to `count`. */
 export async function loadCartelera(plugins, count = 6) {
   let items = [];
@@ -82,8 +85,11 @@ export async function comments(plugins, films) {
   } catch { return own; }
 }
 
-/** ClaudIA picks one of today's films for him. { index, line }; index is null when she named none of them. */
-export async function recommend(plugins, films) {
+/**
+ * ClaudIA picks one of today's films for him. { index, line }; index is null when she named none of them. `tastes`
+ * ({ genres, titles } from what the person watched in Kino, or null) lets her pick for this person.
+ */
+export async function recommend(plugins, films, tastes = null) {
   const own = { index: null, line: t({ es: "Todas son buenas. Pero la mejor es la que veas con palomitas.", en: "They're all good. But the best one is the one with popcorn." }) };
   if (!films.length || films[0].fake) return own;
   try {
@@ -91,7 +97,8 @@ export async function recommend(plugins, films) {
     const list = films.map((f, i) => `${i + 1}. ${f.title}`).join("\n");
     const r = await plugins.call("claudia", "askJson", {
       system: es ? "Eres ClaudIA, la taquillera de un cine en un videojuego familiar." : "You are ClaudIA, the box-office clerk of a cinema in a family video game.",
-      prompt: (es ? "Recomienda UNA de estas películas a Kino, un televisor curioso. Di por qué en una frase corta y divertida, sin spoilers.\n" : "Recommend ONE of these films to Kino, a curious TV set. Say why in one short funny sentence, no spoilers.\n") + list,
+      prompt: (es ? "Recomienda UNA de estas películas a Kino, un televisor curioso. Di por qué en una frase corta y divertida, sin spoilers.\n" : "Recommend ONE of these films to Kino, a curious TV set. Say why in one short funny sentence, no spoilers.\n") + list
+        + (taste(tastes) ? (es ? `\nA quien juega le gusta: ${taste(tastes)}. Tenlo en cuenta y menciónalo con gracia.` : `\nThe player likes: ${taste(tastes)}. Keep it in mind and mention it playfully.`) : ""),
       schema: '{"number": "number", "line": "string"}', language: lang(),
     });
     const o = JSON.parse(r?.json ?? "null");
