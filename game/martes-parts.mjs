@@ -14,7 +14,7 @@ export function clocktower(floors = 0) {
   const T = 200 * floors, parts = [{ x: 0, y: 570 + T, w: 170, h: 16, type: "oneway" }, { x: 430, y: 570 + T, w: 170, h: 16, type: "oneway" }];
   for (let f = floors - 1; f >= 0; f--) parts.push({ x: f % 2 === 0 ? 100 : 370, y: 476 + (f + 1) * 200 - 8, w: 130, h: 16, type: "oneway" });
   parts.push({ x: 170, y: 476, w: 260, h: 14, type: "oneway" }, { x: 170, y: 252, w: 260, h: 14, type: "oneway" },
-    { x: 160, y: 150, w: 110, h: 14, type: "oneway" }, { x: 330, y: 150, w: 110, h: 14, type: "oneway" }, { x: 230, y: 56, w: 140, h: 14, type: "oneway" });
+    { x: 160, y: 150, w: 110, h: 14, type: "oneway" }, { x: 330, y: 150, w: 110, h: 14, type: "oneway" }, { x: 60, y: 56, w: 480, h: 14, type: "oneway" }); // the spire ledge is widened into the rooftop where La Estatica is fought
   return { w: 600, h: 860 + T, floors, parts };
 }
 const floorsOf = (obj) => Number(obj.properties.floors) || 0;

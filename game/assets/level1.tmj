@@ -7505,7 +7505,7 @@
      "id": 153,
      "name": "",
      "type": "goal",
-     "x": 52396,
+     "x": 52584,
      "y": -1228,
      "width": 96,
      "height": 96,
@@ -7514,6 +7514,44 @@
     },
     {
      "id": 154,
+     "name": "",
+     "type": "final",
+     "x": 52354,
+     "y": -1432,
+     "width": 190,
+     "height": 170,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "estatica"
+      },
+      {
+       "name": "hp",
+       "type": "int",
+       "value": 1
+      },
+      {
+       "name": "x0",
+       "type": "int",
+       "value": 52204
+      },
+      {
+       "name": "x1",
+       "type": "int",
+       "value": 52684
+      },
+      {
+       "name": "ledgeY",
+       "type": "int",
+       "value": -1132
+      }
+     ]
+    },
+    {
+     "id": 155,
      "name": "",
      "type": "boss",
      "x": 49574,
@@ -7541,7 +7579,7 @@
      ]
     },
     {
-     "id": 155,
+     "id": 156,
      "name": "",
      "type": "climb",
      "x": 52084,
@@ -7555,7 +7593,7 @@
   }
  ],
  "nextlayerid": 3,
- "nextobjectid": 156,
+ "nextobjectid": 157,
  "orientation": "orthogonal",
  "renderorder": "right-down",
  "tiledversion": "1.10.2",

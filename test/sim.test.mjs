@@ -282,6 +282,7 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
     // 12: the rest of the street to the clock tower (the gate is open by now); 13: up it ledge by ledge to the rod, racing the static
     () => (Math.abs(sim.player.x + 32 - (TW.obj.x + 85)) < 40 && sim.player.grounded ? (stage++, null) : go(TW.obj.x + 85, { gaps: true })),
     () => {
+      if (sim.finalBoss && sim.finalBoss.state !== "intro") { stage++; st = {}; return null; } // on the rooftop: she woke, hand over to the fight
       // every ledge from the lowest up, one per height (the left one where there are two)
       const p = sim.player, seq = [...TW.parts].sort((a, b) => b.y - a.y).filter((r, i, all) => !i || r.y !== all[i - 1].y).map((r) => ({ x: r.x + r.w / 2, top: r.y }));
       st.i ??= 0; const t = seq[st.i];
@@ -291,6 +292,16 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
       if (p.grounded && bolt && !boltSafe(bolt)) return air({}); // wait for the bolt over the next balcony
       return p.grounded ? jump(Math.abs(dx) < 30 ? 0 : Math.sign(dx)) : air({ right: dx > 20, left: dx < -20, jumpHeld: p.vy < 0 });
     },
+    // 14: La Estatica. Hold the rooftop centre, hop her sweeping interference wave, and stomp her while she dips to the ledge
+    () => {
+      const b = sim.finalBoss, p = sim.player, L = b.ledge, home = (L.x0 + L.x1) / 2, pcx = p.x + 32;
+      if (b.state === "gone") { stage++; st = {}; return null; }
+      if (b.state === "dip") return p.grounded ? jump(0) : air({ jumpHeld: p.vy < 0 });
+      if (b.wave && p.grounded && Math.abs(b.wave.x + 36 - pcx) < 280) return jump(0);
+      if (!p.grounded) return air({ jumpHeld: p.vy < 0 });
+      return go(home);
+    },
+    // 15: she is down, walk to the lightning rod
     () => go(goal.x + 48),
   ];
   const log = process.env.TRACE ? (s) => console.log(s) : () => {};
@@ -302,9 +313,10 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
     sim.step(inp || {}, STEP); steps++;
     if (sim.climb.active) { const dtc = (cT += STEP) / 1000, up = FLOOR_Y - (sim.player.y + sim.player.h); climbProfile.push([dtc, up]); }
     if (sim.events.some((e) => e.type === "bossArena")) sim.bossStart(); // the page does this after the conversation
+    if (sim.events.some((e) => e.type === "finalArena")) sim.finalGo(); // ditto: the page starts her attacks after her conversation
     for (const e of sim.events) if (e.type === "climbFail") { climbFails++; st = {}; was = false; }
     for (const e of sim.events) if (e.type === "hurt" || e.type.startsWith("boss") || e.type.startsWith("climb") || e.type === "frame" || e.type === "skateOn" || e.type === "skateOff") log(`  ${e.type} at t=${(steps / 60).toFixed(1)} x=${Math.round(e.x)} y=${Math.round(e.y)} stage ${stage}`);
-    if (process.env.TRACE2 && steps % 10 === 0 && steps / 60 > +process.env.TRACE2 && steps / 60 < +process.env.TRACE2 + 8) log(`  ${(steps / 60).toFixed(2)} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} vy=${Math.round(sim.player.vy)} g=${sim.player.grounded} B=${sim.boss?.state}@${Math.round(sim.boss?.x)} c=${crumbles.map((c) => (c.gone ? "G" : "") + Math.round(c.y)).join(",")} ${sim.events.map((e) => e.type)} ${JSON.stringify(inp)}`);
+    if (process.env.TRACE2 && steps % 10 === 0 && steps / 60 > +process.env.TRACE2 && steps / 60 < +process.env.TRACE2 + 8) log(`  ${(steps / 60).toFixed(2)} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} vy=${Math.round(sim.player.vy)} g=${sim.player.grounded} B=${sim.boss?.state}@${Math.round(sim.boss?.x)} F=${sim.finalBoss?.state}@${Math.round(sim.finalBoss?.x)},${Math.round(sim.finalBoss?.y)}${sim.finalBoss?.wave ? "w" + Math.round(sim.finalBoss.wave.x) : ""} c=${crumbles.map((c) => (c.gone ? "G" : "") + Math.round(c.y)).join(",")} ${sim.events.map((e) => e.type)} ${JSON.stringify(inp)}`);
   }
   const where = `stage ${stage} x=${Math.round(sim.player.x)} y=${Math.round(sim.player.y)} frames ${sim.frames} lives ${sim.lives} state ${sim.state} t=${(steps / 60).toFixed(0)}s`;
   assert.ok(sim.checkpoints.filter((k) => k.on).length >= 3 && sim.checkpoints[2].on && sim.checkpoints[3].on, "checkpoints touched (the bot bounces over the first ones): " + where + " " + sim.checkpoints.map((k) => k.x + ":" + k.on));
@@ -317,6 +329,7 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
   if (process.env.TRACE) console.log("won at " + (steps / 60).toFixed(1) + " s, lives " + sim.lives);
   assert.equal(sim.frames, 5, "all five frames: " + where);
   assert.equal(sim.gate, null, "the gate opened: " + where);
+  assert.equal(sim.finalBoss.state, "gone", "La Estatica is defeated: " + where);
   assert.equal(sim.state, "won", "reached the goal: " + where);
   assert.ok(steps < 18000, "under 5 minutes: " + where);
   assert.ok(sim.coins >= 8, "picked up some reels on the way: " + sim.coins);

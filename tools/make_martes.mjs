@@ -145,7 +145,9 @@ const gx = B.gateHouse.x + 330;
 add("talk", gx - 400, 384, 300, 288, { line: "gate" });
 add("gate", gx, FLOOR - 288, 96, 288);
 add("talk", 14400 + E, 384, 300, 288, { line: "tower" });
-add("goal", B.towerClock.x + 252, B.towerClock.y + 56 - 96, 96, 96); // on the ledge by the spire: the lightning rod
+const LEDGE_Y = B.towerClock.y + 56; // the rooftop surface where La Estatica is fought (the widened spire ledge)
+add("goal", B.towerClock.x + 440, LEDGE_Y - 96, 96, 96); // the lightning rod, at the far end of the rooftop: reached once she is down
+add("final", B.towerClock.x + 210, LEDGE_Y - 300, 190, 170, { kind: "estatica", hp: 1, x0: B.towerClock.x + 60, x1: B.towerClock.x + 540, ledgeY: LEDGE_Y });
 // the Matón (tramo 4): a parking lot arena right after the chase; he stands at its right end
 add("boss", ARENA_X1 - 450 - 220, FLOOR - 260, 220, 260, { kind: "maton", x0: ARENA_X0, x1: ARENA_X1 });
 // the climb (tramo 5): entering this trigger at the tower base, with the gate open, starts the static rising
@@ -282,6 +284,10 @@ for (const [c, n] of TRENCHES) check(!xover(arena.x - 300, arena.x + arena.w + 3
 for (const o of [...of("npc"), ...of("decor"), ...of("enemy"), ...of("hazard"), ...of("frame"), ...of("reel"), ...of("checkpoint").filter((q) => q.x > arena.x)]) check(!xover(arena.x, arena.x + arena.w, o.x, o.x + o.width), `${o.type} at ${o.x} inside the boss arena`);
 const cl = of("climb")[0];
 check(of("climb").length === 1 && cl.y + cl.height === FLOOR && cl.x <= B.towerClock.x && cl.x + cl.width > B.towerClock.x + 200, "climb trigger at the tower base");
+// the final boss, La Estatica: one `final` over the rooftop, the goal on that same ledge inside her arena
+const fb = of("final")[0], gl = of("goal")[0];
+check(of("final").length === 1 && P(fb, "kind") === "estatica" && P(fb, "ledgeY") === LEDGE_Y && P(fb, "x1") - P(fb, "x0") >= 400, "final boss over the rooftop");
+check(gl.y + gl.height === LEDGE_Y && gl.x >= P(fb, "x0") && gl.x + gl.width <= P(fb, "x1"), "the lightning rod sits on the rooftop inside her arena");
 
 // ---- write
 const trench = (c) => TRENCHES.some(([c0, n]) => c >= c0 && c < c0 + n);

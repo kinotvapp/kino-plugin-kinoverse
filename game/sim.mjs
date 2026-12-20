@@ -26,6 +26,11 @@ export const CHASE_DELAY_MS = 1200, CHASE_GAP = 700, CHASE_RAMP_MS = 6000, CHASE
 export const REWIND_MS = 700, REWIND_BACK_MS = 3000, SAFE_MS = 1000;
 export const BOSS = { hp: 3, w: 150, h: 220, walkSpeed: 110, chargeSpeed: 760, walkMs: 1500, windupMs: 600, stunMs: 1800, hurtMs: 500, faster: 1.25 };
 export const CLIMB_SPEED = 110, CLIMB_LEAD_MS = 1500, CLIMB_RESTART_MS = 1500; // CLIMB_SPEED: see the bot in test/sim.test.mjs
+// v8 The final boss, La Estatica, over the widened tower-top ledge. A `final` object marks her arena (props x0, x1, ledgeY) and
+// float spot. She wakes when he lands on the ledge (which also ends the climb: she faces him now). Phase per remaining hp:
+// cast (hover, sweep an interference wave across the ledge that he jumps) -> dip (sink to the ledge, harmless, vulnerable) ->
+// rise, repeat. Stomping her while she dips costs her a hp; at 0 she is gone and the lightning rod (goal) wins.
+export const FINAL = { w: 190, h: 170, hover: 300, castMs: 2600, dipMs: 1500, riseMs: 600, waveSpeed: 520, waveW: 72, waveH: 150 };
 const RING = 512; // samples kept: > 3000 ms at any sane step size
 export const TUNING = {
   gravity: 2600, jumpSpeed: 1250, jumpCut: 450, maxFall: 1800,
@@ -82,15 +87,21 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   sim.chase = ch ? { active: false, armed: false, x: 0, w: ch.w, speed: 0, from: num(ch, "from", ch.x + ch.w + CHASE_GAP), to: num(ch, "to", Infinity), done: false } : null;
 
   const bo = objs("boss")[0], cb = objs("climb")[0], floorY = cb ? cb.y + cb.h : 0;
+  const fo = objs("final")[0];
   sim.boss = null;
+  sim.finalBoss = null;
   sim.climb = cb ? { active: false, y: floorY, speed: 0, done: false } : null;
   sim.bossStart = () => { const b = sim.boss; if (b && b.state === "intro" && b.arena.locked) { b.state = "walk"; bossT = 0; } };
+  sim.finalGo = () => { const b = sim.finalBoss; if (b && b.state === "ready") { b.state = "cast"; b.t = 0; b.wave = null; } }; // the page calls this after her conversation
 
   function reset() {
     dispose();
     if (sim.chase) Object.assign(sim.chase, { active: false, armed: false, done: false, speed: 0, x: sim.chase.from - CHASE_GAP - sim.chase.w }); chaseT = 0; armT = 0;
     if (bo) sim.boss = { x: bo.x + (bo.w - BOSS.w) / 2, y: bo.y + bo.h - BOSS.h, w: BOSS.w, h: BOSS.h, hp: BOSS.hp, maxHp: BOSS.hp, state: "intro", dir: -1, arena: { x0: num(bo, "x0", bo.x - 1200), x1: num(bo, "x1", bo.x + bo.w + 200), locked: false } };
     walls = []; bossT = 0; bossBounceT = 0;
+    if (fo) { const ly = num(fo, "ledgeY", fo.y + fo.h), x0 = num(fo, "x0", fo.x - 300), x1 = num(fo, "x1", fo.x + fo.w + 300);
+      sim.finalBoss = { w: FINAL.w, h: FINAL.h, hp: num(fo, "hp", 1), maxHp: num(fo, "hp", 1), state: "intro", t: 0, dir: 1,
+        x: (x0 + x1) / 2 - FINAL.w / 2, y: ly - FINAL.hover, ledge: { x0, x1, y: ly }, wave: null, dipX: 0 }; }
     if (sim.climb) Object.assign(sim.climb, { active: false, y: floorY, speed: 0, done: false }); climbIn = false; climbStand = 0; climbT = 0;
     blocks = objs("block").map((o) => world.add({ x: o.x, y: o.y, w: o.w, h: o.h, collider: box({ w: o.w, h: o.h }), solid: true, group: "solid", collidesWith: ["player", "enemy"],
       content: o.properties.content === "coin" ? "coin" : "brick", used: false, broken: false, hitT: 0 }));
@@ -316,6 +327,36 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     }
   }
 
+  function finalStep(dtMs) {
+    const b = sim.finalBoss;
+    if (!b || b.state === "gone" || sim.state !== "play" || rw.active) return;
+    const dt = dtMs / 1000, L = b.ledge, pcx = p.x + p.w / 2, top = L.y - FINAL.hover, floor = L.y - b.h;
+    if (b.state === "intro") {
+      if (p.grounded && p.y + p.h <= L.y + 8 && pcx > L.x0 && pcx < L.x1) {
+        b.state = "ready"; b.t = 0;
+        if (sim.climb) Object.assign(sim.climb, { active: false, speed: 0, done: true }); // she faces him: the climb is over
+        emit("finalArena", b.x + b.w / 2, b.y);
+      }
+      return;
+    }
+    if (b.state === "ready") return; // waiting on the page's conversation (sim.finalGo); the bot calls it on finalArena
+    b.t += dtMs;
+    if (b.state === "cast") {
+      if (!b.wave) { const fromLeft = pcx > (L.x0 + L.x1) / 2; b.wave = { x: fromLeft ? L.x0 - FINAL.waveW : L.x1, dir: fromLeft ? 1 : -1 }; emit("finalWave", b.wave.x, L.y); }
+      b.wave.x += b.wave.dir * FINAL.waveSpeed * dt;
+      if (b.wave.x < L.x0 - FINAL.waveW * 2 || b.wave.x > L.x1 + FINAL.waveW) b.wave = null;
+      b.x += ((pcx - b.w / 2) - b.x) * Math.min(1, dt * 1.2); b.x = Math.max(L.x0, Math.min(L.x1 - b.w, b.x)); b.y = top; b.dir = pcx < b.x + b.w / 2 ? -1 : 1;
+      if (b.t >= FINAL.castMs) { b.state = "dip"; b.t = 0; b.wave = null; b.dipX = Math.max(L.x0, Math.min(L.x1 - b.w, pcx - b.w / 2)); }
+    } else if (b.state === "dip") { b.x = b.dipX; b.y = top + (floor - top) * ease(Math.min(1, b.t / FINAL.riseMs)); if (b.t >= FINAL.dipMs) { b.state = "rise"; b.t = 0; } }
+    else if (b.state === "rise") { b.y = floor + (top - floor) * ease(Math.min(1, b.t / FINAL.riseMs)); if (b.t >= FINAL.riseMs) { b.state = "cast"; b.t = 0; } }
+    if (b.wave && !(p.safe > 0) && p.grounded && ov(p, { x: b.wave.x, y: L.y - FINAL.waveH, w: FINAL.waveW, h: FINAL.waveH })) hurt(true, false); // she only hurts with the wave; the dip is safe to stomp
+    if (b.state === "dip" && ov(p, b) && p.vy > 0 && prevBottom <= b.y + T.stompGrace) {
+      p.vy = inp0.jumpHeld ? -T.stompBounceHeld : -T.stompBounce; jumping = !!inp0.jumpHeld; p.grounded = false; p.contacts.ground = false;
+      b.hp--; sim.events.push({ type: "finalHit", hp: b.hp, x: b.x + b.w / 2, y: b.y });
+      if (b.hp <= 0) { b.state = "gone"; emit("finalDefeated", b.x + b.w / 2, b.y); } else { b.state = "rise"; b.t = 0; }
+    }
+  }
+
   function updateMovers(dtMs) {
     const dt = dtMs / 1000, live = sim.state === "play", pcx = p.x + p.w / 2;
     for (const m of movers) {
@@ -389,7 +430,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       }
       syncMovers(dt);
       enemiesAfterPhysics(dt);
-      chaseStep(dtMs); bossStep(dtMs); climbStep(dtMs);
+      chaseStep(dtMs); bossStep(dtMs); climbStep(dtMs); finalStep(dtMs);
       if (sim.state === "play" && !rw.active) {
         for (const k of sim.checkpoints) if (!k.on && ov(p, k)) { k.on = true; lastCp = k; emit("checkpoint", k.x + k.w / 2, k.y); }
         for (const c of coins) if (!c.got && ov(p, c)) { c.got = true; sim.coins++; emit("coin", c.x + c.w / 2, c.y + c.h / 2); }
@@ -399,7 +440,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
         }
         for (const o of objs("talk")) if (!said.has(o) && ov(p, o)) { said.add(o); sim.events.push({ type: "talk", line: o.properties.line, x: o.x + o.w / 2, y: o.y + o.h / 2 }); }
         for (const n of sim.npcs) if (!said.has(n.src) && Math.abs(p.x + p.w / 2 - (n.x + n.w / 2)) < 300) { said.add(n.src); sim.events.push({ type: "npc", line: n.line, x: n.x + n.w / 2, y: n.y }); }
-        if (goal && ov(p, goal)) { if (sim.climb?.active) Object.assign(sim.climb, { active: false, speed: 0, done: true }); sim.state = "won"; emit("win", p.x + p.w / 2, p.y); }
+        if (goal && ov(p, goal) && (!sim.finalBoss || sim.finalBoss.state === "gone")) { if (sim.climb?.active) Object.assign(sim.climb, { active: false, speed: 0, done: true }); sim.state = "won"; emit("win", p.x + p.w / 2, p.y); }
         if (rw.enabled) {
           while (Math.floor(sim.coins / rw.reelsPerCharge) > given) { given++; if (rw.charges < rw.max) { rw.charges++; sim.events.push({ type: "charge", charges: rw.charges }); } }
           record();

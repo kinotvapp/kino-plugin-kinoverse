@@ -829,8 +829,12 @@ const play = (() => {
       [ROLLO, "Kino, ese rayo te dejó algo. Mira tu control.", "Kino, that bolt left you something. Look at your remote."]],
     power: [[ROLLO, "Rebobinar: retrocedes 3 segundos. Y si caes o te golpean, rebobina solo mientras tengas carga. Cada 10 latas, una carga más.", "Rewind: you go back 3 seconds. And if you fall or get hit, it rewinds by itself while you have charge. Every 10 reels, one more charge."],
       [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
+    meet: [[STATIC, "Subiste hasta aquí… por un final que nadie recuerda.", "You climbed all this way… for an ending no one remembers."],
+      [KINO, "Yo sí lo recuerdo. Y lo voy a encender.", "I remember it. And I'm going to light it up."],
+      [STATIC, "Cuando caiga el rayo, me lo trago también. Shhh.", "When the lightning falls, I'll swallow it too. Shhh."],
+      [ROLLO, "No la escuches, Kino. El pararrayos. ¡Dale!", "Don't listen, Kino. The lightning rod. Go!"]],
   };
-  let gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, healX, healTarget, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, buzz = false, homage = null;
+  let gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, ending = false, hands, color, healX, healTarget, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, buzz = false, homage = null;
   const CAM_LIFT = 170; // while the dialogue box is open, lift the scene so the speakers clear the box
   const fog = smoke({ max: 220 }), WIND = 70, VENTS = Array.from({ length: Math.floor(map.width / 2900) }, (_, i) => 1700 + i * 2900); // steam from the drains, all along the street
   // The Matón: a short talk before the fight, where the player picks Kino's answer; on a retry, just a taunt.
@@ -894,6 +898,10 @@ const play = (() => {
     else if (e.type === "bossStun") { sound.play("break"); flash = 120; fx.burst(e.x, e.y, { count: 18, speed: [150, 450], life: [300, 700], size: [8, 14], colors: ["#b9b4c4", "#ffffff"], gravity: 400 }); }
     else if (e.type === "bossHit") { sound.play("stomp"); const b = sim.boss; pass(e.hp === 2 ? t({ es: "¡Eso no me dolió!", en: "That didn't hurt!" }) : e.hp === 1 ? t({ es: "¡Ahora sí me enojaste!", en: "Now you've made me mad!" }) : "", b.x + b.w / 2, b.y - 20, 2500); }
     else if (e.type === "bossDefeated") { sound.play("win"); fx.burst(sim.boss.x + sim.boss.w / 2, sim.boss.y + 80, { count: 40, speed: [150, 600], life: [500, 1200], size: [10, 20], colors: ["#b9b4c4", "#6d6878", "#ffffff", "#4f8a94"], gravity: 200 }); tell("bossDown"); }
+    else if (e.type === "finalArena") meetTalk(); // she faces him on the rooftop; after the talk her attacks begin (sim.finalGo)
+    else if (e.type === "finalWave") sound.play("bump");
+    else if (e.type === "finalHit") { sound.play("stomp"); flash = 160; fx.burst(e.x, e.y, { count: 24, speed: [150, 500], life: [400, 900], size: [8, 16], colors: ["#bfefff", "#8fe6ff", "#ffffff"], gravity: 200 }); }
+    else if (e.type === "finalDefeated") { sound.play("win"); flash = 260; fx.burst(e.x, e.y, { count: 46, speed: [180, 680], life: [500, 1300], size: [10, 22], colors: ["#bfefff", "#6d6878", "#ffffff", "#4f8a94"], gravity: 150 }); if (!ending) { ending = true; theEnd().catch(() => {}); } }
     else if (e.type === "climbStart") { if (!said.has("climb")) tell("climb"); else pass(t({ es: "¡Otra vez! ¡Arriba, arriba!", en: "Again! Up, up!" }), rollo.x + 45, rollo.y, 2500); }
     else if (e.type === "climbFail") { sound.play("hurt"); flash = 300; pass(t({ es: "¡Nos alcanzó! De vuelta abajo…", en: "It caught us! Back down…" }), rollo.x + 45, rollo.y, 3000); }
     else if (e.type === "chaseStart") { sound.play("hurt"); pass(t({ es: "¡La estática nos persigue! ¡Corre y no pares!", en: "The static is after us! Run and don't stop!" }), rollo.x + 45, rollo.y, 3500); }
@@ -904,7 +912,12 @@ const play = (() => {
     else if (e.type === "charge") pass(t({ es: `¡Una carga más para rebobinar! (${e.charges})`, en: `One more rewind charge! (${e.charges})` }), rollo.x + 45, rollo.y, 2500);
     else if (e.type === "stomp") fx.burst(e.x, e.y, { count: 8, speed: [120, 320], life: [250, 450], size: [10, 18], colors: ["#fff", "#cfd8dc"], shape: "circle" });
   };
-  async function theEnd() { // the bolt hits his antennas, the Static goes, the clock moves on: Wednesday, and his first power
+  async function meetTalk() { // she faces him on the rooftop; the fight starts only once the talk is over (the sim is frozen meanwhile)
+    for (const [who, es, en] of LINES.meet) await box.say(who, t({ es, en }));
+    box.close();
+    sim.finalGo();
+  }
+  async function theEnd() { // she is down: the bolt hits his antennas, the Static goes, the clock moves on to Wednesday, and his first power
     finale = { t: 0 };
     await new Promise((done) => { finale.done = done; });
     await tell("end");
@@ -937,7 +950,7 @@ const play = (() => {
       sim?.dispose(); camY = 0; boxLift = 0;
       sim = createSim(map, { viewW: view.viewW, parts: partsOf, powers: { rewind: true, rewindCharges: 3 } }); box.close(); // «Regreso al Martes» is the film that teaches Rewind: you have it all through the level
       prevJump = true; prevRewind = false; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; nextBolt = 4000; finale = null; hands = 0; color = 0; healX = healTarget = sim.player.x - view.viewW; // the whole town starts grey, ahead and behind
-      bubbles = []; idleT = 0; nextWhisper = 6000; reading = null;
+      bubbles = []; idleT = 0; nextWhisper = 6000; reading = null; ending = false;
       weather = { rain: 0.5 + Math.random() * 0.8, wind: (Math.random() - 0.3) * 160 }; // every game its own storm
       rollo = { x: sim.player.x - 120, y: sim.player.y - 80 }; wasGround = true;
       const own = OWN();
@@ -1001,7 +1014,7 @@ const play = (() => {
       if (finale && finale.t > 700 && Math.random() < dt / 90) fog.puff(p.x + p.w / 2 + (Math.random() - 0.5) * 40, p.y - 40, { vy: -90, size: 10, grow: 34, life: 1500, color: "#6d6878" });
       fog.update(dt, WIND + weather.wind);
       if ((nextBolt -= dt) <= 0) { flash = 160; boltX = sim.cam.x + 200 + Math.random() * (view.viewW - 400); nextBolt = 7000 - sim.frames * 900 + Math.random() * 4000; }
-      if (sim.state === "won" && !finale) theEnd().catch(() => {});
+      if (sim.state === "won" && !ending) { ending = true; theEnd().catch(() => {}); }
       if (finale) {
         finale.t += dt; color = 1; healTarget = map.width + 8000; // the ending heals the whole town, tower and all
         if (finale.t > 400 && finale.t < 1400) flash = Math.max(flash, finale.t < 700 ? 200 : 0);
@@ -1120,6 +1133,15 @@ const play = (() => {
           if (z.warn && Math.floor(clock / 120) % 2 === 0) { drawText("!", z.x + z.w / 2, z.y + 80, 90, "center", "#ffe27a"); ctx.fillStyle = "rgba(255,240,180,0.25)"; ctx.fillRect(snap(z.x), snap(z.y), z.w, z.h); }
           if (z.active) blit(thing.bolt, z.x + z.w / 2 - 60, z.y + z.h - 700);
         }
+      }
+      const F = sim.finalBoss; // La Estática, the final boss over the rooftop: her body, and the interference wave she sweeps
+      if (F && F.state !== "intro" && (F.state !== "gone" || finale)) {
+        if (F.wave) { ctx.fillStyle = "#bfefff"; // a sheet of static crawling along the ledge; jump it
+          for (let i = 0; i < 6; i++) { let x = F.wave.x + 12 + Math.random() * 48, y = F.ledge.y - 4; for (let k = 0; k < 7; k++) { ctx.fillRect(snap(x), snap(y), 3 / view.art, 3 / view.art); x += (Math.random() - 0.5) * 20; y -= 10 + Math.random() * 14; } }
+        }
+        const fr = finale ? (finale.t < 1200 ? "estatica_hit" : "estatica_angry") : F.state === "dip" ? "estatica_hit" : F.state === "rise" ? "estatica_angry" : F.state === "ready" ? "estatica_idle0" : (Math.floor(clock / 300) % 2 ? "estatica_angry" : "estatica_idle1");
+        ctx.globalAlpha = finale ? Math.max(0, 1 - Math.max(0, finale.t - 1200) / 1500) : 0.96; // the bolt scatters her
+        blit(thing[fr], F.x + F.w / 2 - 280 + Math.sin(clock / 260) * 10, F.y + F.h / 2 - 210); ctx.globalAlpha = 1;
       }
       if (sim.goal) blit(thing.goal, sim.goal.x + sim.goal.w / 2 - 72, sim.goal.y + sim.goal.h - 384);
       ctx.restore();
