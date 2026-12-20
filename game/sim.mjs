@@ -30,7 +30,7 @@ export const CLIMB_SPEED = 110, CLIMB_LEAD_MS = 1500, CLIMB_RESTART_MS = 1500; /
 // float spot. She wakes when he lands on the ledge (which also ends the climb: she faces him now). Phase per remaining hp:
 // cast (hover, sweep an interference wave across the ledge that he jumps) -> dip (sink to the ledge, harmless, vulnerable) ->
 // rise, repeat. Stomping her while she dips costs her a hp; at 0 she is gone and the lightning rod (goal) wins.
-export const FINAL = { w: 190, h: 170, hover: 300, castMs: 2600, dipMs: 1500, riseMs: 600, waveSpeed: 520, waveW: 72, waveH: 150 };
+export const FINAL = { w: 190, h: 170, hover: 300, castMs: 2600, dipMs: 1500, riseMs: 600, waveSpeed: 520, waveW: 72, waveH: 150, windupMs: 1200, chargeSpeed: 600, stunMs: 1500 };
 const RING = 512; // samples kept: > 3000 ms at any sane step size
 export const TUNING = {
   gravity: 2600, jumpSpeed: 1250, jumpCut: 450, maxFall: 1800,
@@ -330,7 +330,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   function finalStep(dtMs) {
     const b = sim.finalBoss;
     if (!b || b.state === "gone" || sim.state !== "play" || rw.active) return;
-    const dt = dtMs / 1000, L = b.ledge, pcx = p.x + p.w / 2, top = L.y - FINAL.hover, floor = L.y - b.h;
+    const dt = dtMs / 1000, L = b.ledge, pcx = p.x + p.w / 2, hi = L.y - FINAL.hover, lo = L.y - b.h, clampX = (x) => Math.max(L.x0, Math.min(L.x1 - b.w, x));
     if (b.state === "intro") {
       if (p.grounded && p.y + p.h <= L.y + 8 && pcx > L.x0 && pcx < L.x1) {
         b.state = "ready"; b.t = 0;
@@ -341,19 +341,32 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     }
     if (b.state === "ready") return; // waiting on the page's conversation (sim.finalGo); the bot calls it on finalArena
     b.t += dtMs;
-    if (b.state === "cast") {
-      if (!b.wave) { const fromLeft = pcx > (L.x0 + L.x1) / 2; b.wave = { x: fromLeft ? L.x0 - FINAL.waveW : L.x1, dir: fromLeft ? 1 : -1 }; emit("finalWave", b.wave.x, L.y); }
-      b.wave.x += b.wave.dir * FINAL.waveSpeed * dt;
-      if (b.wave.x < L.x0 - FINAL.waveW * 2 || b.wave.x > L.x1 + FINAL.waveW) b.wave = null;
-      b.x += ((pcx - b.w / 2) - b.x) * Math.min(1, dt * 1.2); b.x = Math.max(L.x0, Math.min(L.x1 - b.w, b.x)); b.y = top; b.dir = pcx < b.x + b.w / 2 ? -1 : 1;
-      if (b.t >= FINAL.castMs) { b.state = "dip"; b.t = 0; b.wave = null; b.dipX = Math.max(L.x0, Math.min(L.x1 - b.w, pcx - b.w / 2)); }
-    } else if (b.state === "dip") { b.x = b.dipX; b.y = top + (floor - top) * ease(Math.min(1, b.t / FINAL.riseMs)); if (b.t >= FINAL.dipMs) { b.state = "rise"; b.t = 0; } }
-    else if (b.state === "rise") { b.y = floor + (top - floor) * ease(Math.min(1, b.t / FINAL.riseMs)); if (b.t >= FINAL.riseMs) { b.state = "cast"; b.t = 0; } }
-    if (b.wave && !(p.safe > 0) && p.grounded && ov(p, { x: b.wave.x, y: L.y - FINAL.waveH, w: FINAL.waveW, h: FINAL.waveH })) hurt(true, false); // she only hurts with the wave; the dip is safe to stomp
-    if (b.state === "dip" && ov(p, b) && p.vy > 0 && prevBottom <= b.y + T.stompGrace) {
+    if (b.state === "cast") { // hp 3: one sweeping erasure wave to jump; hp 2: a pincer of two, from both ends
+      b.x = clampX(b.x + ((pcx - b.w / 2) - b.x) * Math.min(1, dt * 1.2)); b.y = hi; b.dir = pcx < b.x + b.w / 2 ? -1 : 1;
+      if (!b.waves || !b.waves.length) {
+        const right = pcx > (L.x0 + L.x1) / 2;
+        b.waves = b.hp >= 3 ? [{ x: right ? L.x0 - FINAL.waveW : L.x1, dir: right ? 1 : -1 }] : [{ x: L.x0 - FINAL.waveW, dir: 1 }, { x: L.x1, dir: -1 }];
+        emit("finalWave", b.waves[0].x, L.y);
+      }
+      const spd = (b.hp >= 3 ? FINAL.waveSpeed : FINAL.waveSpeed * 0.72) * dt;
+      for (const w of b.waves) w.x += w.dir * spd;
+      b.waves = b.waves.filter((w) => w.x > L.x0 - FINAL.waveW * 2 && w.x < L.x1 + FINAL.waveW);
+      if (!(p.safe > 0) && p.grounded) for (const w of b.waves) if (ov(p, { x: w.x, y: L.y - FINAL.waveH, w: FINAL.waveW, h: FINAL.waveH })) { hurt(true, false); break; }
+      if (b.t >= FINAL.castMs) { b.state = "dip"; b.t = 0; b.waves = null; b.dipX = clampX(pcx - b.w / 2); }
+    } else if (b.state === "dip") { b.x = b.dipX; b.y = hi + (lo - hi) * ease(Math.min(1, b.t / FINAL.riseMs)); if (b.t >= FINAL.dipMs) { b.state = "rise"; b.t = 0; } }
+    else if (b.state === "rise") { b.y = lo + (hi - lo) * ease(Math.min(1, b.t / FINAL.riseMs)); if (b.t >= FINAL.riseMs) { b.state = "cast"; b.t = 0; } }
+    else if (b.state === "windup") { b.y = lo; const edge = pcx < (L.x0 + L.x1) / 2 ? L.x1 - b.w : L.x0; b.x = clampX(b.x + (edge - b.x) * Math.min(1, dt * 2.5)); if (b.t >= FINAL.windupMs) { b.state = "charge"; b.t = 0; b.dir = pcx < b.x + b.w / 2 ? -1 : 1; } } // phase 3, the embiste: she backs to the far edge, then rushes across
+    else if (b.state === "charge") {
+      b.y = lo; b.x += b.dir * FINAL.chargeSpeed * dt;
+      if (b.x <= L.x0 || b.x + b.w >= L.x1) { b.x = clampX(b.x); b.state = "stunned"; b.t = 0; emit("finalStun", b.x + b.w / 2, b.y + b.h); }
+      if (!(p.safe > 0) && ov(p, b) && !(p.vy > 0 && prevBottom <= b.y + T.stompGrace)) hurt(true, false); // hit her head mid-charge is a stomp; her body is a wall
+    } else if (b.state === "stunned") { b.y = lo; if (b.t >= FINAL.stunMs) { b.state = "windup"; b.t = 0; } }
+    if ((b.state === "dip" || b.state === "stunned") && ov(p, b) && p.vy > 0 && prevBottom <= b.y + T.stompGrace) { // she is vulnerable when she dips (ph 1-2) or is dizzy (ph 3)
       p.vy = inp0.jumpHeld ? -T.stompBounceHeld : -T.stompBounce; jumping = !!inp0.jumpHeld; p.grounded = false; p.contacts.ground = false;
       b.hp--; sim.events.push({ type: "finalHit", hp: b.hp, x: b.x + b.w / 2, y: b.y });
-      if (b.hp <= 0) { b.state = "gone"; emit("finalDefeated", b.x + b.w / 2, b.y); } else { b.state = "rise"; b.t = 0; }
+      if (b.hp <= 0) { b.state = "gone"; emit("finalDefeated", b.x + b.w / 2, b.y); }
+      else if (b.hp === 1) { b.state = "windup"; b.t = 0; } // down to the last hit: now she charges
+      else { b.state = "rise"; b.t = 0; }
     }
   }
 

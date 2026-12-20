@@ -147,7 +147,7 @@ add("gate", gx, FLOOR - 288, 96, 288);
 add("talk", 14400 + E, 384, 300, 288, { line: "tower" });
 const LEDGE_Y = B.towerClock.y + 56; // the rooftop surface where La Estatica is fought (the widened spire ledge)
 add("goal", B.towerClock.x + 440, LEDGE_Y - 96, 96, 96); // the lightning rod, at the far end of the rooftop: reached once she is down
-add("final", B.towerClock.x + 210, LEDGE_Y - 300, 190, 170, { kind: "estatica", hp: 1, x0: B.towerClock.x + 60, x1: B.towerClock.x + 540, ledgeY: LEDGE_Y });
+add("final", B.towerClock.x + 210, LEDGE_Y - 300, 190, 170, { kind: "estatica", hp: 3, x0: B.towerClock.x + 20, x1: B.towerClock.x + 580, ledgeY: LEDGE_Y });
 // the Matón (tramo 4): a parking lot arena right after the chase; he stands at its right end
 add("boss", ARENA_X1 - 450 - 220, FLOOR - 260, 220, 260, { kind: "maton", x0: ARENA_X0, x1: ARENA_X1 });
 // the climb (tramo 5): entering this trigger at the tower base, with the gate open, starts the static rising

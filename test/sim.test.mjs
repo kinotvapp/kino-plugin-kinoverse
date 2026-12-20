@@ -292,14 +292,20 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
       if (p.grounded && bolt && !boltSafe(bolt)) return air({}); // wait for the bolt over the next balcony
       return p.grounded ? jump(Math.abs(dx) < 30 ? 0 : Math.sign(dx)) : air({ right: dx > 20, left: dx < -20, jumpHeld: p.vy < 0 });
     },
-    // 14: La Estatica. Hold the rooftop centre, hop her sweeping interference wave, and stomp her while she dips to the ledge
+    // 14: La Estatica, three phases. Hop her erasure waves, dodge her charge, and stomp her whenever she is down (dip or dizzy)
     () => {
-      const b = sim.finalBoss, p = sim.player, L = b.ledge, home = (L.x0 + L.x1) / 2, pcx = p.x + 32;
+      const b = sim.finalBoss, p = sim.player, L = b.ledge, mid = (L.x0 + L.x1) / 2, pcx = p.x + 32, bcx = b.x + b.w / 2, dx = bcx - pcx;
       if (b.state === "gone") { stage++; st = {}; return null; }
-      if (b.state === "dip") return p.grounded ? jump(0) : air({ jumpHeld: p.vy < 0 });
-      if (b.wave && p.grounded && Math.abs(b.wave.x + 36 - pcx) < 280) return jump(0);
-      if (!p.grounded) return air({ jumpHeld: p.vy < 0 });
-      return go(home);
+      if (b.state === "dip" || b.state === "stunned") { // stomp her while she is low
+        if (!p.grounded) return air({ right: dx > 20, left: dx < -20, jumpHeld: p.vy < 0 });
+        return Math.abs(dx) < 170 ? jump(Math.abs(dx) < 30 ? 0 : Math.sign(dx)) : go(bcx);
+      }
+      const myEdge = pcx < mid ? L.x0 + 20 : L.x1 - p.w - 20; // she backs to the far edge; brace on ours so her charge has room
+      if (b.state === "windup") return go(myEdge);
+      if (b.state === "charge") { if (!p.grounded) return air({ jumpHeld: p.vy < 0 }); return Math.abs(dx) < 340 && Math.sign(-dx) === b.dir ? jump(0) : go(myEdge); } // hop straight up as she rushes in
+      if (!p.grounded) return air({ jumpHeld: p.vy < 0 }); // cast: hop the sweeping wave(s)
+      if (b.waves && b.waves.some((w) => Math.abs(w.x + 36 - pcx) < 280)) return jump(0);
+      return go(mid);
     },
     // 15: she is down, walk to the lightning rod
     () => go(goal.x + 48),

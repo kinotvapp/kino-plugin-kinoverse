@@ -900,6 +900,7 @@ const play = (() => {
     else if (e.type === "bossDefeated") { sound.play("win"); fx.burst(sim.boss.x + sim.boss.w / 2, sim.boss.y + 80, { count: 40, speed: [150, 600], life: [500, 1200], size: [10, 20], colors: ["#b9b4c4", "#6d6878", "#ffffff", "#4f8a94"], gravity: 200 }); tell("bossDown"); }
     else if (e.type === "finalArena") meetTalk(); // she faces him on the rooftop; after the talk her attacks begin (sim.finalGo)
     else if (e.type === "finalWave") sound.play("bump");
+    else if (e.type === "finalStun") { sound.play("break"); flash = 100; pass(t({ es: "¡Mareada! ¡Salta encima!", en: "She's dizzy! Jump on her!" }), rollo.x + 45, rollo.y, 1600); }
     else if (e.type === "finalHit") { sound.play("stomp"); flash = 160; fx.burst(e.x, e.y, { count: 24, speed: [150, 500], life: [400, 900], size: [8, 16], colors: ["#bfefff", "#8fe6ff", "#ffffff"], gravity: 200 }); }
     else if (e.type === "finalDefeated") { sound.play("win"); flash = 260; fx.burst(e.x, e.y, { count: 46, speed: [180, 680], life: [500, 1300], size: [10, 22], colors: ["#bfefff", "#6d6878", "#ffffff", "#4f8a94"], gravity: 150 }); if (!ending) { ending = true; theEnd().catch(() => {}); } }
     else if (e.type === "climbStart") { if (!said.has("climb")) tell("climb"); else pass(t({ es: "¡Otra vez! ¡Arriba, arriba!", en: "Again! Up, up!" }), rollo.x + 45, rollo.y, 2500); }
@@ -1134,14 +1135,17 @@ const play = (() => {
           if (z.active) blit(thing.bolt, z.x + z.w / 2 - 60, z.y + z.h - 700);
         }
       }
-      const F = sim.finalBoss; // La Estática, the final boss over the rooftop: her body, and the interference wave she sweeps
+      const F = sim.finalBoss; // La Estática, the final boss over the rooftop: her body, her erasure waves, dizzy stars when down
       if (F && F.state !== "intro" && (F.state !== "gone" || finale)) {
-        if (F.wave) { ctx.fillStyle = "#bfefff"; // a sheet of static crawling along the ledge; jump it
-          for (let i = 0; i < 6; i++) { let x = F.wave.x + 12 + Math.random() * 48, y = F.ledge.y - 4; for (let k = 0; k < 7; k++) { ctx.fillRect(snap(x), snap(y), 3 / view.art, 3 / view.art); x += (Math.random() - 0.5) * 20; y -= 10 + Math.random() * 14; } }
+        for (const w of F.waves || []) { ctx.fillStyle = "#bfefff"; // sheets of static crawling along the ledge; jump them
+          for (let i = 0; i < 6; i++) { let x = w.x + 12 + Math.random() * 48, y = F.ledge.y - 4; for (let k = 0; k < 7; k++) { ctx.fillRect(snap(x), snap(y), 3 / view.art, 3 / view.art); x += (Math.random() - 0.5) * 20; y -= 10 + Math.random() * 14; } }
         }
-        const fr = finale ? (finale.t < 1200 ? "estatica_hit" : "estatica_angry") : F.state === "dip" ? "estatica_hit" : F.state === "rise" ? "estatica_angry" : F.state === "ready" ? "estatica_idle0" : (Math.floor(clock / 300) % 2 ? "estatica_angry" : "estatica_idle1");
+        const down = F.state === "dip" || F.state === "stunned";
+        const fr = finale ? (finale.t < 1200 ? "estatica_hit" : "estatica_angry") : down ? "estatica_hit" : F.state === "charge" || F.state === "windup" ? "estatica_angry" : F.state === "ready" ? "estatica_idle0" : (Math.floor(clock / 300) % 2 ? "estatica_angry" : "estatica_idle1");
         ctx.globalAlpha = finale ? Math.max(0, 1 - Math.max(0, finale.t - 1200) / 1500) : 0.96; // the bolt scatters her
-        blit(thing[fr], F.x + F.w / 2 - 280 + Math.sin(clock / 260) * 10, F.y + F.h / 2 - 210); ctx.globalAlpha = 1;
+        const shake = F.state === "windup" ? Math.sin(clock / 28) * 8 : Math.sin(clock / 260) * 10;
+        blit(thing[fr], F.x + F.w / 2 - 280 + shake, F.y + F.h / 2 - 210); ctx.globalAlpha = 1;
+        if (F.state === "stunned" && !finale) for (let i = 0; i < 3; i++) { const a = clock / 260 + i * 2.1; drawText("✦", F.x + F.w / 2 + Math.cos(a) * 80, F.y - 20 + Math.sin(a) * 18, 42, "center", "#ffe27a"); }
       }
       if (sim.goal) blit(thing.goal, sim.goal.x + sim.goal.w / 2 - 72, sim.goal.y + sim.goal.h - 384);
       ctx.restore();
