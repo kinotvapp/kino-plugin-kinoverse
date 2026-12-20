@@ -834,7 +834,7 @@ const play = (() => {
       [STATIC, "Cuando caiga el rayo, me lo trago también. Shhh.", "When the lightning falls, I'll swallow it too. Shhh."],
       [ROLLO, "No la escuches, Kino. El pararrayos. ¡Dale!", "Don't listen, Kino. The lightning rod. Go!"]],
   };
-  let gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, ending = false, hands, color, healX, healTarget, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, buzz = false, homage = null;
+  let gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, ending = false, hands, color, healX, healTarget, wasGround, charlas, voices, bubbles, bubbleQ, idleT, nextWhisper, reading, prevRewind, weather, buzz = false, homage = null;
   const CAM_LIFT = 170; // while the dialogue box is open, lift the scene so the speakers clear the box
   const fog = smoke({ max: 220 }), WIND = 70, VENTS = Array.from({ length: Math.floor(map.width / 2900) }, (_, i) => 1700 + i * 2900); // steam from the drains, all along the street
   // The Matón: a short talk before the fight, where the player picks Kino's answer; on a retry, just a taunt.
@@ -853,8 +853,10 @@ const play = (() => {
     });
   };
   const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en, cue] of (typeof LINES[id] === "function" ? LINES[id]() : LINES[id])) { cue?.(); await box.say(who, t({ es, en })); } }); return talking; };
-  /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time. */
-  const pass = (text, x, y, ms = 4500) => { if (!text) return; bubbles = bubbles.filter((b) => Math.abs(b.x - x) > 200); bubbles.push({ text, x, y: y - bubbles.length * 110, t: ms }); blip(560); setTimeout(() => blip(620), 70); rememberHeard(kino.storage, [text]); }; // stack above any bubble still showing so the wide boxes never overlap
+  const showBubble = (b) => { bubbles.push(b); blip(560); setTimeout(() => blip(620), 70); };
+  /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time.
+   *  Only one shows at a time; the rest wait their turn so two speakers never talk at once. */
+  const pass = (text, x, y, ms = 4500) => { if (!text) return; if (bubbles.some((b) => b.text === text) || bubbleQ.some((b) => b.text === text)) return; const b = { text, x, y, t: ms }; if (bubbles.length) bubbleQ.push(b); else showBubble(b); rememberHeard(kino.storage, [text]); };
   let storm = null;
   const drawStorm = () => {
     if (storm?.width !== canvas.width || storm.height !== canvas.height) storm = paint(canvas.width, canvas.height, (c) => paintStorm(c, canvas.width, canvas.height, view.art, rng(1955)));
@@ -951,7 +953,7 @@ const play = (() => {
       sim?.dispose(); camY = 0; boxLift = 0;
       sim = createSim(map, { viewW: view.viewW, parts: partsOf, powers: { rewind: true, rewindCharges: 3 } }); box.close(); // «Regreso al Martes» is the film that teaches Rewind: you have it all through the level
       prevJump = true; prevRewind = false; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; nextBolt = 4000; finale = null; hands = 0; color = 0; healX = healTarget = sim.player.x - view.viewW; // the whole town starts grey, ahead and behind
-      bubbles = []; idleT = 0; nextWhisper = 6000; reading = null; ending = false;
+      bubbles = []; bubbleQ = []; idleT = 0; nextWhisper = 6000; reading = null; ending = false;
       weather = { rain: 0.5 + Math.random() * 0.8, wind: (Math.random() - 0.3) * 160 }; // every game its own storm
       rollo = { x: sim.player.x - 120, y: sim.player.y - 80 }; wasGround = true;
       const own = OWN();
@@ -982,6 +984,7 @@ const play = (() => {
       pops = pops.filter((o) => o.t < 450);
       for (const b of bubbles) b.t -= dt;
       bubbles = bubbles.filter((b) => b.t > 0);
+      if (!bubbles.length && bubbleQ.length) showBubble(bubbleQ.shift()); // next speaker takes the stage when the last one finishes
       fx.update(dt);
       const p = sim.player, want = sim.framesTotal ? sim.frames / sim.framesTotal : 1;
       color += (want - color) * Math.min(1, dt / 400);
