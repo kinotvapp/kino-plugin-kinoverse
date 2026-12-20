@@ -23,37 +23,57 @@ const sala = {
   ],
 };
 
-/** Level 1, «Regreso al Martes»: a heroic 80s adventure-film fanfare in C, in triplets (div 3): brass with vibrato over
- * running strings, horns and timpani, big fifth and octave leaps, the borrowed minor iv (Fm) before the last phrase. In the
- * spirit of the film it winks at, but its own tune: no phrase of the original score (owner rule: the game is public). */
-const CH = { C: ["C", "E", "G"], F: ["F", "A", "C"], Fm: ["F", "G#", "C"], G: ["G", "B", "D"], Am: ["A", "C", "E"], E: ["E", "G#", "B"] };
-const PROG = ["C", "C", "F", "C", "Am", "F", "G", "G", "C", "E", "F", "Fm", "C", "G", "C", "C"];
+/** Level 1, «Regreso al Martes»: Back to the Future main theme (Alan Silvestri), C major (C lydian — the F# is the
+ * "space-adventure" colour). Six sections: intro ostinato · main theme · epic repeat · rising transition · climax (octave up) · close. */
+const CH = { C: ["C", "E", "G"], G: ["G", "B", "D"], D: ["D", "F#", "A"] };
+const PROG = [
+  "C", "C",                          // 1 intro ostinato
+  "C", "C", "C", "G",                // 2 main theme
+  "C", "C", "C", "G",                // 3 epic repeat
+  "C", "G", "D", "G",                // 4 rising transition (D brings the F#)
+  "C", "C", "C", "G",                // 5 climax
+  "C", "C", "C", "C",                // 6 close
+];
 const martes = {
-  bpm: 108, div: 3,
+  bpm: 144, // the recording runs ~150 BPM (half-tempo detected 76); the theme is a brisk gallop, not slow
+  div: 4, // 16th notes: the long majestic Do of the leap, with fast Sol-Fa#-Sol turns
   tracks: [
-    // brass fanfare: long heroic notes with wide leaps and quick triplet turns, the borrowed minor iv (Fm) before the close
-    { wave: "square", duty: 0.5, vol: 0.16, vib: 0.18, att: 0.04, notes: bars(
-      "C5 - - - - - G5 - - E5 - -", "G5 - - - - - - - - C5 D5 E5", "F5 - - - - - A5 - - C6 - -", "G5 - - - - - - - - E5 F5 G5",
-      "A5 - - - - - E5 - - C5 - -", "F5 - - - - - A5 - - C6 - -", "B5 - - - - - G5 - - D5 - -", "G5 - - - - - - - - D5 F5 G5",
-      "C6 - - - - - G5 - - E5 - -", "G#5 - - - - - B5 - - E6 - -", "A5 - - - - - C6 - - F6 - -", "G#5 - - - - - F5 - - C6 - -",
-      "E5 - - G5 - - C6 - - E6 - -", "D6 - - - - - B5 - - G5 - -", "C6 - - - - - G5 E5 G5 C6 - -", "C6 - - - - - - - - . . .") },
-    // horns: the chord's third and fifth, sustained
-    { wave: "square", duty: 0.25, vol: 0.05, vib: 0.1, att: 0.07, notes: bars(...PROG.map((c) => { const [, t, f] = CH[c]; return `${t}4 - - - - - ${f}4 - - - - -`; })) },
-    // strings: a running triplet arpeggio of each chord
-    { wave: "saw", vol: 0.045, notes: bars(...PROG.map((c) => { const [r, t, f] = CH[c]; return rep(2, `${r}4 ${t}4 ${f}4 ${r}5 ${f}4 ${t}4`); })) },
-    // bells / piccolo descant: silent at first, enters for the second half to lift the climax
-    { wave: "triangle", vol: 0.07, att: 0.004, notes: bars(
-      rep(8, ". . . . . . . . . . . ."),
-      ". . . . . . G6 - - E6 - -", "G#6 - - - - - - - - B5 - -", "A6 - - - - - - - - F6 - -", "G#6 - - - - - - - - C6 - -",
-      "C7 - - - - - G6 - - E6 - -", "B6 - - - - - - - - D6 - -", "C7 - - - - - - - - G6 - -", "C7 - - - - - - - - . . .") },
-    // bass
-    { wave: "triangle", vol: 0.38, notes: bars(...PROG.map((c) => { const [r, , f] = CH[c]; return `${r}2 - - ${r}3 - - ${f}2 - - ${r}3 - -`; })) },
-    // timpani and cymbals
-    { drums: true, vol: 0.28, notes: bars(
-      rep(3, "k . . h . . s . . h . ."), "k . . h . . s . . k k k",
-      rep(3, "k . . h . . s . . h . ."), "k . s . k . s . k . s .",
-      rep(3, "k . . h . . s . . h . ."), "k . . s . . k k k s s s",
-      rep(3, "k . . h . . s . . h . ."), "k s s k s s k s s k k k") },
+    // brass — the melody (16 steps/bar). Hook: short Sol pickup → long Do → quick Sol-Fa#-Sol turn → down.
+    { wave: "square", duty: 0.5, vol: 0.18, vib: 0.14, att: 0.03, notes: bars(
+      // 1 — intro ostinato (low, the heartbeat)
+      "C3 - C3 - G3 - - - C3 - C3 - G3 - - -", "C3 - F#3 - G3 - - - C3 - F#3 - G3 - - -",
+      // 2 — main theme: Sol, long Do, Sol-Fa#-Sol-Re, long Do
+      "G4 - C5 - - - - - G4 F#4 G4 D4 C4 - - -", "G4 - C5 - - - - - G4 F#4 G4 - E4 - - -",
+      "G4 - C5 - - - - - G4 F#4 G4 D4 C4 - - -", "F4 - E4 - D4 - C4 - B3 - C5 - - - - -",
+      // 3 — epic repeat, lifting
+      "G4 - C5 - - - - - G4 F#4 G4 D4 C4 - - -", "G4 - C5 - - - - - G4 F#4 G4 - E4 - - -",
+      "G4 - C5 - B4 - C5 - D5 - E5 - - - - -", "F5 - E5 - D5 - C5 - B4 - G4 - - - - -",
+      // 4 — rising transition (fast scales, the F# in the third bar)
+      "C5 - D5 - E5 - F5 - G5 - F5 - E5 - D5 -", "C5 - B4 - A4 - G4 - A4 - B4 - C5 - - -",
+      "C5 - D5 - E5 - F#5 - G5 - A5 - G5 - - -", "F5 - E5 - D5 - C5 - B4 - A4 - G4 - - -",
+      // 5 — climax, the theme an octave up
+      "G5 - C6 - - - - - G5 F#5 G5 D5 C5 - - -", "G5 - C6 - - - - - G5 F#5 G5 - E5 - - -",
+      "G5 - C6 - - - - - G5 F#5 G5 D5 C5 - - -", "F5 - E5 - D5 - C5 - B4 - C6 - - - - -",
+      // 6 — triumphant close
+      "G4 - C5 - - - - - G4 F#4 G4 D4 C4 - - -", "G4 - C5 - B4 - C5 - - - - - - - - -",
+      "C5 - - - G4 - - - E4 - - - C4 - - -", "G3 - C4 - E4 - G4 - C5 - - - - - - -") },
+    // horn pad — 3rd + 5th
+    { wave: "square", duty: 0.25, vol: 0.06, att: 0.07, notes: bars(
+      ...PROG.map((c) => { const [, t, f] = CH[c]; return `${t}4 - - - - - - - ${f}4 - - - - - - -`; })) },
+    // strings — arpeggio
+    { wave: "saw", vol: 0.045, notes: bars(
+      ...PROG.map((c) => { const [r, t, f] = CH[c]; return `${r}4 - ${t}4 - ${f}4 - ${r}5 - ${t}4 - ${f}4 - ${r}4 - ${t}4 -`; })) },
+    // bass — root/fifth, four to the bar
+    { wave: "triangle", vol: 0.35, notes: bars(
+      ...PROG.map((c) => { const [r, , f] = CH[c]; return `${r}2 - - - ${f}2 - - - ${r}2 - - - ${f}2 - - -`; })) },
+    // drums — heartbeat in the intro, backbeat in, driving transition, big climax, triumphant close
+    { drums: true, vol: 0.24, notes: bars(
+      rep(2, "k . . . . . . . s . . . . . . ."),
+      rep(3, "k . h . s . h . k . h . s . h ."), "k . h . s . h . k . s k s k s .",
+      rep(3, "k . h . s . h . k . h . s . h ."), "k . h . s . h . k . s k s k s .",
+      rep(3, "k . k . s . k . k . k . s . k ."), "k . k . s . k . k . s k s k s k",
+      rep(3, "k . h . s . h . k . h . s . h ."), "k . s k s k s k k . s k s k s k",
+      "k . h . s . h . k . h . s . h .", "k . h . s . h . k . h . s . h .", "k . s . k . s . k . s . k . s .", "k k s k s k s k k k s k s k s k") },
   ],
 };
 

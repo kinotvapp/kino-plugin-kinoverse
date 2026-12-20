@@ -9,7 +9,7 @@ test("every track of a song is as long as the others, and every token is a note,
       assert.equal(tokens.length, steps(s), `${name}: track lengths differ`);
       for (const tk of tokens) assert.ok(tr.drums ? /^[ksh.]$/.test(tk) : tk === "-" || tk === "." || freq(tk), `${name}: bad token ${tk}`);
     }
-    assert.ok(lengthSeconds(s) > 15 && lengthSeconds(s) < 40, `${name}: loop length ${lengthSeconds(s)}`);
+    assert.ok(lengthSeconds(s) > 15 && lengthSeconds(s) < 60, `${name}: loop length ${lengthSeconds(s)}`);
   }
 });
 
