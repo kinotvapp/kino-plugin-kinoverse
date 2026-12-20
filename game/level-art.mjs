@@ -3,6 +3,7 @@ import { t } from "./kit/index.mjs";
 import { INK, shade } from "./pixel-pen.mjs";
 import { rng } from "./street.mjs";
 import { awn } from "./martes-art.mjs";
+import { PEDS_ART } from "./peds-art.mjs";
 
 const GLOW = "#ffd98a", RED = "#ef4444", GOLD = "#ffc53d", CREAM = "#f3e9dc", STEEL = "#b9c0cc", IRON = "#3a3f4d", CHROME = "#cfd8e3";
 const block = (p, color) => {
@@ -117,20 +118,6 @@ function crier(p, f) {
   if (f === 2) for (const x of [43, 61]) p.line([[x, 50 + dip], [x + 6, 50 + dip]], INK, 3); else for (const x of [43, 61]) { p.box(x, 46 + dip, 6, 8, INK, 0, 0); p.rect(p.P(x + 1), p.P(47 + dip), 1, 1, "#ffffff"); }
   if (f === 2) p.line([[46, 72 + dip], [55, 69 + dip], [64, 72 + dip]], "#b4323f", 3); else p.line([[44, 66 + dip], [55, 71 + dip], [66, 66 + dip]], "#b4323f", 4); // hopeful smile, or a sigh
 }
-
-/** A passer-by on the far sidewalk, stuck in the same Tuesday stroll. f 0..1 walk, v 0..3 wardrobe. Faces right; 64 x 120, feet at the bottom. */
-function walker(p, f, v) {
-  const V = [{ coat: "#5f6f82", hat: "#343a48", skin: "#f0c29a", leg: "#2c3340" }, { coat: "#8a5a44", hat: "#caa36a", skin: "#e8b488", leg: "#4a3328" }, { coat: "#4f6b6a", hat: "#9e2730", skin: "#f0c29a", leg: "#303a3a" }, { coat: "#6a5a7a", hat: "#2c2430", skin: "#e8b488", leg: "#2a2433" }][v % 4];
-  const [bx, fx] = f === 0 ? [16, 40] : [26, 32];
-  p.box(bx, 92, 12, 26, V.leg, 3); p.box(bx - 2, 112, 20, 8, INK, 3, 0);
-  p.box(fx, 92, 12, 26, V.leg, 3); p.box(fx + 2, 112, 20, 8, INK, 3, 0);
-  p.volume(p.box(14, 50, 38, 50, V.coat, 10), V.coat, 2); p.box(30, 52, 8, 22, shade(V.coat, 1.18), 0, 3); // coat + a sliver of shirt
-  const ahx = f === 0 ? 44 : 40, ay = f === 0 ? 56 : 60; p.oval(ahx, ay, 12, 30, V.coat, 6); p.oval(ahx + 1, ay + 26, 11, 11, V.skin, 3); // swinging arm
-  p.oval(20, 22, 32, 32, V.skin); p.box(50, 36, 5, 6, V.skin, 0, 0); p.box(40, 33, 4, 6, INK, 0, 0); // head, nose, eye
-  p.volume(p.box(18, 16, 36, 12, V.hat, 5), V.hat, 1); p.box(46, 24, 16, 4, V.hat, 2, 0); // hat + a forward brim
-}
-const PEDS_ART = {}; // 4 wardrobes x 2 walk frames
-for (let v = 0; v < 4; v++) for (let f = 0; f < 2; f++) PEDS_ART[`ped${v}_${f}`] = { w: 64, h: 120, paint: (p) => walker(p, f, v) };
 
 /** Splits a text into n lines of whole words. */
 const lines = (str, n) => { const w = str.split(" "), k = Math.ceil(w.length / n); return Array.from({ length: n }, (_, i) => w.slice(i * k, (i + 1) * k).join(" ")).filter(Boolean); };

@@ -1,8 +1,9 @@
 // Kinoverse: a side-scrolling platformer for the phone, landscape only, with on-screen touch buttons.
 // The rules live in sim.mjs (pure, tested in Node); this file loads the assets and draws, plays sounds and reads touch/keys.
-import { box, box as box_, dialogue, imageUrl, input, loadAssets, loadTiled, loop, particles, pointers, menu, button, label, panel, records, scenes, t, kinoTheme, world } from "./kit/index.mjs";
+import { box, box as box_, dialogue, imageUrl, input, loadAssets, loadTiled, loop, particles, pointers, menu, button, label, panel, records, scenes, skin, t, kinoTheme, world } from "./kit/index.mjs";
 import { INK, pen } from "./pixel-pen.mjs";
 import { LEVEL_ART } from "./level-art.mjs";
+import { PEDS, PED_FRAMES } from "./peds-art.mjs";
 import { BOOTH, CINE, POSTER, SLOTS } from "./cine-art.mjs";
 import { MARTES, MARTES_LANES, paintStorm } from "./martes-art.mjs";
 import { CHARACTERS } from "./characters-art.mjs";
@@ -80,7 +81,6 @@ function drawSky() {
 }
 /** Lane `i` of a street, seen from `cam`. What is up to AHEAD past the screen is painted in advance, one thing per frame. */
 const AHEAD = 900;
-const PEDS = [{ ph: 0.05, dir: 1, v: 0 }, { ph: 0.22, dir: -1, v: 1 }, { ph: 0.4, dir: 1, v: 2 }, { ph: 0.58, dir: -1, v: 3 }, { ph: 0.72, dir: 1, v: 1 }, { ph: 0.88, dir: -1, v: 0 }, { ph: 0.33, dir: 1, v: 3 }];
 let spare = 1;
 function drawLane(street, i, cam) {
   const x0 = cam * LANES[i].factor, W = view.viewW;
@@ -145,7 +145,7 @@ const playTune = (name, ms) => {
 const SCENE_TUNE = { play: "martes", pause: null, over: null, win: null }; // null: keep what is playing
 let tunesReady = false;
 setTimeout(() => { try { renderTune("sala"); } catch { /* no music on this device */ } setTimeout(() => { try { renderTune("martes"); } catch { /* idem */ } tunesReady = true; }, 400); }, 600);
-let tapped = false; // the WebView's audio starts from a touch: the first track starts inside one
+let tapped = false; // the WebView's audio starts from a gesture (a touch, or a key on a TV remote): the first track starts inside one
 const followTune = () => {
   if (!tunesReady || !tapped || !ac) return;
   const want = manager.current in SCENE_TUNE ? SCENE_TUNE[manager.current] : "sala";
@@ -588,6 +588,34 @@ function drawBoard(x, y, w, h) {
   for (let i = 0; i <= nx; i++) { const bx = x + 15 + i * ((w - 30) / nx); dot(bx, y + 13, i); dot(bx, y + h - 13, nx * 2 - i); }
   for (let i = 1; i < ny; i++) { const by = y + 15 + i * ((h - 30) / ny); dot(x + 13, by, nx * 3 + ny - i); dot(x + w - 13, by, nx + i); }
 }
+/** A choice in a dialogue as a little cinema sign, like the box below it: lit (gold rim, chasing bulbs, a pointer that sways
+ * just outside its left edge) when it has the focus, dim otherwise. Painted once per size and state; the bulbs move. */
+const chips = new Map();
+const choiceSign = (lit) => ({ w: 1, h: 1, draw(c2, x, y, w, h) {
+  const key = `${Math.round(w)}x${Math.round(h)}@${view.art}:${lit}`;
+  let b = chips.get(key);
+  if (!b) {
+    b = paint(Math.ceil(w * view.art), Math.ceil(h * view.art), (c) => {
+      const p = pen(c, view.art), RED = lit ? "#b4323f" : "#6e2a33";
+      p.volume(p.box(0, 0, w, h, RED, 10), RED, 3);
+      p.box(12, 12, w - 24, h - 24, lit ? "#ffc53d" : "#8a6a3a", 5, 0);
+      const v = p.box(16, 16, w - 32, h - 32, lit ? "#2a1532" : "#1c1022", 4, 3);
+      p.rows(v, (a, z, py, j) => { if (j < 2) p.rect(a, py, z - a, 1, lit ? "#4a2a52" : "#2e1a34"); }); // velvet sheen
+    });
+    chips.set(key, b);
+  }
+  c2.drawImage(b, snap(x), snap(y), b.width / view.art, b.height / view.art);
+  if (!lit) return;
+  const ak = `arrow@${view.art}`; let a = chips.get(ak);
+  if (!a) { a = paint(Math.ceil(30 * view.art), Math.ceil(40 * view.art), (c) => pen(c, view.art).poly([[2, 2], [2, 38], [28, 20]], "#ffc53d", 4)); chips.set(ak, a); }
+  c2.drawImage(a, snap(x - 40 + Math.round(Math.sin(performance.now() / 180) * 4)), snap(y + h / 2 - 20), a.width / view.art, a.height / view.art);
+  const step = 40, bulb = 3 / view.art, tick = Math.floor(performance.now() / 220), n = Math.max(1, Math.floor((w - 24) / step));
+  for (let i = 0; i <= n; i++) {
+    const bx = x + 12 + i * ((w - 24) / n);
+    for (const [by, k] of [[y + 6, i], [y + h - 6, n * 2 - i]]) { c2.fillStyle = (k + tick) % 3 ? "#ffe27a" : "#7a4a2a"; c2.fillRect(snap(bx) - bulb / 2, snap(by) - bulb / 2, bulb, bulb); }
+  }
+} });
+const CHOICE = { ...style, padding: 36, focusRing: false, color: "#e8d9c0", focused: { color: "#ffc53d" }, skin: skin({ normal: choiceSign(false), focused: choiceSign(true), pressed: choiceSign(true) }) };
 /** The dialogue box sits on a cinema sign: the kit draws only its text. */
 const BOX = { h: 260, margin: 30 };
 const boxStyle = { font: "bold 42px sans-serif", nameFont: "bold 34px sans-serif", nameColor: "#ffc53d", background: "rgba(0,0,0,0)", accent: "#ffc53d", padding: 50 };
@@ -626,7 +654,7 @@ const cine = (() => {
   const CX = 2600, END = CX + 1360; // the facade starts at CX; he can walk up to its doors
   const facade = { kind: "cinemaKino", w: 1500, h: 620 }, facadeDark = { ...facade, lit: false };
   const clerk = { kind: "claudia", w: 120, h: 130 }, clerkBlink = { ...clerk, blink: true };
-  const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: style });
+  const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: CHOICE });
   const CLAUDIA = "ClaudIA", KINO = "Kino", ROLLO = "Rollo", STATIC = t({ es: "¿La Estática?", en: "The Static?" });
   let sim, floor, street, traffic, car, films, lines, posters, seen, stage, active, said, rollo, darkT, missing, clock, detail = -1;
   const plugins = () => globalThis.kino?.plugins;
@@ -799,7 +827,7 @@ const play = (() => {
   const posters = objs("poster").map((o) => ({ o, n: o.properties.n ?? 0, img: null, big: null, fake: { kind: "fakePoster", w: 120, h: 180, n: o.properties.n ?? 0, title: "?" } }));
   const REELS = [thing.reel, thing.reel1, thing.reel2, thing.reel3], gates = [1, 2, 3, 4].map((seed) => ({ kind: "gate", w: 96, h: 288, seed }));
   const MOVER = { lift: ["basket", 0, 438], swing: ["hangsign", 0, 0], slide: ["rollawning", 0, 0], sag: ["clothesline", 0, 0], crumble: ["flowerbox", 0, 16], truck: ["truck50", 50, 36] };
-  const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: style, onChar: (ch, i) => { if (i % 2 === 0) blip(pitchOf(box.speaker)); } });
+  const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: CHOICE, onChar: (ch, i) => { if (i % 2 === 0) blip(pitchOf(box.speaker)); } });
   const ROLLO = "Rollo", KINO = "Kino", MATON = t({ es: "El Matón", en: "The Bully" }), STATIC = t({ es: "La Estática", en: "The Static" }), VENDOR = t({ es: "Vendedor", en: "Baker" });
   const LINES = {
     intro: [[ROLLO, "Bienvenido a «Regreso al Martes». El héroe iba a volver a su época, pero la Estática borró el final.", "Welcome to «Back to Tuesday». The hero was about to go back to his time, but the Static erased the ending."],
@@ -1064,7 +1092,7 @@ const play = (() => {
       { // Townsfolk on the street behind Kino (in front of the facades), each stuck in the same Tuesday walk; grey until their stretch heals
         const PBAND = W + 700, py = 674 - cy;
         for (const q of PEDS) {
-          const a = thing[`ped${q.v}_${Math.floor(clock / 240 + q.ph * 7) % 2}`]; ensure(a);
+          const a = thing[`ped${q.v}_${Math.floor(clock / 180 + q.ph * 7) % PED_FRAMES}`]; ensure(a);
           const pw = a.img.width / view.art, ph = a.img.height / view.art;
           const sx = ((q.ph * PBAND + q.dir * clock * 0.03 - cx) % PBAND + PBAND) % PBAND - 350;
           const c = Math.min(1, Math.max(0, (healX - (sx + cx)) / 600 + 0.5)); ctx.filter = c > 0.98 ? "none" : `grayscale(${(0.6 * (1 - c)).toFixed(2)})`;
@@ -1244,7 +1272,7 @@ const play = (() => {
 
 manager.add("title", title); manager.add("films", films); manager.add("walk", walk); manager.add("cine", cine); manager.add("play", play); manager.add("pause", pause); manager.add("over", gameOver); manager.add("win", win);
 manager.switch("title");
-kino.input.on((e) => manager.input(e)); // input() above listens to kino.input itself for held keys
+kino.input.on((e) => { manager.input(e); if (e.type === "down" || e.type === "tap") { tapped = true; setTimeout(followTune, 0); } }); // input() above listens to kino.input itself for held keys; a key or tap also starts the music, as a touch does
 P.onDown((q) => { const b = PAUSE(); if (Math.hypot(q.x - b.x, q.y - b.y) <= b.r * 1.4) openPause(); });
 kino.app.onResume?.(() => { if (manager.current === "cine") cine.refresh(); });
 loop({ update: (dt) => { manager.update(dt); followTune(); keys.endFrame(); }, draw() {

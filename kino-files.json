@@ -197,8 +197,8 @@
     },
     {
       "path": "game/level-art.mjs",
-      "bytes": 31833,
-      "sha256": "604a0ebe689477e44db504cd0ab5105ee09eaced509bfc7feb06b23dafaa9b46"
+      "bytes": 30481,
+      "sha256": "9f2dd2be3f5445d7e0c39acf911c2a34f1605c225d99c80c5ef8a8b9fb065e8e"
     },
     {
       "path": "game/levels.mjs",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 105340,
-      "sha256": "38fae5e2ff005ef5398658c52e783c50e891b7550ed4cca29013ffa27a2eb110"
+      "bytes": 107412,
+      "sha256": "a1057790a3a5a823b7d2a4f7e4490edd9f21ecafacf4d5bc29adbaf992c457dd"
     },
     {
       "path": "game/martes-art.mjs",
@@ -224,6 +224,11 @@
       "path": "game/music.mjs",
       "bytes": 12603,
       "sha256": "32fd12ab7b82f60433ce9e4eba1e5ebea796d542efe6eada44d47ed7ab38e5ad"
+    },
+    {
+      "path": "game/peds-art.mjs",
+      "bytes": 9939,
+      "sha256": "1bbcecb9589c51f09de78c0d77fc322d85c2c5896f1eaadf8fdcf451197046ba"
     },
     {
       "path": "game/pixel-pen.mjs",

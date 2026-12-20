@@ -26,8 +26,8 @@
       "offline": true,
       "index": {
         "path": "kino-files.json",
-        "bytes": 8663,
-        "sha256": "16dd16a31d645d3d5bc41e161516544f8578ab0a4b798ddd71ccfa6fa5b58a38"
+        "bytes": 8815,
+        "sha256": "c687a3366bde2186d2f8ad7c05541c860891c1e7229d93c2f828eb4c38cdb301"
       }
     }
   },
@@ -68,9 +68,5 @@
   "recommends": [
     "xuper-plugin/kino-plugin-claudia",
     "kinotvapp/kino-plugin-imdb-api"
-  ],
-  "signature": {
-    "authorKey": "82b87b938e0a95b142467c815a8823cb54310a13a828c3c4c77b1eda43294ae6",
-    "value": "7c006f6024bb306984f2e26b38e841f6b6f0fdc41e265b889b0dba5267a3278b77b64ec60f665e1ce22d25c51b6fba3bdeca211da851e6a1e6e0c1652da5700d"
-  }
+  ]
 }
