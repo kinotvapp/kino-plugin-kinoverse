@@ -145,15 +145,17 @@ const playTune = (name, ms) => {
 const SCENE_TUNE = { play: "martes", pause: null, over: null, win: null }; // null: keep what is playing
 let tunesReady = false;
 setTimeout(() => { try { renderTune("sala"); } catch { /* no music on this device */ } setTimeout(() => { try { renderTune("martes"); } catch { /* idem */ } tunesReady = true; }, 400); }, 600);
-let tapped = false; // the WebView's audio starts from a gesture (a touch, or a key on a TV remote): the first track starts inside one
+// Kino's WebView lets audio start on its own, so the sofa's song plays from the first second. A browser that wants a gesture
+// keeps the context suspended until one: every touch or key resumes it.
+const wake = () => { ac?.resume?.(); setTimeout(followTune, 0); };
 const followTune = () => {
-  if (!tunesReady || !tapped || !ac) return;
+  if (!tunesReady || !ac) return;
   const want = manager.current in SCENE_TUNE ? SCENE_TUNE[manager.current] : "sala";
   if (want && songs[want] && tune?.name !== want) { ac.resume?.(); try { playTune(want, 1200); } catch { /* no music */ } }
   else if (tune) try { applyStatic(); } catch { /* no static sound */ }
 };
 // After every touch (bubbling, so the scene has already reacted): start or switch the track while the gesture counts.
-addEventListener("pointerup", () => { tapped = true; setTimeout(followTune, 0); });
+addEventListener("pointerup", wake);
 // Synth voices for what has no recorded sound: talk blips (a pitch per speaker) and the Static's hiss, which also lowers the music.
 const blip = (hz) => {
   if (!ac?.createOscillator || sound.muted || ac.state !== "running") return;
@@ -166,7 +168,7 @@ const LOW_VOICES = /est[aá]tica|static|mat[oó]n|bully/i;
 const pitchOf = (who = "") => LOW_VOICES.test(who) ? 170 : 420 + ([...who].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 8) * 60;
 let hiss = null, hissLevel = 0, musicDuck = 1; // the play scene sets both every update; followTune applies them
 const applyStatic = () => {
-  if (!ac?.createBuffer || !tapped) return;
+  if (!ac?.createBuffer) return;
   if (!hiss && hissLevel > 0) {
     const buf = ac.createBuffer(1, RATE, RATE), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -1272,7 +1274,7 @@ const play = (() => {
 
 manager.add("title", title); manager.add("films", films); manager.add("walk", walk); manager.add("cine", cine); manager.add("play", play); manager.add("pause", pause); manager.add("over", gameOver); manager.add("win", win);
 manager.switch("title");
-kino.input.on((e) => { manager.input(e); if (e.type === "down" || e.type === "tap") { tapped = true; setTimeout(followTune, 0); } }); // input() above listens to kino.input itself for held keys; a key or tap also starts the music, as a touch does
+kino.input.on((e) => { manager.input(e); if (e.type === "down" || e.type === "tap") wake(); }); // input() above listens to kino.input itself for held keys; a key or tap also wakes the music, as a touch does
 P.onDown((q) => { const b = PAUSE(); if (Math.hypot(q.x - b.x, q.y - b.y) <= b.r * 1.4) openPause(); });
 kino.app.onResume?.(() => { if (manager.current === "cine") cine.refresh(); });
 loop({ update: (dt) => { manager.update(dt); followTune(); keys.endFrame(); }, draw() {
