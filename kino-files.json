@@ -222,8 +222,8 @@
     },
     {
       "path": "game/music.mjs",
-      "bytes": 8900,
-      "sha256": "4634d16a5dfe8a1611ff3f4ac8a7d8c2a059c7059ab4132e7a59f825168f2e94"
+      "bytes": 12603,
+      "sha256": "32fd12ab7b82f60433ce9e4eba1e5ebea796d542efe6eada44d47ed7ab38e5ad"
     },
     {
       "path": "game/pixel-pen.mjs",
