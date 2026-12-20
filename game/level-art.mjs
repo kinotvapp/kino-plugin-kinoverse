@@ -18,13 +18,119 @@ const coin = (k) => ({
     if (k > 0.5) for (const [a, b] of [[0, -16], [14, -4], [9, 13], [-9, 13], [-14, -4]]) p.oval(32 + a * k - 4 * k, 32 + b - 5, 8 * k, 10, "#8a5a12", 0);
   },
 });
-/** A blob of TV static with a bad temper. */
-function monster(p, x, y, w, h, face) {
-  const r = rng(7), tones = ["#4a4654", "#6d6878", "#6d6878", "#8f8a9c", "#b9b4c4", "#8a5a8a", "#4f8a94"];
-  p.rows(p.oval(x, y, w, h, "#6d6878"), (a, b, py) => { for (let i = a; i < b; i++) p.rect(i, py, 1, 1, tones[Math.floor(r() * tones.length)]); });
-  for (const e of [x + w * 0.22, x + w * 0.56]) { p.box(e, face, w * 0.22, 18, "#ffffff", 0, 4); p.rect(p.P(e + w * 0.09), p.P(face + 7), 2, 2, INK); }
-  p.line([[x + w * 0.16, face - 9], [x + w * 0.42, face]], INK, 6); p.line([[x + w * 0.84, face - 9], [x + w * 0.58, face]], INK, 6);
+/** A cría de La Estática: a clean little glitch creature — solid body, CRT scanlines, a static fringe, big sly eyes and an aerial. 96 x 96, feet at the bottom. */
+function gremlin(p, f) {
+  const r = rng(f.seed ?? 1, 29), bob = f.kind === "walk1" ? 2 : 0;
+  const base = "#6f6a82", lite = "#a7a1b8", dark = "#45414f", eye = "#f4f2fa", tip = "#8fe6ff";
+  if (f.kind === "flat") {
+    for (const x of [24, 54] ) p.oval(x, 90, 20, 8, dark, 3);
+    p.oval(6, 60, 84, 36, INK, 0); p.volume(p.oval(10, 63, 76, 30, base, 0), base, 2);
+    for (const x of [30, 58]) { p.line([[x, 72], [x + 12, 84]], INK, 5); p.line([[x + 12, 72], [x, 84]], INK, 5); } // dizzy X eyes
+    p.oval(46, 86, 12, 6, INK, 3);
+    return;
+  }
+  const up = f.kind === "walk0" ? [10, 0] : f.kind === "walk1" ? [0, 10] : [2, 2]; // the lifted foot
+  const sw = f.kind === "walk0" ? -3 : f.kind === "walk1" ? 3 : 0; // arms swing against the feet
+  [[26, up[0]], [52, up[1]]].forEach(([x, u]) => { p.oval(x, 82 - u, 20, 16, INK, 0); p.oval(x + 3, 83 - u, 14, 12, dark, 0); }); // feet
+  p.oval(5 - sw, 50 + bob, 16, 24, INK, 0); p.oval(75 + sw, 50 + bob, 16, 24, INK, 0); p.oval(7 - sw, 51 + bob, 12, 20, base, 0); p.oval(77 + sw, 51 + bob, 12, 20, base, 0); // arm nubs
+  p.line([[48, 28 + bob], [53, 9 + bob]], INK, 4); p.glow(53, 8 + bob, 13, "143,230,255", 0.6); p.oval(47, 2 + bob, 13, 13, tip, 3); p.rect(p.P(50), p.P(5 + bob), 2, 2, "#ffffff"); // aerial with a lit tip
+  p.oval(12, 24 + bob, 72, 62, INK, 0); const bs = p.oval(16, 28 + bob, 64, 54, base, 0); p.volume(bs, base, 3); // body
+  p.rows(bs, (a, b, py, j) => { if (j % 4 === 1) p.rect(a, py, b - a, 1, shade(base, 0.8)); if (j < 2) p.rect(a, py, b - a, 1, lite); if (j < 9) for (let i = a; i < b; i++) if (r() < 0.14) p.rect(i, py, 1, 1, r() < 0.5 ? lite : "#c7c2d6"); }); // scanlines + a static fringe up top
+  const ey = 46 + bob; // big clean eyes, a sly tilt
+  for (const [x, pdx] of [[27, 6], [51, 2]]) { p.oval(x, ey, 18, 18, eye, 4); p.oval(x + pdx, ey + 5, 8, 9, "#2c2430", 0); p.rect(p.P(x + pdx + 2), p.P(ey + 6), 2, 2, "#ffffff"); }
+  p.line([[24, ey - 9], [42, ey - 3]], INK, 4); p.line([[74, ey - 9], [56, ey - 3]], INK, 4); // angled sly brows
+  const my = 70 + bob; p.box(34, my, 28, 8, INK, 3, 0); for (const x of [38, 52]) p.poly([[x, my], [x + 7, my], [x + 3, my + 8]], "#ffffff", 0); // grin with two little fangs
 }
+const frameE = (kind, seed) => ({ w: 96, h: 96, paint: (p) => gremlin(p, { kind, seed }) });
+
+const DOUGH = "#e9d9b8";
+/** The baker, forever kneading the same Tuesday's loaf. f 0..3: rest, press (flour puff), lift, inspect. 110 x 170. */
+function baker(p, f) {
+  const skin = "#f0c29a", coat = "#f4efe6", cuff = "#e6ded0", dip = f === 1 ? 3 : 0;
+  p.box(28, 138, 20, 30, "#3a3f4d", 3); p.box(62, 138, 20, 30, "#3a3f4d", 3);
+  p.box(22, 160, 30, 10, INK, 3, 0); p.box(58, 160, 30, 10, INK, 3, 0); p.line([[24, 168], [50, 168]], "#55606e", 2); p.line([[60, 168], [86, 168]], "#55606e", 2); // soles
+  p.volume(p.box(20, 72, 70, 74, coat, 14), coat, 2);
+  p.poly([[40, 74], [55, 84], [70, 74]], "#ece3d4", 2); p.box(30, 92, 50, 10, "#d9534f", 0, 0); // shirt collar + waist band
+  p.line([[55, 102], [55, 146]], shade(coat, 0.85), 2); for (const [x, dx] of [[34, 4], [76, -4]]) p.line([[x, 104], [x + dx, 144]], shade(coat, 0.9), 2); // seam + folds
+  p.box(34, 112, 42, 28, "#ece3d4", 3, 3); p.line([[34, 112], [76, 112]], shade(coat, 0.8), 2); // pocket
+  p.box(38, 106, 34, 7, "#caa36a", 4, 0); for (const x of [36, 70]) p.box(x, 104, 7, 11, "#8a5a33", 2, 3); // a rolling pin peeking from the pocket
+  for (const [dx, dy] of [[28, 122], [66, 132], [46, 140], [78, 120]]) p.rect(p.P(dx), p.P(dy), 2, 2, "#ffffff"); // flour dusting
+  const arm = (hx, hy, sx) => { p.oval(sx - 10, 84, 22, 26, coat, 6); p.oval((sx + hx) / 2 - 9, (84 + hy) / 2 - 2, 20, 22, coat, 6); p.box(hx - 9, hy - 10, 18, 7, cuff, 3, 0); p.oval(hx - 9, hy - 8, 18, 16, skin, 3); };
+  const hands = f === 0 ? [[42, 112], [66, 112]] : f === 1 ? [[40, 124], [68, 124]] : f === 2 ? [[46, 100], [64, 100]] : [[40, 122], [74, 58]];
+  arm(hands[0][0], hands[0][1], 16); arm(hands[1][0], hands[1][1], 94);
+  if (f === 3) { p.oval(66, 48, 24, 24, DOUGH, 6); p.line([[70, 52], [86, 60]], shade(DOUGH, 0.8), 2); } // lifted to inspect
+  else { const d = f === 1 ? [36, 118, 46, 18] : f === 2 ? [46, 88, 26, 30] : [44, 104, 30, 26]; p.oval(d[0], d[1], d[2], d[3], DOUGH, 6); p.line([[d[0] + 6, d[1] + d[3] / 2], [d[0] + d[2] - 6, d[1] + d[3] / 2]], shade(DOUGH, 0.8), 2); }
+  if (f === 1) for (const [dx, dy] of [[40, 106], [52, 100], [64, 108], [48, 112]]) p.rect(p.P(dx), p.P(dy), 2, 2, "#ffffff"); // flour puff
+  if (f === 2) for (const [dx, dy] of [[44, 82], [70, 86]]) p.rect(p.P(dx), p.P(dy), 2, 2, "#ffffff");
+  p.oval(30, 24 + dip, 50, 54, skin); p.box(32, 48 + dip, 6, 8, "#e5a8a0", 0, 0); p.box(72, 48 + dip, 6, 8, "#e5a8a0", 0, 0); // head + cheeks
+  p.box(53, 52 + dip, 6, 7, shade(skin, 0.9), 0, 0); // nose
+  for (const [x, w, h] of [[26, 24, 20], [42, 28, 24], [64, 22, 18]]) p.oval(x, 0 + dip, w, h, "#ffffff", 8); // puffy toque
+  p.volume(p.box(26, 14 + dip, 58, 22, "#ffffff", 6), "#ffffff", 2); for (const x of [38, 54, 70]) p.line([[x, 16 + dip], [x, 30 + dip]], shade("#ffffff", 0.9), 2); // pleats
+  p.box(24, 30 + dip, 62, 8, "#f0ece2", 3); p.box(24, 34 + dip, 62, 4, "#c8323f", 0, 0); // hat band
+  for (const x of [38, 58]) p.line([[x, 43 + dip], [x + 10, 42 + dip]], "#5a3a29", 2); // brows
+  if (f === 2) for (const x of [42, 62]) p.line([[x, 50 + dip], [x + 7, 50 + dip]], INK, 3); else for (const x of [42, 62]) p.box(x, 46 + dip, 6, 8, INK, 0, 0);
+  p.oval(37, 57 + dip, 18, 11, "#5a3a29", 4); p.oval(55, 57 + dip, 18, 11, "#5a3a29", 4); p.box(52, 56 + dip, 8, 4, "#5a3a29", 0, 0); // handlebar moustache
+  if (f === 3) p.oval(48, 69 + dip, 14, 7, INK, 3); else p.line([[46, 70 + dip], [55, 72 + dip], [64, 70 + dip]], INK, 3);
+}
+
+/** The mailman, forever on the same round. f 0..3: hold the letter, knock a door that never opens, check his watch, shrug. 110 x 170. */
+function postman(p, f) {
+  const skin = "#e8b488", blue = "#3f6fa8", blueD = "#2c4f7a", cuff = "#5a84b8", dip = f === 1 ? 2 : 0;
+  p.box(28, 138, 20, 30, "#2c3658", 3); p.box(62, 138, 20, 30, "#2c3658", 3); p.box(22, 160, 30, 10, INK, 3, 0); p.box(58, 160, 30, 10, INK, 3, 0);
+  p.volume(p.box(20, 72, 70, 74, blue, 14), blue, 2);
+  p.poly([[40, 72], [55, 84], [70, 72]], "#dfe8f2", 2); p.poly([[50, 74], [55, 86], [60, 74]], "#c23b3b", 0); // collar + tie
+  for (const y of [96, 112, 128]) p.oval(52, y, 6, 6, GOLD, 0); // buttons
+  p.line([[70, 74], [28, 150]], "#6e4526", 6); p.volume(p.box(4, 120, 40, 36, "#8a5a33", 6), "#8a5a33", 2); p.box(4, 120, 40, 8, "#6e4526", 3, 3); // satchel across the body
+  const arm = (hx, hy, sx) => { p.oval(sx - 10, 84, 22, 26, blue, 6); p.oval((sx + hx) / 2 - 9, (84 + hy) / 2 - 2, 20, 22, blue, 6); p.box(hx - 9, hy - 10, 18, 7, cuff, 3, 0); p.oval(hx - 9, hy - 8, 18, 16, skin, 3); };
+  const H = { 0: [[40, 120], [70, 120]], 1: [[40, 122], [80, 66]], 2: [[66, 54], [40, 122]], 3: [[4, 98], [100, 98]] }[f], lh = H[0], rh = H[1];
+  arm(lh[0], lh[1], 16); arm(rh[0], rh[1], 94);
+  if (f === 0) { p.box(rh[0] - 10, rh[1] - 6, 20, 14, "#fbf6ea", 2, 3); p.line([[rh[0] - 10, rh[1] - 6], [rh[0], rh[1] + 1]], "#c23b3b", 2); p.line([[rh[0] + 10, rh[1] - 6], [rh[0], rh[1] + 1]], "#c23b3b", 2); } // the letter
+  if (f === 1) for (const [dx, dy] of [[92, 58], [98, 66], [90, 70]]) p.line([[dx, dy], [dx + 6, dy - 4]], INK, 2); // knock marks
+  if (f === 2) { p.oval(lh[0] - 8, lh[1] - 8, 18, 18, "#dfe8f2", 3); p.oval(lh[0] - 5, lh[1] - 5, 12, 12, "#fffaf0", 0); p.line([[lh[0] + 1, lh[1] + 1], [lh[0] + 1, lh[1] - 4]], INK, 2); p.line([[lh[0] + 1, lh[1] + 1], [lh[0] + 5, lh[1] + 1]], INK, 2); } // pocket watch
+  if (f === 3) { for (const [x, y] of [[53, 2], [58, 7]]) p.box(x, y, 5, 5, "#fff4c4", 0, 0); p.line([[52, 5], [61, 0]], GOLD, 3); } // a shrug spark
+  p.oval(30, 22 + dip, 50, 54, skin); p.box(32, 46 + dip, 6, 8, "#e1a0a8", 0, 0); p.box(72, 46 + dip, 6, 8, "#e1a0a8", 0, 0); p.box(53, 50 + dip, 6, 7, shade(skin, 0.9), 0, 0); // head, cheeks, nose
+  p.volume(p.box(26, 6 + dip, 58, 22, blue, 8), blue, 2); p.box(22, 26 + dip, 66, 9, "#1f2740", 3); p.box(22, 24 + dip, 66, 4, blueD, 0, 0); // cap + brim
+  p.box(46, 12 + dip, 18, 9, GOLD, 2, 0); p.rect(p.P(54), p.P(16 + dip), 2, 2, "#8a6a1a"); // badge
+  for (const x of [38, 58]) p.line([[x, 42 + dip], [x + 10, 41 + dip]], "#3a2a22", 2); // brows
+  for (const x of [42, 62]) p.box(x, 46 + dip, 6, 8, INK, 0, 0);
+  p.oval(40, 57 + dip, 14, 8, "#3a2a22", 4); p.oval(56, 57 + dip, 14, 8, "#3a2a22", 4); // moustache
+  if (f === 3) p.line([[46, 72 + dip], [55, 69 + dip], [64, 72 + dip]], INK, 3); else p.line([[46, 70 + dip], [55, 72 + dip], [64, 70 + dip]], INK, 3); // a small frown when he shrugs
+}
+
+/** The flyer girl, saving a clock tower no one will help. f 0..3: offer, reach out, sigh (no one takes it), try again. 110 x 170. */
+function crier(p, f) {
+  const skin = "#f0c29a", dress = "#c8323f", dressD = "#9e2730", hair = "#5a3a29", sleeve = "#e0616e", dip = f === 2 ? 3 : 0;
+  p.box(30, 136, 18, 32, "#f4efe6", 3); p.box(62, 136, 18, 32, "#f4efe6", 3); p.box(26, 160, 28, 10, dress, 3, 0); p.box(58, 160, 28, 10, dress, 3, 0); // stockings + shoes
+  const d = p.poly([[24, 78], [86, 78], [104, 140], [6, 140]], dress); p.volume(d, dress, 2);
+  for (const x of [40, 70]) p.line([[x, 86], [x - 8, 138]], dressD, 2); p.line([[55, 84], [55, 138]], dressD, 2); // folds
+  p.box(22, 70, 66, 24, "#ffffff", 8); p.poly([[40, 70], [55, 82], [70, 70]], "#f4efe6", 2); for (const y of [86, 98]) p.oval(54, y, 5, 5, "#ffffff", 0); // blouse, collar, buttons
+  p.box(40, 112, 30, 22, "#f0ece0", 3, 3); for (const dy of [0, 3, 6]) p.box(42, 108 + dy, 26, 4, "#ffffff", 0, 0); // apron pocket with a stack of flyers
+  const arm = (hx, hy, sx) => { p.oval(sx - 8, 80, 20, 20, sleeve, 6); p.oval((sx + hx) / 2 - 8, (90 + hy) / 2 - 4, 16, 18, skin, 6); p.oval(hx - 8, hy - 7, 16, 14, skin, 3); };
+  const H = { 0: [[36, 118], [92, 92]], 1: [[36, 118], [96, 70]], 2: [[34, 128], [84, 120]], 3: [[36, 118], [70, 106]] }[f], lh = H[0], rh = H[1];
+  arm(lh[0], lh[1], 18); arm(rh[0], rh[1], 92);
+  if (f !== 2) { p.box(rh[0] - 2, rh[1] - 14, 22, 26, "#ffffff", 2, 3); p.box(rh[0] + 2, rh[1] - 9, 14, 4, dress, 0, 0); p.box(rh[0] + 2, rh[1] - 2, 14, 2, "#8d8791", 0, 0); p.box(rh[0] + 2, rh[1] + 3, 10, 2, "#8d8791", 0, 0); } // the flyer she holds out
+  if (f === 2) for (const [dx, dy] of [[70, 106], [78, 100]]) p.rect(p.P(dx), p.P(dy), 2, 2, "#cfe4ff"); // a sigh
+  p.oval(24, 14 + dip, 62, 58, hair); p.oval(30, 24 + dip, 50, 50, skin); // hair mass + face
+  p.poly([[30, 26 + dip], [52, 20 + dip], [74, 28 + dip], [66, 36 + dip], [52, 31 + dip], [38, 36 + dip]], hair, 3); // bangs
+  p.box(40, 6 + dip, 16, 10, dress, 4, 0); p.box(38, 8 + dip, 6, 6, dressD, 0, 0); p.box(52, 8 + dip, 6, 6, dressD, 0, 0); // a red bow
+  p.box(32, 48 + dip, 6, 7, "#f0a0ac", 0, 0); p.box(72, 48 + dip, 6, 7, "#f0a0ac", 0, 0); p.box(53, 50 + dip, 5, 6, shade(skin, 0.92), 0, 0); // blush + nose
+  if (f === 2) for (const x of [43, 61]) p.line([[x, 50 + dip], [x + 6, 50 + dip]], INK, 3); else for (const x of [43, 61]) { p.box(x, 46 + dip, 6, 8, INK, 0, 0); p.rect(p.P(x + 1), p.P(47 + dip), 1, 1, "#ffffff"); }
+  if (f === 2) p.line([[46, 72 + dip], [55, 69 + dip], [64, 72 + dip]], "#b4323f", 3); else p.line([[44, 66 + dip], [55, 71 + dip], [66, 66 + dip]], "#b4323f", 4); // hopeful smile, or a sigh
+}
+
+/** A passer-by on the far sidewalk, stuck in the same Tuesday stroll. f 0..1 walk, v 0..3 wardrobe. Faces right; 64 x 120, feet at the bottom. */
+function walker(p, f, v) {
+  const V = [{ coat: "#5f6f82", hat: "#343a48", skin: "#f0c29a", leg: "#2c3340" }, { coat: "#8a5a44", hat: "#caa36a", skin: "#e8b488", leg: "#4a3328" }, { coat: "#4f6b6a", hat: "#9e2730", skin: "#f0c29a", leg: "#303a3a" }, { coat: "#6a5a7a", hat: "#2c2430", skin: "#e8b488", leg: "#2a2433" }][v % 4];
+  const [bx, fx] = f === 0 ? [16, 40] : [26, 32];
+  p.box(bx, 92, 12, 26, V.leg, 3); p.box(bx - 2, 112, 20, 8, INK, 3, 0);
+  p.box(fx, 92, 12, 26, V.leg, 3); p.box(fx + 2, 112, 20, 8, INK, 3, 0);
+  p.volume(p.box(14, 50, 38, 50, V.coat, 10), V.coat, 2); p.box(30, 52, 8, 22, shade(V.coat, 1.18), 0, 3); // coat + a sliver of shirt
+  const ahx = f === 0 ? 44 : 40, ay = f === 0 ? 56 : 60; p.oval(ahx, ay, 12, 30, V.coat, 6); p.oval(ahx + 1, ay + 26, 11, 11, V.skin, 3); // swinging arm
+  p.oval(20, 22, 32, 32, V.skin); p.box(50, 36, 5, 6, V.skin, 0, 0); p.box(40, 33, 4, 6, INK, 0, 0); // head, nose, eye
+  p.volume(p.box(18, 16, 36, 12, V.hat, 5), V.hat, 1); p.box(46, 24, 16, 4, V.hat, 2, 0); // hat + a forward brim
+}
+const PEDS_ART = {}; // 4 wardrobes x 2 walk frames
+for (let v = 0; v < 4; v++) for (let f = 0; f < 2; f++) PEDS_ART[`ped${v}_${f}`] = { w: 64, h: 120, paint: (p) => walker(p, f, v) };
 
 /** Splits a text into n lines of whole words. */
 const lines = (str, n) => { const w = str.split(" "), k = Math.ceil(w.length / n); return Array.from({ length: n }, (_, i) => w.slice(i * k, (i + 1) * k).join(" ")).filter(Boolean); };
@@ -43,25 +149,17 @@ const reel = (k) => ({
 const rope = (p, x, y0, y1) => { p.line([[x, y0], [x, y1]], INK, 7); p.line([[x, y0], [x, y1]], "#d9bf84", 3); };
 /** A shirt, a sheet or a towel for the line. */
 const laundry = (p, x, c) => { p.box(x, 8, 60, 62, c, 3); p.box(x + 6, 14, 48, 6, shade(c, 1.2), 0, 0); for (const d of [8, 44]) p.box(x + d, 2, 8, 12, "#b87442", 2, 3); };
-const man = (p, hat, coat, bag) => { // a front-facing 1950s neighbour: coat, trousers and a cap
-  const skin = "#f0c29a";
-  p.box(30, 136, 20, 32, "#3a3f4d", 3); p.box(60, 136, 20, 32, "#3a3f4d", 3); p.box(24, 158, 30, 12, INK, 3, 0); p.box(56, 158, 30, 12, INK, 3, 0);
-  p.oval(4, 82, 24, 50, coat); p.oval(82, 82, 24, 50, coat); p.oval(6, 122, 20, 18, skin, 3); p.oval(84, 122, 20, 18, skin, 3);
-  p.volume(p.box(20, 68, 70, 74, coat, 14), coat, 2); p.box(48, 70, 14, 40, "#ffffff", 0, 3); p.poly([[50, 72], [60, 72], [55, 100]], RED, 2);
-  bag(p);
-  p.oval(30, 22, 50, 54, skin); for (const x of [43, 61]) p.box(x, 44, 6, 8, INK, 0, 0); p.line([[44, 62], [55, 66], [66, 62]], INK, 4);
-  hat(p);
-};
-const mailBag = (p) => { p.box(66, 108, 38, 36, "#8a5a33", 6); p.box(66, 108, 38, 8, "#6e4526", 3, 3); p.box(14, 114, 24, 16, CREAM, 2, 3); p.line([[18, 120], [34, 120]], "#c8323f", 3); };
-const flyers = (p) => { p.box(70, 112, 30, 34, "#ffffff", 2, 3); p.box(76, 120, 18, 4, RED, 0, 0); p.box(76, 130, 18, 3, "#8d8791", 0, 0); };
 
 export const LEVEL_ART = {
+  ...PEDS_ART,
   blockItem: { w: 96, h: 96, paint(p) { block(p, "#ffb52e"); p.poly([[36, 24], [36, 72], [70, 48]], "#ffffff", 4); } },
   blockUsed: { w: 96, h: 96, paint(p) { block(p, "#8d8791"); } },
   brick: { w: 96, h: 96, paint(p) { p.bricks(p.box(0, 0, 96, 96, "#c9483f"), "#c9483f"); for (const y of [0, 78]) { p.box(0, y, 96, 18, "#2c2430"); for (let i = 0; i < 5; i++) p.box(9 + i * 17, y + 6, 8, 7, CREAM, 0, 0); } } },
   coin0: coin(1), coin1: coin(0.68), coin2: coin(0.22), coin3: coin(0.68),
-  enemy: { w: 96, h: 96, paint(p) { for (const x of [18, 50]) p.oval(x, 72, 30, 24, "#3a3542"); monster(p, 10, 8, 76, 74, 38); p.line([[38, 68], [48, 63], [58, 68]], INK); } },
-  enemyFlat: { w: 96, h: 96, paint(p) { monster(p, 4, 62, 88, 34, 72); } },
+  enemy: frameE("idle", 1),
+  enemy_walk0: frameE("walk0", 2),
+  enemy_walk1: frameE("walk1", 3),
+  enemyFlat: frameE("flat", 4),
   goal: {
     w: 144, h: 384,
     paint(p) {
@@ -125,21 +223,10 @@ export const LEVEL_ART = {
       });
     },
   },
-  vendor: {
-    w: 110, h: 170,
-    paint(p) {
-      const skin = "#f0c29a";
-      p.box(28, 138, 20, 30, "#3a3f4d", 3); p.box(62, 138, 20, 30, "#3a3f4d", 3); p.box(22, 160, 30, 10, INK, 3, 0); p.box(58, 160, 30, 10, INK, 3, 0);
-      p.oval(4, 86, 24, 48, "#f4efe6"); p.oval(82, 86, 24, 48, "#f4efe6"); p.oval(6, 124, 20, 18, skin, 3); p.oval(84, 124, 20, 18, skin, 3);
-      p.volume(p.box(20, 72, 70, 74, "#f4efe6", 14), "#f4efe6", 2);
-      p.box(30, 92, 50, 52, "#ffffff", 4); p.box(30, 92, 50, 8, "#d9534f", 0, 0); p.oval(36, 118, 16, 12, "#e9e0d0", 2);
-      p.poly([[34, 128], [92, 112], [96, 122], [38, 138]], "#d9924a", 3); // a long loaf under his arm
-      p.oval(30, 24, 50, 54, skin); p.box(32, 46, 6, 8, "#e5a8a0", 0, 0); p.box(72, 46, 6, 8, "#e5a8a0", 0, 0);
-      p.box(28, 4, 54, 28, "#ffffff", 12); p.box(24, 26, 62, 10, "#ffffff", 3); p.box(24, 32, 62, 4, "#c8323f", 0, 0);
-      for (const x of [42, 62]) p.box(x, 46, 6, 8, INK, 0, 0);
-      p.box(40, 58, 30, 9, "#5a3a29", 4, 0); p.line([[46, 70], [55, 73], [64, 70]], INK, 4);
-    },
-  },
+  vendor: { w: 110, h: 170, paint: (p) => baker(p, 0) },
+  vendor1: { w: 110, h: 170, paint: (p) => baker(p, 1) },
+  vendor2: { w: 110, h: 170, paint: (p) => baker(p, 2) },
+  vendor3: { w: 110, h: 170, paint: (p) => baker(p, 3) },
   // The town hall with its clock tower. The page draws the hands; the platforms come from the tiles, so nothing here sticks out.
   clocktower: {
     // o.floors extra storeys between the base and the clock (default 0): the finale's tower is climbed floor by floor, on
@@ -294,20 +381,14 @@ export const LEVEL_ART = {
       p.line([[16, 71], [54, 71]], "#8d8791", 4); p.line([[16, 77], [40, 77]], "#8d8791", 4);
     },
   },
-  mailman: {
-    w: 110, h: 170,
-    paint(p) { man(p, (q) => { q.box(24, 6, 62, 24, "#3f6fa8", 10); q.box(20, 24, 70, 9, "#2c2430", 3); q.box(46, 14, 18, 8, GOLD, 2, 0); }, "#6d8fb8", mailBag); },
-  },
-  flyergirl: {
-    w: 110, h: 170,
-    paint(p) {
-      p.box(28, 134, 20, 34, "#f4efe6", 3); p.box(62, 134, 20, 34, "#f4efe6", 3); p.box(22, 158, 30, 12, "#c8323f", 3, 0); p.box(58, 158, 30, 12, "#c8323f", 3, 0);
-      p.oval(4, 82, 24, 50, "#f0b9c2"); p.oval(82, 82, 24, 50, "#f0b9c2"); p.oval(6, 122, 20, 18, "#f0c29a", 3); p.oval(84, 122, 20, 18, "#f0c29a", 3);
-      p.poly([[22, 76], [88, 76], [104, 140], [6, 140]], "#c8323f"); p.box(22, 68, 66, 28, "#ffffff", 8); flyers(p);
-      p.oval(30, 22, 50, 54, "#f0c29a"); p.oval(26, 12, 58, 34, "#5a3a29"); p.oval(18, 36, 20, 44, "#5a3a29", 3); p.oval(72, 36, 20, 44, "#5a3a29", 3);
-      p.box(24, 14, 62, 10, "#c8323f", 4, 0); for (const x of [43, 61]) p.box(x, 46, 6, 8, INK, 0, 0); p.line([[44, 62], [55, 67], [66, 62]], "#b4323f", 4);
-    },
-  },
+  mailman: { w: 110, h: 170, paint: (p) => postman(p, 0) },
+  mailman1: { w: 110, h: 170, paint: (p) => postman(p, 1) },
+  mailman2: { w: 110, h: 170, paint: (p) => postman(p, 2) },
+  mailman3: { w: 110, h: 170, paint: (p) => postman(p, 3) },
+  flyergirl: { w: 110, h: 170, paint: (p) => crier(p, 0) },
+  flyergirl1: { w: 110, h: 170, paint: (p) => crier(p, 1) },
+  flyergirl2: { w: 110, h: 170, paint: (p) => crier(p, 2) },
+  flyergirl3: { w: 110, h: 170, paint: (p) => crier(p, 3) },
   // The cable for the finale, from the tower (top left) to a lamp post (bottom right), sagging a little.
   rodcable: {
     w: 900, h: 40,

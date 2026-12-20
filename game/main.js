@@ -80,6 +80,7 @@ function drawSky() {
 }
 /** Lane `i` of a street, seen from `cam`. What is up to AHEAD past the screen is painted in advance, one thing per frame. */
 const AHEAD = 900;
+const PEDS = [{ ph: 0.05, dir: 1, v: 0 }, { ph: 0.22, dir: -1, v: 1 }, { ph: 0.4, dir: 1, v: 2 }, { ph: 0.58, dir: -1, v: 3 }, { ph: 0.72, dir: 1, v: 1 }, { ph: 0.88, dir: -1, v: 0 }, { ph: 0.33, dir: 1, v: 3 }];
 let spare = 1;
 function drawLane(street, i, cam) {
   const x0 = cam * LANES[i].factor, W = view.viewW;
@@ -793,7 +794,7 @@ const play = (() => {
   const trenches = [];
   for (let c = 0; c < map.cols; c++) if (!map.tileAt("ground", c, 7)) { const last = trenches.at(-1); if (last && last.c1 === c - 1) last.c1 = c; else trenches.push({ c0: c, c1: c }); }
   const tower = buildings.find((b) => b.kind === "clocktower"), TOWER_X = tower.x, CLOCK = { x: tower.x + 300, y: tower.y + 370 }; // its clock face (LEVEL_ART.clocktower)
-  const NPC_ART = { vendor: "vendor", mailman: "mailman", flyer: "flyergirl" };
+  const NPC_ART = { vendor: ["vendor", "vendor1", "vendor2", "vendor3"], mailman: ["mailman", "mailman1", "mailman2", "mailman3"], flyer: ["flyergirl", "flyergirl1", "flyergirl2", "flyergirl3"] };
   const decor = objs("decor").map((o) => ({ o, t: thing[o.properties.kind] || { kind: o.properties.kind, ...ART[o.properties.kind] } })).filter((d) => d.t?.w);
   const posters = objs("poster").map((o) => ({ o, n: o.properties.n ?? 0, img: null, big: null, fake: { kind: "fakePoster", w: 120, h: 180, n: o.properties.n ?? 0, title: "?" } }));
   const REELS = [thing.reel, thing.reel1, thing.reel2, thing.reel3], gates = [1, 2, 3, 4].map((seed) => ({ kind: "gate", w: 96, h: 288, seed }));
@@ -829,7 +830,8 @@ const play = (() => {
     power: [[ROLLO, "Rebobinar: retrocedes 3 segundos. Y si caes o te golpean, rebobina solo mientras tengas carga. Cada 10 latas, una carga más.", "Rewind: you go back 3 seconds. And if you fall or get hit, it rewinds by itself while you have charge. Every 10 reels, one more charge."],
       [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
   };
-  let gateNag = 0, camY = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, healX, healTarget, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, buzz = false, homage = null;
+  let gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, hands, color, healX, healTarget, wasGround, charlas, voices, bubbles, idleT, nextWhisper, reading, prevRewind, weather, buzz = false, homage = null;
+  const CAM_LIFT = 170; // while the dialogue box is open, lift the scene so the speakers clear the box
   const fog = smoke({ max: 220 }), WIND = 70, VENTS = Array.from({ length: Math.floor(map.width / 2900) }, (_, i) => 1700 + i * 2900); // steam from the drains, all along the street
   // The Matón: a short talk before the fight, where the player picks Kino's answer; on a retry, just a taunt.
   const bossTalk = () => {
@@ -932,7 +934,7 @@ const play = (() => {
   }
   return {
     async enter() {
-      sim?.dispose(); camY = 0;
+      sim?.dispose(); camY = 0; boxLift = 0;
       sim = createSim(map, { viewW: view.viewW, parts: partsOf, powers: { rewind: true, rewindCharges: 3 } }); box.close(); // «Regreso al Martes» is the film that teaches Rewind: you have it all through the level
       prevJump = true; prevRewind = false; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; nextBolt = 4000; finale = null; hands = 0; color = 0; healX = healTarget = sim.player.x - view.viewW; // the whole town starts grey, ahead and behind
       bubbles = []; idleT = 0; nextWhisper = 6000; reading = null;
@@ -983,6 +985,7 @@ const play = (() => {
       let toY = Math.min(0, Math.max(Math.min(-520, tower.y - 100), p.y - 330));
       if (sim.climb?.active) toY = Math.min(toY, sim.climb.y - 744); // the rising static pushes the camera up: it stays at the bottom of the view
       camY += (toY - camY) * Math.min(1, dt / 160); // up to the top of the tower
+      boxLift += ((box.open ? CAM_LIFT : 0) - boxLift) * Math.min(1, dt / 220); // raise the stage out from under the dialogue box
       // Rollo fills a pause with a movie fact; the static monsters whisper now and then.
       idleT = p.grounded && Math.abs(p.vx) < 10 && !box.open && !reading ? idleT + dt : 0;
       if (idleT > 7000) { idleT = -20000; pass(voices.rollo?.(), rollo.x + 45, rollo.y, 6000); }
@@ -1009,7 +1012,7 @@ const play = (() => {
     },
     draw() {
       if (!sim) return;
-      const cx = snap(sim.cam.x), cy = snap(camY), W = view.viewW, P0 = sim.player;
+      const cx = snap(sim.cam.x), cy = snap(camY + boxLift), W = view.viewW, P0 = sim.player;
       const vis = (o, m = 100) => o.x + (o.w ?? o.width ?? 0) > cx - m && o.x < cx + W + m;
       drawStorm();
       MARTES_LANES.forEach((lane, i) => { // the far town and the street's lamps and cars: scenery
@@ -1041,6 +1044,20 @@ const play = (() => {
         blit(b, b.x - cx, b.y - cy); // the clock tower is one of them: he climbs it
       }
       ctx.filter = "none";
+      { // Townsfolk on the street behind Kino (in front of the facades), each stuck in the same Tuesday walk; grey until their stretch heals
+        const PBAND = W + 700, py = 674 - cy;
+        for (const q of PEDS) {
+          const a = thing[`ped${q.v}_${Math.floor(clock / 240 + q.ph * 7) % 2}`]; ensure(a);
+          const pw = a.img.width / view.art, ph = a.img.height / view.art;
+          const sx = ((q.ph * PBAND + q.dir * clock * 0.03 - cx) % PBAND + PBAND) % PBAND - 350;
+          const c = Math.min(1, Math.max(0, (healX - (sx + cx)) / 600 + 0.5)); ctx.filter = c > 0.98 ? "none" : `grayscale(${(0.6 * (1 - c)).toFixed(2)})`;
+          ctx.save();
+          if (q.dir < 0) { ctx.translate(snap(sx + pw), snap(py - ph)); ctx.scale(-1, 1); ctx.drawImage(a.img, 0, 0, pw, ph); }
+          else ctx.drawImage(a.img, snap(sx), snap(py - ph), pw, ph);
+          ctx.restore();
+        }
+        ctx.filter = "none";
+      }
       // The clock's hands: stuck at a quarter to four until the finale turns them to midnight, Wednesday.
       ctx.save(); ctx.translate(snap(CLOCK.x - cx), snap(CLOCK.y - cy)); ctx.fillStyle = INK;
       for (const [len, turns, width] of [[48, 0.62 + hands * 1.38, 10], [66, -0.25 + hands * 1.25 * 12, 7]]) { ctx.save(); ctx.rotate(turns * Math.PI * 2); ctx.fillRect(-width / 2, -len, width, len); ctx.restore(); }
@@ -1061,14 +1078,17 @@ const play = (() => {
         blit(thing.frame, sim.gate.x + 16, sim.gate.y + 60);
         drawText(`${sim.frames}/${sim.framesTotal}`, sim.gate.x + 48, sim.gate.y + 190, 52, "center", "#ffc53d"); // the lock: frames found of the needed ones
       }
-      for (const n of sim.npcs) if (vis(n)) { const a = thing[NPC_ART[n.line]] || thing.vendor; blit(a, n.x + (n.w - a.w) / 2, n.y + n.h - a.h); }
+      for (const n of sim.npcs) if (vis(n)) { // each NPC loops its doomed Tuesday routine, with a breath on top
+        const set = NPC_ART[n.line] || ["vendor"], ph = clock + n.x * 7, bob = Math.round(Math.sin(ph / 600) * 2);
+        const a = thing[set[Math.floor(ph / 420) % set.length]] || thing.vendor; blit(a, n.x + (n.w - a.w) / 2, n.y + n.h - a.h - bob);
+      }
       for (const m of sim.movers) {
         const look = MOVER[m.type];
         if (!look || m.gone || !vis(m, 300)) continue;
         const a = thing[look[0]], shake = m.type === "crumble" && m.phase > 0 ? Math.round(Math.sin(clock / 30) * 4) : 0;
         if (m.type === "sag") ctx.drawImage((ensure(a), a.img), snap(m.x), snap(m.y), m.w, a.h); else blit(a, m.x - look[1] + shake + (m.type === "truck" ? 0 : (m.w - (a.platform?.w ?? m.w)) / 2), m.y - look[2]);
       }
-      for (const e of sim.enemies) if (!e.dead && vis(e)) blit(e.flat > 0 ? thing.enemyFlat : thing.enemy, e.x + e.w / 2 - 48, e.y + e.h - 96);
+      for (const e of sim.enemies) if (!e.dead && vis(e)) blit(e.flat > 0 ? thing.enemyFlat : thing[Math.floor(clock / 150 + e.x / 96) % 2 ? "enemy_walk1" : "enemy_walk0"], e.x + e.w / 2 - 48, e.y + e.h - 96);
       for (const tr of trenches) { // road works: cones and a barrier at both edges of a hole in the street
         const x0 = tr.c0 * 96, x1 = (tr.c1 + 1) * 96;
         if (!vis({ x: x0 - 200, w: x1 - x0 + 400 })) continue;

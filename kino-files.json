@@ -197,8 +197,8 @@
     },
     {
       "path": "game/level-art.mjs",
-      "bytes": 21980,
-      "sha256": "69e0848768ea7688e1e4a636f7c9f0c7906d9193262c5c3817c7005881b2fa16"
+      "bytes": 31833,
+      "sha256": "604a0ebe689477e44db504cd0ab5105ee09eaced509bfc7feb06b23dafaa9b46"
     },
     {
       "path": "game/levels.mjs",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 99961,
-      "sha256": "140f2207ab8d04e31cfa28bcddd4a687e4ee0ded530b0aa04d928ca3cdd71a05"
+      "bytes": 101786,
+      "sha256": "2265129158bccb3073a9b05e06e0ffa7a614819d28b4bc4c1027c9eb6d83f321"
     },
     {
       "path": "game/martes-art.mjs",
