@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/level1.tmj",
-      "bytes": 77520,
-      "sha256": "c0c0ccb93c4aaee18afe61fde4e93aa817e32ed5c9b881c975ff8135bd0d661b"
+      "bytes": 102639,
+      "sha256": "35e9d4d8158f6b9ffe2ecc4883ce5a5d2666ad55bebc4208b6f0a60fa92ef7ce"
     },
     {
       "path": "game/assets/tiles.tsj",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 107435,
-      "sha256": "30abf9c979f75943522dfbbdd59be834bf3fb817656c517d4a116a81dc96ef8f"
+      "bytes": 108100,
+      "sha256": "704ed2436916400095e0d189aafcda7323a9c2692030cb2b0247bcdf048bab1e"
     },
     {
       "path": "game/martes-art.mjs",
@@ -242,8 +242,8 @@
     },
     {
       "path": "game/sim.mjs",
-      "bytes": 36981,
-      "sha256": "1d9c1ca83f30e1abf9e09dcbdd5582497a34ab3f048915e1d5b040816961debf"
+      "bytes": 38718,
+      "sha256": "ec5862fd4bf541ecb0e8ee1ae0fdc48c562270369d0b692d7228fc403a965824"
     },
     {
       "path": "game/smoke.mjs",
@@ -282,8 +282,8 @@
     },
     {
       "path": "game/traps-art.mjs",
-      "bytes": 3031,
-      "sha256": "c96a17db2696de6cdb4a0a9adfb100a827e5db21677ae0aad6abd11c90dc5945"
+      "bytes": 4182,
+      "sha256": "85b3d5cb9212b072b198584a6b60b233c9dbc84452244a8c82ef46a783903406"
     }
   ],
   "packs": {}

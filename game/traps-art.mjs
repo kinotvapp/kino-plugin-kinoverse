@@ -16,6 +16,7 @@ const staticWall = (seed) => ({
   },
 });
 const ORANGE = "#ff7a2f", WHITE = "#f3e9dc", RED = "#d23a3a";
+const MET = "#8a929c", DARK = "#5b626c", PAPER = "#d8cfa6";
 /** One frame of the static that floods up the tower: noise with a ragged, fraying top edge. */
 const staticFlood = (seed) => ({
   w: 600, h: 700,
@@ -49,6 +50,25 @@ export const TRAPS_ART = {
       const s = p.box(0, 6, 170, 30, WHITE, 3);
       p.rows(s, (a, b, y, j) => { for (let x = a; x < b; x++) if (Math.floor((x - j) / 8) % 2 === 0) p.rect(x, y, 1, 1, RED); });
       p.oval(76, 0, 18, 14, "#ffcf4a", 3);
+    },
+  },
+  trashcan: {
+    w: 80, h: 70,
+    paint(p) {
+      p.box(14, 6, 6, 10, PAPER, 1, 3); p.box(54, 4, 10, 12, "#7a9a5a", 1, 3); p.box(36, 8, 12, 8, "#c9506a", 1, 3); // rubbish peeking out
+      const body = p.poly([[10, 18], [70, 18], [63, 69], [17, 69]], MET); p.volume(body, MET, 4);
+      p.rows(body, (a, b, y, j) => { if (j > 4 && j < 44) for (const x of [a + 12, a + 24, a + 36]) if (x < b - 6) p.rect(x, y, 2, 1, DARK); }); // ribs
+      p.box(4, 12, 72, 12, shade(MET, 1.12), 4); p.box(30, 0, 20, 8, DARK, 3); // lid and handle
+    },
+  },
+  trashcanDown: {
+    w: 80, h: 70,
+    paint(p) {
+      p.box(0, 56, 18, 8, PAPER, 1, 3); p.box(8, 46, 10, 8, "#7a9a5a", 1, 3); p.box(0, 64, 10, 6, "#c9506a", 1, 3); // spilled out
+      const body = p.box(18, 28, 46, 38, MET, 6); p.volume(body, MET, 4);
+      p.rows(body, (a, b, y, j) => { if (j % 12 === 6) p.rect(a, y, b - a, 2, DARK); }); // ribs, seen from the side
+      p.oval(10, 28, 14, 38, DARK, 3); // the open mouth, lid off
+      p.oval(62, 52, 18, 16, shade(MET, 1.12), 3); // the lid rolled off
     },
   },
   cable: {

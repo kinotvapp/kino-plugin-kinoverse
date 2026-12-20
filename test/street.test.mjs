@@ -145,6 +145,12 @@ test("each building's parts lie inside it, are wide enough, include a solid roof
   }
 });
 
+test("the trash can and the fallen one exist, with a size, and paint on whole pixels", async () => {
+  const { TRAPS_ART } = await import("../game/traps-art.mjs");
+  for (const kind of ["trashcan", "trashcanDown"]) { const o = TRAPS_ART[kind]; assert.ok(o && o.w > 0 && o.h > 0, kind); for (const art of [0.3125, 0.28]) { const c = grid(); o.paint(pen(c, art), o); assert.ok(c.n > 0, kind); } }
+  assert.deepEqual([TRAPS_ART.trashcan.w, TRAPS_ART.trashcan.h], [80, 70]);
+});
+
 test("six different passers-by, four walk frames each, a bit bigger than before", async () => {
   const { PEDS_ART, PED_KINDS, PED_FRAMES } = await import("../game/peds-art.mjs");
   assert.equal(PED_KINDS, 6); assert.equal(PED_FRAMES, 4);

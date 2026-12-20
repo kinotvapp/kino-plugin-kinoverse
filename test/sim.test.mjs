@@ -225,6 +225,7 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
   // sparks: stand still just short of one that is warning or on (he can see both); once he is over it he keeps going
   // during the chase there is no stopping: he jumps them instead, whatever their timing
   const sparkAhead = (dir) => { const p = sim.player; return dir > 0 && sim.chase.active && sim.hazards.some((h) => h.kind === "spark" && h.x - (p.x + p.w) > -30 && h.x - (p.x + p.w) < 260); };
+  const stumbleAhead = (dir) => { const p = sim.player; return dir > 0 && sim.chase.active && sim.stumbles.some((q) => !q.down && q.x - (p.x + p.w) > -30 && q.x - (p.x + p.w) < 260); }; // a trash can just ahead: jump it, or he trips and the wall closes in
   const sparkBlocks = (dir) => { const p = sim.player; return dir !== 0 && !sim.chase.active && sim.hazards.some((h) => { const d = dir > 0 ? h.x - (p.x + p.w) : p.x - (h.x + h.w); return h.kind === "spark" && (h.active || h.warn) && d > -1 && d < 110; }); };
   // a bolt is safe to jump into while it is off and well before its warning (it needs about a second to get through)
   const boltSafe = (h) => { const o = h.obj.properties, per = o.period, c = h.phase * per; return !h.active && !h.warn && c < per - o.on - o.warn - 700; };
@@ -232,7 +233,7 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
   const go = (tx, o = {}) => {
     const p = sim.player, cx = p.x + p.w / 2, dir0 = tx === null ? 0 : Math.abs(tx - cx) < 12 ? 0 : Math.sign(tx - cx), dir = sparkBlocks(dir0) ? 0 : dir0, feet = p.y + p.h, ahead = cx + dir * 70;
     const gap = o.gaps && dir && !surfaceBelow(ahead, feet, 130);
-    const want = p.grounded && dir !== 0 && (wallAhead(dir) || gap || foeAhead(dir) || frameAhead(dir) || sparkAhead(dir));
+    const want = p.grounded && dir !== 0 && (wallAhead(dir) || gap || foeAhead(dir) || frameAhead(dir) || sparkAhead(dir) || stumbleAhead(dir));
     const jumpPressed = want && !was; was = want;
     return { right: dir > 0, left: dir < 0, run: runs(dir, STEP), jumpPressed, jumpHeld: want || (!p.grounded && p.vy < 0 && !o.tap) };
   };
@@ -304,7 +305,7 @@ test("level1 (the town is the level) can be completed by a bot using only inputs
       if (b.state === "windup") return go(myEdge);
       if (b.state === "charge") { if (!p.grounded) return air({ jumpHeld: p.vy < 0 }); return Math.abs(dx) < 340 && Math.sign(-dx) === b.dir ? jump(0) : go(myEdge); } // hop straight up as she rushes in
       if (!p.grounded) return air({ jumpHeld: p.vy < 0 }); // cast: hop the sweeping wave(s)
-      if (b.waves && b.waves.some((w) => Math.abs(w.x + 36 - pcx) < 280)) return jump(0);
+      if (b.waves && b.waves.some((w) => (pcx - (w.x + 36)) * w.dir > -40 && Math.abs(w.x + 36 - pcx) < 130)) return jump(0);
       return go(mid);
     },
     // 15: she is down, walk to the lightning rod
@@ -595,7 +596,7 @@ test("on the board the wall never outruns the truck: past its ramp it holds at 9
 });
 const untilEvent = (sim, type, inp, all = [], max = 1500) => { for (let i = 0; i < max && !all.some((e) => e.type === type); i++) collect(sim, 1, inp, all); return all; };
 
-test("the chase is armed by the skate: CHASE_DELAY_MS later the wall appears 700 behind, ramps 70% to 95% of the run speed, and stops and dissolves at `to`, each event once", async () => {
+test("the chase is armed by the skate: CHASE_DELAY_MS later the wall appears 700 behind, starts at 70% of the run speed (then swells and eases, see CHASE_WAVE), and stops and dissolves at `to`, each event once", async () => {
   const sim = createSim(await chaseMap(), { viewW: 5000 }), all = [];
   assert.equal(CHASE_DELAY_MS, 1200);
   assert.deepEqual(Object.keys(sim.chase), ["active", "armed", "x", "w", "speed", "from", "to", "done"]);
@@ -613,10 +614,10 @@ test("the chase is armed by the skate: CHASE_DELAY_MS later the wall appears 700
   assert.ok(Math.abs(gapOf(s2) - (700 - 448 / 60)) < 15, `700 behind, gap ${gapOf(s2)}`);
   assert.ok(Math.abs(s2.chase.speed - 0.7 * TUNING.runMax) < 2, "starts at 70%");
   const x0 = s2.chase.x; collect(s2, 6 * 60 - 2, { right: true, run: true }, ev);
-  assert.ok(Math.abs(s2.chase.speed - 0.95 * TUNING.runMax) < 3, `ramped to ${s2.chase.speed}`);
+  assert.ok(s2.chase.speed > 0.7 * TUNING.runMax && s2.chase.speed <= 1.05 * TUNING.runMax + 1e-6, `ramped to ${s2.chase.speed}`);
   assert.ok(s2.chase.x - x0 > 2600 && s2.chase.x - x0 < 3500, "moved with the ramp");
   let top = 0, i = 0; while (s2.chase.active && i++ < 1500) { collect(s2, 1, { right: true, run: true }, ev); top = Math.max(top, s2.chase.speed); }
-  assert.ok(top <= 0.95 * TUNING.runMax + 1e-6); assert.equal(s2.lives, 3, "a running player is never caught");
+  assert.ok(top <= 1.25 * TUNING.runMax + 1e-6); assert.equal(s2.lives, 3, "a running player is never caught");
   assert.ok(!s2.chase.active && s2.chase.done && s2.chase.speed === 0);
   assert.equal(count(ev, "chaseStart"), 1); assert.equal(count(ev, "chaseEnd"), 1);
   const wx = s2.chase.x; collect(s2, 60, { right: true, run: true }, ev);
@@ -653,6 +654,52 @@ test("after a respawn the wall waits at its start and the chase begins again onl
   const again = []; untilEvent(sim, "chaseStart", { right: true, run: true }, again);
   assert.equal(count(again, "skateOn"), 1); assert.equal(count(again, "chaseStart"), 1);
   assert.ok(sim.chase.active && Math.abs(gapOf(sim) - 700) < 15, `restarted ${gapOf(sim)} behind`);
+});
+
+// ---- stumbles (trash cans on the street) and the wall's speed waves ----
+const stumbleMap = (col = 10) => build(FLOOR(40), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "stumble", col, row: 602 / TS, w: 80, h: 70, props: { kind: "trashcan" } }]);
+const RUN = { right: true, run: true };
+
+test("a stumble: running into a trash can slows him to 30% of the run speed for 700 ms, then he runs again; the can stays down", async () => {
+  const { STUMBLE } = await import("../game/sim.mjs");
+  assert.deepEqual(STUMBLE, { ms: 700, slow: 0.3 });
+  const sim = createSim(await stumbleMap(), { viewW: 5000 }), all = [];
+  assert.equal(sim.stumbles.length, 1); assert.equal(sim.stumbles[0].down, false);
+  untilEvent(sim, "stumble", RUN, all, 600);
+  assert.equal(count(all, "stumble"), 1); assert.ok(sim.stumbles[0].down && sim.lives === 3);
+  const slow = []; for (let i = 0; i < 38; i++) { collect(sim, 1, RUN, all); slow.push(Math.abs(sim.player.vx)); }
+  assert.ok(Math.max(...slow) <= 0.3 * TUNING.runMax + 1e-6, "slowed: " + Math.max(...slow));
+  collect(sim, 60, RUN, all); assert.ok(sim.player.vx > 0.9 * TUNING.runMax, "back at speed: " + sim.player.vx);
+  assert.equal(count(all, "stumble"), 1, "a can that is down trips nobody");
+});
+
+test("a stumble: jumping over the can emits nothing; after losing a life it stands upright again", async () => {
+  const sim = createSim(await stumbleMap(14), { viewW: 5000 }), all = []; let jumped = false;
+  collect(sim, 200, () => { const p = sim.player, go = p.grounded && !jumped && p.x > 14 * TS - 250; jumped ||= go; return { ...RUN, jumpPressed: go, jumpHeld: !p.grounded || go }; }, all);
+  assert.ok(jumped && sim.player.x > 14 * TS + 200 && count(all, "stumble") === 0 && !sim.stumbles[0].down, "cleared it");
+  sim.stumbles[0].down = true; sim.player.stumbleT = 500; sim.player.y = 5000; // lose a life
+  for (let i = 0; i < 200 && !(sim.lives === 2 && sim.state === "play"); i++) sim.step({}, STEP);
+  assert.equal(sim.lives, 2); assert.equal(sim.stumbles[0].down, false); assert.ok(!(sim.player.stumbleT > 0));
+});
+
+const surgeMap = async () => build(FLOOR(400), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "chaser", col: 0, row: 0, w: 300, h: 9 * TS, props: { kind: "static", from: 3000, to: 36000 } },
+  { type: "truck", col: 9, row: 5, w: 270, h: 24, props: { toX: 30000, speed: 560, trigger: 450 } }, { type: "skate", col: 6, row: 6.75, w: 90, h: 24, props: { truck: 3 } }]);
+test("the wall's speed swells and eases: above the run speed in a surge, below it in a lull, chaseSurge each time", async () => {
+  const { CHASE_WAVE } = await import("../game/sim.mjs");
+  assert.deepEqual(CHASE_WAVE, { periodMs: 7000, surgeMs: 2500, surge: 1.05, lull: 0.75, blendMs: 400, leash: 1000, catchUp: 1.25 });
+  const sim = createSim(await surgeMap(), { viewW: 5000 }), all = []; sim.player.x = 3100;
+  const speeds = []; for (let i = 0; i < 60 * 24; i++) { collect(sim, 1, RUN, all); if (sim.chase.active) speeds.push(sim.chase.speed / TUNING.runMax); }
+  assert.ok(sim.lives === 3 && sim.chase.active, "a runner is never caught");
+  assert.ok(speeds.some((s) => Math.abs(s - 1.05) < 1e-3), "surges to 105%"); assert.ok(speeds.some((s) => Math.abs(s - 0.75) < 1e-3), "eases to 75%");
+  assert.ok(count(all, "chaseSurge") >= 2 && count(all, "chaseSurge") <= 4, "chaseSurge " + count(all, "chaseSurge"));
+});
+
+test("the wall's leash: far behind, it rushes in at 125% of the run speed until it is within 1000 of him, never teleporting", async () => {
+  const sim = createSim(await surgeMap(), { viewW: 5000 }); sim.player.x = 3100;
+  untilEvent(sim, "chaseStart", RUN); sim.chase.x -= 3000; const x0 = sim.chase.x;
+  run(sim, 120, {}); assert.ok(Math.abs(sim.chase.speed - 1.25 * TUNING.runMax) < 1e-6, "rushing: " + sim.chase.speed);
+  assert.ok(sim.chase.x - x0 < 2 * 800 + 30, "no jump");
+  run(sim, 60 * 3, {}); assert.ok(gapOf(sim) <= 1000 + 1, "within the leash: " + gapOf(sim)); assert.ok(sim.chase.speed < 1.25 * TUNING.runMax);
 });
 
 // ---- the Maton ----

@@ -12,8 +12,9 @@
 // v4 Traps: landing more than TUNING.fallKill below the surface he last stood on (takeoff, not apex) is a hurt { type: hurt, fall: true } (it rewinds with a charge). `hazard` objects (kind spark|bolt; period 3000, on 1000, offset 0, warn 800 ms) hurt while active, i.e. when ((t + offset) mod period) >= period - on.
 // sim.hazards = [{ obj, kind, x, y, w, h, active, warn, phase 0..1 }]; event { type: hazardOn, kind, x, y } when one turns on within 1500 units of the player.
 // v5 Checkpoints and the chase. `checkpoint` objects (64 x 128, standing on a surface): touching one fires { type: checkpoint, x, y } once and, when he loses a life, he respawns standing on the last one touched (SAFE_MS of invulnerability) instead of at the spawn. sim.checkpoints = [{ obj, x, y, w, h, on }].
-// A `chaser` object (a wall w wide, full height; properties from, to) makes the chase: it is ARMED by the skate (skateOn) and CHASE_DELAY_MS later the wall appears CHASE_GAP behind him and advances at 70% -> 95% of runMax over CHASE_RAMP_MS; touching it is a hurt (rewinds with a charge; after a rewind it is put back CHASE_GAP behind). Past `to` it stops and dissolves. `from` only says where the wall waits (from - CHASE_GAP - w) before it starts. A death resets everything: it arms again when he takes the skate again.
-// sim.chase = { active, armed, x, w, speed, from, to, done } (null when the map has no chaser; x = left edge). Events { type: chaseStart }, { type: chaseEnd }.
+// A `chaser` object (a wall w wide, full height; properties from, to) makes the chase: it is ARMED by the skate (skateOn) and CHASE_DELAY_MS later the wall appears CHASE_GAP behind him and advances at 70% of runMax and, over CHASE_RAMP_MS, settles into CHASE_WAVE: a lull (75%) and a surge (105%) every periodMs (chaseSurge event at each surge), rushing in at catchUp x runMax whenever he is more than `leash` ahead; touching it is a hurt (rewinds with a charge; after a rewind it is put back CHASE_GAP behind). Past `to` it stops and dissolves. `from` only says where the wall waits (from - CHASE_GAP - w) before it starts. A death resets everything: it arms again when he takes the skate again.
+// sim.chase = { active, armed, x, w, speed, from, to, done } (null when the map has no chaser; x = left edge). Events { type: chaseStart }, { type: chaseEnd }, { type: chaseSurge, x, y }.
+// `stumble` objects (80 x 70, a street trash can; property kind): running (not skating) into one that is upright knocks it down, emits { type: stumble, x, y } and for STUMBLE.ms clamps his speed to STUMBLE.slow x runMax (no life lost); jumping over avoids it. sim.stumbles = [{ obj, x, y, w, h, down }]; a lost life stands them up again.
 // v6 The Maton (mid boss). A `boss` object (drawn 220 x 260, hitbox BOSS.w x BOSS.h standing on its bottom; properties x0, x1 = arena bounds). Crossing x0 + 200 fires { type: bossArena } and puts invisible solid walls at x0 and x1; the boss waits in "intro" until the page calls sim.bossStart().
 // States: intro, walk (towards him), windup (BOSS.windupMs, then charges), charge (straight at a wall), stunned (BOSS.stunMs after the wall; bossStun event), hurt (BOSS.hurtMs after a hit), gone. hp 3; every lost hp makes walk and charge x1.25.
 // Stomping him while stunned = hit ({ type: bossHit, hp }); stomping otherwise just bounces; touching him from the side unless stunned / hurt hurts the player. hp 0: state gone, { type: bossDefeated }, walls removed. A lost life resets him (full hp, intro, fresh bossArena).
@@ -22,7 +23,9 @@
 // sim.climb = { active, y (top edge of the static), speed (0 until it rises), done } (null when the map has none).
 // input: { left, right, run, jumpPressed, jumpHeld }. Events: { type: jump|coin|stomp|bump|break|hurt|win|over, x, y }.
 
-export const CHASE_DELAY_MS = 1200, CHASE_GAP = 700, CHASE_RAMP_MS = 6000, CHASE_MIN = 0.7, CHASE_MAX = 0.95;
+export const CHASE_DELAY_MS = 1200, CHASE_GAP = 700, CHASE_RAMP_MS = 6000, CHASE_MIN = 0.7;
+export const CHASE_WAVE = { periodMs: 7000, surgeMs: 2500, surge: 1.05, lull: 0.75, blendMs: 400, leash: 1000, catchUp: 1.25 };
+export const STUMBLE = { ms: 700, slow: 0.3 };
 export const REWIND_MS = 700, REWIND_BACK_MS = 3000, SAFE_MS = 1000;
 export const BOSS = { hp: 3, w: 150, h: 220, walkSpeed: 110, chargeSpeed: 760, walkMs: 1500, windupMs: 600, stunMs: 1800, hurtMs: 500, faster: 1.25 };
 export const CLIMB_SPEED = 110, CLIMB_LEAD_MS = 1500, CLIMB_RESTART_MS = 1500; // CLIMB_SPEED: see the bot in test/sim.test.mjs
@@ -73,7 +76,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   const ring = new Float64Array(RING * 8); // per sample: ts x y vx vy facing grounded skating
   let head = 0, count = 0, given = 0, fromIdx = [], autoFall = false;
   const said = new Set(); // talk / npc objects already announced this run (survives deaths)
-  let blocks, enemies, coins, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {}, stand = 0, lastCp = null, chaseT = 0, armT = 0, bossT = 0, bossBounceT = 0, walls = [], climbIn = false, climbStand = 0, climbT = 0;
+  let blocks, enemies, coins, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {}, stand = 0, lastCp = null, chaseT = 0, armT = 0, bossT = 0, bossBounceT = 0, walls = [], climbIn = false, climbStand = 0, climbT = 0, surgedK = -1;
 
   const emit = (type, x, y) => sim.events.push({ type, x, y });
   const solidAt = (x, y) => world.at(x, y).some((o) => o.solid && !o.trigger && o.group === "solid");
@@ -108,6 +111,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     enemies = objs("enemy").map((o) => world.add({ x: o.x + (o.w - T.enemyBox) / 2, y: o.y + o.h - T.enemyBox, w: T.enemyBox, h: T.enemyBox, vx: 0, vy: 0,
       collider: box({ w: T.enemyBox, h: T.enemyBox }), body: { maxSpeed: { y: T.maxFall } }, group: "enemy", collidesWith: ["solid"],
       dir: -1, active: false, grounded: false, flat: 0, dead: false }));
+    sim.stumbles = objs("stumble").map((o) => ({ obj: o, x: o.x, y: o.y, w: o.w, h: o.h, down: false }));
     coins = [...objs("coin"), ...objs("reel")].map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: false }));
     frames = objs("frame").map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: false }));
     const gt = objs("gate")[0];
@@ -141,7 +145,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     sim.player = p; sim.blocks = blocks; sim.enemies = enemies; sim.coinList = coins; sim.goal = goal;
     sim.coins = 0; sim.skating = null; sim.state = "play"; deathT = 0; jumping = false; prevBottom = p.y + p.h; stand = prevBottom;
     sim.cam.x = camTarget();
-    p.safe = lastCp ? SAFE_MS : 0; rw.active = false; rw.progress = 0; given = 0; count = 0; record();
+    p.stumbleT = 0; p.safe = lastCp ? SAFE_MS : 0; rw.active = false; rw.progress = 0; given = 0; count = 0; record();
   }
 
   function record() {
@@ -176,7 +180,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     p.grounded = ring[o + 6] === 1; p.contacts = { ground: p.grounded, ceiling: false, left: false, right: false }; p._gr = p.grounded; p.body._on = null;
     // rewound onto the board: the truck never rewinds, so while it still drives he lands back on it
     if (p.skating && !(ring[o + 7] === 1 && sim.skating?.moving && !fatal)) { p.skating = false; sim.skating = null; emit("skateOff", p.x, p.y); }
-    jumping = false; prevBottom = p.y + p.h; stand = prevBottom; p.safe = SAFE_MS; rw.active = false; rw.progress = 0;
+    jumping = false; prevBottom = p.y + p.h; stand = prevBottom; p.safe = SAFE_MS; p.stumbleT = 0; rw.active = false; rw.progress = 0;
     const ar = sim.boss?.arena; if (ar?.locked) p.x = Math.max(ar.x0 + 8, Math.min(ar.x1 - p.w - 8, p.x)); // never outside the walls
     if (sim.chase?.active) sim.chase.x = Math.min(sim.chase.x, p.x - CHASE_GAP - sim.chase.w); // never on top of him
     count = 0; record();
@@ -224,6 +228,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       else if (Math.abs(p.vx) < max) p.vx = Math.max(-max, Math.min(max, p.vx + dir * (g ? T.accel : T.airAccel) * dt));
       else if (g) p.vx = Math.max(max, Math.abs(p.vx) - T.overMaxDecel * dt) * Math.sign(p.vx); // run released: slow down smoothly
     }
+    if (p.stumbleT > 0) { p.stumbleT -= dt * 1000; const cap = STUMBLE.slow * T.runMax; p.vx = Math.max(-cap, Math.min(cap, p.vx)); }
     if (inp.jumpPressed) ctl.jump();
     const vy0 = p.vy;
     ctl.update(dt * 1000);
@@ -266,12 +271,17 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     if (!c || sim.state !== "play" || rw.active) return;
     const cx = p.x + p.w / 2;
     if (!c.armed && !c.active && !c.done && sim.skates[0] && cx > sim.skates[0].x + 600) { c.armed = true; armT = 0; } // he skipped the skate: the wall comes anyway
-    if (c.armed && (armT += dtMs) >= CHASE_DELAY_MS) { c.armed = false; c.active = true; chaseT = 0; c.x = p.x - CHASE_GAP - c.w; emit("chaseStart", c.x + c.w, p.y + p.h); }
+    if (c.armed && (armT += dtMs) >= CHASE_DELAY_MS) { c.armed = false; c.active = true; chaseT = 0; c.x = p.x - CHASE_GAP - c.w; surgedK = -1; emit("chaseStart", c.x + c.w, p.y + p.h); }
     if (!c.active && !c.done && cx >= c.to) { c.done = true; c.armed = false; }
     if (!c.active) return;
     if (cx > c.to) { c.active = false; c.done = true; c.speed = 0; emit("chaseEnd", p.x, p.y + p.h); return; }
     chaseT += dtMs;
-    c.speed = T.runMax * (CHASE_MIN + (CHASE_MAX - CHASE_MIN) * Math.min(1, chaseT / CHASE_RAMP_MS));
+    const W = CHASE_WAVE, k = Math.floor(chaseT / W.periodMs), cyc = chaseT - k * W.periodMs, lullEnd = W.periodMs - W.surgeMs;
+    if (cyc >= lullEnd && surgedK !== k) { surgedK = k; emit("chaseSurge", c.x + c.w, p.y + p.h); }
+    const s = cyc >= lullEnd ? Math.min(1, (cyc - lullEnd) / W.blendMs) : k > 0 ? Math.max(0, 1 - cyc / W.blendMs) : 0; // surge weight, blended at both ends
+    const wave = W.lull + (W.surge - W.lull) * s;
+    c.speed = T.runMax * (CHASE_MIN + (wave - CHASE_MIN) * Math.min(1, chaseT / CHASE_RAMP_MS));
+    if (p.x - (c.x + c.w) > W.leash) c.speed = Math.max(c.speed, W.catchUp * T.runMax); // too far ahead: it rushes in, never teleports
     if (p.skating) c.speed = Math.min(c.speed, 0.92 * num(sim.skating.obj, "speed", 300)); // never outruns the board: on it, only a fall gets him caught
     c.x += c.speed * dtMs / 1000;
     if (!(p.safe > 0) && p.x < c.x + c.w && c.x < p.x + p.w) hurt(true, false);
@@ -446,6 +456,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       chaseStep(dtMs); bossStep(dtMs); climbStep(dtMs); finalStep(dtMs);
       if (sim.state === "play" && !rw.active) {
         for (const k of sim.checkpoints) if (!k.on && ov(p, k)) { k.on = true; lastCp = k; emit("checkpoint", k.x + k.w / 2, k.y); }
+        if (!p.skating) for (const q of sim.stumbles) if (!q.down && ov(p, q)) { q.down = true; p.stumbleT = STUMBLE.ms; emit("stumble", q.x + q.w / 2, q.y); }
         for (const c of coins) if (!c.got && ov(p, c)) { c.got = true; sim.coins++; emit("coin", c.x + c.w / 2, c.y + c.h / 2); }
         for (const f of frames) if (!f.got && ov(p, f)) {
           f.got = true; sim.frames++; sim.events.push({ type: "frame", x: f.x + f.w / 2, y: f.y + f.h / 2, count: sim.frames });

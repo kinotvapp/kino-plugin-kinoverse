@@ -938,6 +938,8 @@ const play = (() => {
     else if (e.type === "climbStart") { if (!said.has("climb")) tell("climb"); else pass(t({ es: "¡Otra vez! ¡Arriba, arriba!", en: "Again! Up, up!" }), rollo.x + 45, rollo.y, 2500); }
     else if (e.type === "climbFail") { sound.play("hurt"); flash = 300; pass(t({ es: "¡Nos alcanzó! De vuelta abajo…", en: "It caught us! Back down…" }), rollo.x + 45, rollo.y, 3000); }
     else if (e.type === "chaseStart") { sound.play("hurt"); pass(t({ es: "¡La estática nos persigue! ¡Corre y no pares!", en: "The static is after us! Run and don't stop!" }), rollo.x + 45, rollo.y, 3500); }
+    else if (e.type === "chaseSurge") { if (!said.has("surge")) { said.add("surge"); pass(t({ es: "¡Se acelera! ¡Corre!", en: "It's speeding up! Run!" }), rollo.x + 45, rollo.y, 2500); } }
+    else if (e.type === "stumble") { sound.play("bump"); if (!said.has("stumble")) { said.add("stumble"); pass(t({ es: "¡Cuidado, Kino! Si tropiezas, la estática te alcanza.", en: "Careful, Kino! Trip and the static catches you." }), rollo.x + 45, rollo.y, 3000); } }
     else if (e.type === "chaseEnd") pass(t({ es: "¡La dejamos atrás! Uf.", en: "We left it behind! Phew." }), rollo.x + 45, rollo.y, 3000);
     else if (e.type === "hazardOn") sound.play(e.kind === "bolt" ? "hurt" : "bump");
     else if (e.type === "rewindStart" && e.auto && !said.has("saved")) { said.add("saved"); pass(t({ es: "¡Uf! Te rebobiné justo a tiempo.", en: "Phew! I rewound you just in time." }), rollo.x + 45, rollo.y, 3500); }
@@ -1141,6 +1143,7 @@ const play = (() => {
         if (!vis({ x: x0 - 200, w: x1 - x0 + 400 })) continue;
         blit(thing.barrier, x0 - 180, 672 - 90); blit(thing.cone, x0 - 50, 672 - 64); blit(thing.cone, x1 + 6, 672 - 64); blit(thing.barrier, x1 + 40, 672 - 90);
       }
+      for (const q of sim.stumbles) if (vis(q)) { const a = q.down ? thing.trashcanDown : thing.trashcan; blit(a, q.x + (q.w - a.w) / 2, q.y + q.h - a.h); } // street trash cans: upright, or knocked over
       const B = sim.boss;
       if (B && (B.state !== "gone" || clock - (B.goneAt ??= clock) < 900) && vis(B, 200)) { // the Matón, by state; dizzy stars when stunned
         const pose = B.state === "walk" ? (Math.floor(clock / 180) % 2 ? thing.maton_walk0 : thing.maton_walk1) : B.state === "charge" || B.state === "windup" ? thing.maton_charge : B.state === "hurt" ? thing.maton_hurt : B.state === "gone" ? thing.maton_gone : thing.maton;
