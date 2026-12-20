@@ -854,7 +854,7 @@ const play = (() => {
   };
   const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en, cue] of (typeof LINES[id] === "function" ? LINES[id]() : LINES[id])) { cue?.(); await box.say(who, t({ es, en })); } }); return talking; };
   /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time. */
-  const pass = (text, x, y, ms = 4500) => { if (!text) return; bubbles = bubbles.filter((b) => Math.abs(b.x - x) > 200); bubbles.push({ text, x, y, t: ms }); blip(560); setTimeout(() => blip(620), 70); rememberHeard(kino.storage, [text]); };
+  const pass = (text, x, y, ms = 4500) => { if (!text) return; bubbles = bubbles.filter((b) => Math.abs(b.x - x) > 200); bubbles.push({ text, x, y: y - bubbles.length * 110, t: ms }); blip(560); setTimeout(() => blip(620), 70); rememberHeard(kino.storage, [text]); }; // stack above any bubble still showing so the wide boxes never overlap
   let storm = null;
   const drawStorm = () => {
     if (storm?.width !== canvas.width || storm.height !== canvas.height) storm = paint(canvas.width, canvas.height, (c) => paintStorm(c, canvas.width, canvas.height, view.art, rng(1955)));
