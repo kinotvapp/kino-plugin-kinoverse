@@ -1,7 +1,7 @@
 {
   "id": "kino-salta",
   "name": "Kinoverse",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "apiVersion": 41,
   "entry": "plugin.js",
   "description": "Plataformas de aventura para el celular: corre, salta, pisa enemigos y llega a la meta.",
@@ -20,6 +20,15 @@
     "label": "Kinoverse",
     "labelEn": "Kinoverse",
     "icon": "play",
+    "menuOpens": "screen",
+    "opensFrom": [
+      "menu",
+      "settings"
+    ],
+    "settingsButton": {
+      "label": "Abrir Kinoverse",
+      "labelEn": "Open Kinoverse"
+    },
     "web": {
       "entry": "game/index.html",
       "orientation": "landscape",
@@ -71,6 +80,6 @@
   ],
   "signature": {
     "authorKey": "82b87b938e0a95b142467c815a8823cb54310a13a828c3c4c77b1eda43294ae6",
-    "value": "ca31702b1e88e727c14d260826b3881a4d5b46b261e989744aa35ef537513c23885c05319b3c6853cc1c18e02678f569538f28e088efcb7ec0ead4d9f998050d"
+    "value": "297bfd58a191e74d48e175018ac06a133adc826a33c9e8878d0a9f265ac643b802e610b0aaa1e4d2d50f10316c7138b0d3d5f3267e93405e087f951102a97004"
   }
 }
