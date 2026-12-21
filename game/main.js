@@ -544,7 +544,7 @@ const ROW_MS = 250, COUNT_MS = 450, STAMP_MS = 450;
 const win = (() => {
   let data = null, clock = 0, shown = 0, stamped = false;
   const m = menu({ fit: view, style, anchor: "bottom", onBack: () => manager.switch("title") });
-  m.add(button(t({ es: "Continuar", en: "Continue" }), () => manager.switch("films", null, { type: "fade", duration: 250 }), { style: CHOICE }));
+  m.add(button(t({ es: "Continuar", en: "Continue" }), () => manager.switch("films", { after: active?.level.id }, { type: "fade", duration: 250 }), { style: CHOICE }));
   const rows = () => {
     const s = data.stats;
     return [
@@ -637,7 +637,7 @@ const walk = (() => {
 const films = (() => {
   const GAP = 380, FW = 280, FH = 400, TOP = 168;
   const statics = [1, 2, 3, 4].map((seed) => ({ kind: "staticCover", w: 240, h: 360, seed }));
-  let list = levelStates(LEVELS, [], {}), sel = 0, pos = 0, clock = 0, progress = {}, off = null, wall = null;
+  let list = levelStates(LEVELS, [], {}), sel = 0, pos = 0, clock = 0, progress = {}, off = null, wall = null, teaser = null;
   const packs = () => globalThis.kino?.packs;
   async function refresh() {
     progress = await loadProgress(kino.storage);
@@ -676,9 +676,17 @@ const films = (() => {
     if (!focused) { ctx.fillStyle = "rgba(10,6,16,0.45)"; ctx.fillRect(snap(fx), snap(fy), FW, FH); }
   }
   return {
-    enter() { sel = Math.min(sel, list.length - 1); pos = sel; refresh().catch(() => {}); off?.(); off = packs()?.on?.(() => refresh().catch(() => {})) ?? null; },
+    enter(d) {
+      sel = Math.min(sel, list.length - 1); pos = sel;
+      // Back from a finished film: the next one is teased (Rollo hints at it and its poster glows), if it has a teaser line.
+      const i = LEVELS.findIndex((l) => l.id === d?.after) + 1, next = i > 0 ? LEVELS[i] : null;
+      teaser = next?.teaser ? { i, text: next.teaser, at: clock } : null; refresh().catch(() => {}); off?.(); off = packs()?.on?.(() => refresh().catch(() => {})) ?? null; },
     exit() { off?.(); off = null; },
-    update(dt) { clock += dt; pos += (sel - pos) * Math.min(1, dt / 110); },
+    update(dt) {
+      clock += dt; pos += (sel - pos) * Math.min(1, dt / 110);
+      if (teaser && !teaser.moved && clock - teaser.at > 700) { teaser.moved = true; sel = teaser.i; blip(660); }
+      if (teaser && clock - teaser.at > 6500) teaser = null;
+    },
     draw() {
       const W = view.viewW, cx = W / 2;
       if (wall?.width !== canvas.width || wall.height !== canvas.height) wall = paint(canvas.width, canvas.height, (c) => {
@@ -688,11 +696,16 @@ const films = (() => {
       });
       ctx.drawImage(wall, 0, 0, wall.width / view.art, wall.height / view.art);
       drawBoard(cx - 540, 18, 1080, 128);
-      drawText(t({ es: "CARTELERA DEL KINOVERSE", en: "KINOVERSE: NOW SHOWING" }), cx, 98, 52, "center", "#ffc53d");
+      if (!(teaser?.moved && Math.round(pos) === teaser.i)) drawText(t({ es: "CARTELERA DEL KINOVERSE", en: "KINOVERSE: NOW SHOWING" }), cx, 98, 52, "center", "#ffc53d"); // Rollo's teaser takes the sign's place
       drawBoard(pad("left"), 30, 300, 100); drawText(t({ es: "◀ Volver al sofá", en: "◀ Back to the sofa" }), pad("left") + 150, 92, 30, "center", "#ffffff");
       list.forEach((l, i) => { const d = i - pos; if (Math.abs(d) <= 2.6 && Math.round(pos) !== i) drawPoster(l, cx + d * GAP, false); });
       const cur = list[Math.round(pos)];
       if (cur) drawPoster(cur, cx + (Math.round(pos) - pos) * GAP, true);
+      if (teaser?.moved && Math.round(pos) === teaser.i) { // the teased poster glows, and Rollo hints at it
+        const x = cx + (Math.round(pos) - pos) * GAP, a = 0.5 + 0.5 * Math.sin((clock - teaser.at) / 180);
+        ctx.save(); ctx.globalAlpha = 0.4 + 0.6 * a; ctx.lineWidth = 10; ctx.strokeStyle = "#ffc53d"; ctx.strokeRect(snap(x - FW / 2 - 6), snap(TOP - 6), FW + 12, FH + 12); ctx.restore();
+        bubble(`Rollo: ${say(teaser.text)}`, x, TOP + 4);
+      }
       // The film in front: what it is, its power, the player's record, and what the button does.
       const l = list[sel], y0 = TOP + FH + 34;
       drawText(say(l.blurb), cx, y0 + 10, 34, "center", "#ffffff");
@@ -718,6 +731,7 @@ const films = (() => {
       if (sel < list.length - 1) drawText("▶", cx + 420, y0 + 236, 80, "center", "#ffc53d");
     },
     input(e) {
+      if (e.type === "tap" || e.type === "down" || e.type === "swipe") teaser = null; // the player's own move ends the teaser
       const go = (d) => { sel = Math.max(0, Math.min(list.length - 1, sel + d)); };
       if (e.type === "swipe") return e.dir === "left" ? go(1) : e.dir === "right" ? go(-1) : undefined;
       if (e.type === "down") { if (e.key === "left") go(-1); else if (e.key === "right") go(1); else if (e.key === "ok") act(list[sel]); else if (e.key === "b") manager.switch("title", null, { type: "fade", duration: 250 }); return; }

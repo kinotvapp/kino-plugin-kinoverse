@@ -13,7 +13,8 @@ export const LEVELS = [
     blurb: { es: "Un pueblo de los cincuenta atrapado en un martes eterno.", en: "A 1950s town stuck in an endless Tuesday." } },
   { id: "barco", pack: "barco", load: fromPack("barco"), poster: "posterBarco", power: "iconPause", frames: 5,
     title: { es: "El Barco Que Sí Flotaba", en: "The Ship That Did Float" }, powerName: { es: "Pausa", en: "Pause" },
-    blurb: { es: "Un crucero que se inclina y un agua que no deja de subir.", en: "A tilting liner and water that keeps rising." } },
+    blurb: { es: "Un crucero que se inclina y un agua que no deja de subir.", en: "A tilting liner and water that keeps rising." },
+    teaser: { es: "¿Escuchas eso? Agua… viene de otra película.", en: "Hear that? Water… it's coming from another film." } }, // said in the cartelera once the film before it is finished
   { id: "colmillo", pack: "colmillo", load: fromPack("colmillo"), poster: "posterColmillo", power: "iconForward", frames: 5,
     title: { es: "Parque Colmillo", en: "Fang Park" }, powerName: { es: "Adelantar", en: "Fast-forward" },
     blurb: { es: "Selva, cercas apagadas y algo enorme que te persigue.", en: "Jungle, dead fences and something huge on your heels." } },
