@@ -202,8 +202,8 @@
     },
     {
       "path": "game/levels.mjs",
-      "bytes": 7606,
-      "sha256": "cccf692f0fe4fa71c495d134d631a9ef30b08e84aeaa4a5cab61eec14a42cb06"
+      "bytes": 7982,
+      "sha256": "7cc0f9ce5d718f30f8077277085c2e6143f4ba440cecdba4418a0723d100b3ba"
     },
     {
       "path": "game/levels/martes/level.mjs",
@@ -237,8 +237,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 105617,
-      "sha256": "223d1bca08b62c6a7b8f380a0cf320251a97ac70c43b816b25611d5c75eb7d70"
+      "bytes": 105881,
+      "sha256": "8f2ecf99168cd63cd13fbae66aca490abd989ee37551a8a82c6bbd8f3d561148"
     },
     {
       "path": "game/maton-art.mjs",

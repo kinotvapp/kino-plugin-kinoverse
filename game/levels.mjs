@@ -42,6 +42,13 @@ export function levelStates(levels, packs, progress) {
   });
 }
 
+/** The pack that downloads by itself: the film right after the last one the player finished, if it is still to download. Others wait for the button. */
+export function nextPack(states) {
+  let last = -1; states.forEach((l, i) => { if (l.state === "saved") last = i; });
+  const next = states[last + 1];
+  return next?.pack && next.state === "download" ? next.pack : null;
+}
+
 const KEY = "salta.films";
 /** The player's records, this device: { [id]: { saved, introSeen, frames, reels, bestMs } }. */
 export async function loadProgress(storage) {

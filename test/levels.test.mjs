@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.kino ??= { device: { lang: "es" } };
-const { LEVELS, levelStates, loadProgress, saveProgress, introCard, recordLines } = await import("../game/levels.mjs");
+const { LEVELS, levelStates, nextPack, loadProgress, saveProgress, introCard, recordLines } = await import("../game/levels.mjs");
 
 test("each film's place: built in, coming soon, to download, downloading, ready, saved", () => {
   const packs = [{ id: "barco", state: "absent", bytes: 12000000 }, { id: "colmillo", state: "downloading", progress: 0.4 }];
@@ -45,4 +45,15 @@ test("record lines for the selector: grade, time, tapes, reels (total only when 
   const st = { m: {}, get: async (k) => st.m[k], set: async (k, v) => { st.m[k] = v; } };
   await saveProgress(st, "x", { saved: true, reelsTotal: 129 });
   assert.equal((await saveProgress(st, "x", { reels: 3 })).x.reelsTotal, 129);
+});
+
+test("nextPack: only the film right after the last one finished downloads by itself; the rest wait for the button", () => {
+  const dl = (id) => ({ id, state: "absent", bytes: 1000 });
+  const all = [dl("barco"), dl("colmillo"), dl("mansion")];
+  assert.equal(nextPack(levelStates(LEVELS, all, {})), null); // Tuesday not finished yet: nothing on its own
+  assert.equal(nextPack(levelStates(LEVELS, all, { martes: { saved: true } })), "barco");
+  assert.equal(nextPack(levelStates(LEVELS, [{ id: "barco", state: "ready" }, dl("colmillo")], { martes: { saved: true } })), null); // barco is there: colmillo waits
+  assert.equal(nextPack(levelStates(LEVELS, [{ id: "barco", state: "ready" }, dl("colmillo")], { martes: { saved: true }, barco: { saved: true } })), "colmillo");
+  assert.equal(nextPack(levelStates(LEVELS, [{ id: "barco", state: "downloading", progress: 0.3 }], { martes: { saved: true } })), null); // already on its way
+  assert.equal(nextPack(levelStates(LEVELS, [], { martes: { saved: true } })), null); // not released yet
 });

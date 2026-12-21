@@ -16,7 +16,7 @@ import { kinoPose } from "./kino-sprite.mjs";
 import { POSTERS } from "./posters-art.mjs";
 import { TRAPS_ART } from "./traps-art.mjs";
 import { DOOR_SIGN, DVD_COVER, POSTER_TEXT, SHELF_BAND, SHELF_SLOTS, TITLE_ART, TV_KNOBS, TV_SCREEN } from "./title-art.mjs";
-import { LEVELS, checkLevel, introCard, levelStates, loadProgress, recordLines, saveProgress, say } from "./levels.mjs";
+import { LEVELS, checkLevel, introCard, levelStates, loadProgress, nextPack, recordLines, saveProgress, say } from "./levels.mjs";
 import { FACTS, heardLines, loadCharlas, OWN, rememberHeard, speaker } from "./charlas.mjs";
 import { loadHomage } from "./homage.mjs";
 import { comments, loadCartelera, recommend } from "./cartelera.mjs";
@@ -638,10 +638,12 @@ const films = (() => {
   const GAP = 380, FW = 280, FH = 400, TOP = 168;
   const statics = [1, 2, 3, 4].map((seed) => ({ kind: "staticCover", w: 240, h: 360, seed }));
   let list = levelStates(LEVELS, [], {}), sel = 0, pos = 0, clock = 0, progress = {}, off = null, wall = null, teaser = null;
-  const packs = () => globalThis.kino?.packs;
+  const packs = () => globalThis.kino?.packs, asked = new Set();
   async function refresh() {
     progress = await loadProgress(kino.storage);
     list = levelStates(LEVELS, await (packs()?.list?.() ?? Promise.resolve([])).catch(() => []), progress);
+    const id = nextPack(list); // the next film comes down by itself, once per session (a failed one shows the button again)
+    if (id && !asked.has(id)) { asked.add(id); packs()?.download(id, { background: true }).catch(() => {}); }
   }
   function act(l) {
     if (l.state === "ready" || l.state === "saved") {
