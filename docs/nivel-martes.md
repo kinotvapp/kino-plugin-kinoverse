@@ -1,5 +1,7 @@
 # Nivel 1: «Regreso al Martes», diseño (versión 2)
 
+> Documento histórico: el juego actual se describe en `docs/guion-actual.md`.
+
 Sigue el guion (`docs/guion.md`, acto 2). La versión 1 se parecía demasiado a Mario (bloques flotantes, monedas, casillas). En esta, **el pueblo es el nivel**: se sube por los edificios mismos.
 
 ## Lo que pidió el dueño (2026-12-18)
@@ -25,7 +27,7 @@ Sigue el guion (`docs/guion.md`, acto 2). La versión 1 se parecía demasiado a 
 
 ## Coleccionables
 - **Latas de película** en vez de monedas.
-- **5 fotogramas:** siguen siendo la misión y le devuelven el color al pueblo.
+- **5 cintas:** siguen siendo la misión y le devuelven el color al pueblo.
 
 ## Guiños (insinuados; nada de nombres, imágenes, música ni frases de la original)
 - Un volante de «¡Salva la torre del reloj!».

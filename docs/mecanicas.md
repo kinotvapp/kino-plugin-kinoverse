@@ -1,5 +1,7 @@
 # Kinoverse: mecánicas y poderes
 
+> Documento histórico: el juego actual se describe en `docs/guion-actual.md`.
+
 Documento vivo: qué sabe hacer Kino, qué aprende en cada película y qué piezas tiene cada nivel. Se actualiza a medida que se diseña.
 
 ## La idea
@@ -18,7 +20,7 @@ Kino es un televisor. Cada película que salva le enseña un **poder de televiso
 - Rebotar en los toldos: cada color rebota distinto.
 - Subirse a lo que se mueve: canastas, letreros que se columpian, persianas, cuerdas de ropa, materas que caen y el camión.
 - Patinar enganchado a un vehículo.
-- Recoger latas de película y los 5 fotogramas de cada película.
+- Recoger latas de película y las 5 cintas de cada película.
 
 ## Poderes por película
 
@@ -32,20 +34,20 @@ Kino es un televisor. Cada película que salva le enseña un **poder de televiso
 
 ### Reglas para los poderes
 - **Se gana al final de su película**, en el momento culminante de la historia (en la 1, el rayo en las antenas).
-- **Abre caminos en las películas anteriores:** latas o fotogramas extra que solo se alcanzan con un poder posterior. Así vale la pena volver a jugarlas.
+- **Abre caminos en las películas anteriores:** latas o cintas extra que solo se alcanzan con un poder posterior. Así vale la pena volver a jugarlas.
 - **Cada película se diseña para su poder:** el poder que se gana se presenta en el nivel siguiente y ese nivel lo pone a prueba.
 
 ## Piezas por película
 
 ### 1. Regreso al Martes
 - **Duración:** unos 12 minutos la primera vez, en 5 tramos con puntos de control: la calle, los techos, la persecución, el jefe intermedio y la plaza con la torre.
-- **Ambiente:** pueblo de los cincuenta, de noche y con tormenta. Gris hasta recuperar los fotogramas. Luces de noche y humo.
+- **Ambiente:** pueblo de los cincuenta, de noche y con tormenta. Gris hasta recuperar las cintas. Luces de noche y humo.
 - **Se trepan:** toldos que rebotan, balcones, escaleras de incendio, techos, chimeneas, tanques y neones.
 - **Se mueven:** canasta del limpiavidrios, letrero colgante, persiana, cuerda de ropa, matera que cae y camión de reparto con patineta.
 - **Enemigos:** monstruos de estática.
 - **Jefe intermedio, el Matón de Estática:** embiste por el estacionamiento del diner. Se le pisa 3 veces (haciéndolo chocar contra el camión o cayéndole desde un toldo) y cada vez va más rápido.
 - **Jefa final, la Estática,** en la torre: (1) ondas de interferencia que se saltan, (2) borra las plataformas pisadas, (3) atraer 3 rayos con las antenas. El tercero enciende el Teleauto y da **Rebobinar**.
-- **Encargo:** las 3 cartas del cartero en los techos, que dan un fotograma.
+- **Encargo:** las 3 cartas del cartero en los techos, que dan una cinta.
 - **Personajes (homenajes de espíritu, no copias):** el Profe Chispas (inventor), Lalo (chico de patineta), el Teleauto (televisor gigante con ruedas), el vendedor, el cartero y la chica del volante.
 - **Guiños:** torre del reloj, volante de «¡Salva la torre del reloj!», señal «88», patineta tras el camión, foto que se borra (las vidas), cable del pararrayos hasta el Teleauto.
 - **Después:** interiores (diner con rocola, barbería, ferretería), escenas eliminadas que solo se alcanzan con poderes posteriores, y medallas (todas las latas, sin rebobinar, contra reloj, todos los secretos).

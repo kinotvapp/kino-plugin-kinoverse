@@ -1,5 +1,7 @@
 # Kinoverse: guion, primera versión
 
+> Documento histórico: el juego actual se describe en `docs/guion-actual.md`.
+
 **Idea en una frase:** Kino va al cine un día cualquiera y termina entrando a las películas para que no desaparezcan.
 
 **El nombre:** *Kinoverse* es Kino en un multiverso: cada película es un universo, con sus propias reglas, su gente y su forma de verse. La Estática los está borrando uno por uno.
@@ -83,7 +85,7 @@
 
 ## Acto 2: Primera película, «Regreso al Martes»
 
-**Ambiente:** un pueblo de los años cincuenta, de noche y con tormenta. Para los habitantes siempre es martes. Todo está casi gris; cada fotograma devuelve el color.
+**Ambiente:** un pueblo de los años cincuenta, de noche y con tormenta. Para los habitantes siempre es martes. Todo está casi gris; cada cinta devuelve el color.
 
 **Personajes nuevos** (homenajes de espíritu, nunca copias de la película original):
 - **El Profe Chispas:** inventor de pelo blanco despeinado, gafas de soldador y bata con quemaduras. Habla con exclamaciones inventadas («¡Por los tubos de vacío!»). Construyó el Teleauto para salir del martes.
@@ -111,7 +113,7 @@
 
 > **CARTERO:** Tres cartas, mismo destinatario, mismo martes. Si las encuentras, te doy algo que se me cayó del cielo.
 
-*Al devolverlas, el cartero da un fotograma.*
+*Al devolverlas, el cartero da una cinta.*
 
 > **CARTERO:** Llegó sin remitente. Parece un pedacito de película.
 
@@ -142,7 +144,7 @@
 > **ROLLO:** No va a haber martes que viene. Esa es la idea.
 
 ### Tramo 5. La plaza y la torre: la Estática (~3 min)
-*El Profe conecta un cable desde la torre hasta el Teleauto, en la plaza. Una pared de estática cierra el paso hasta tener los 5 fotogramas.*
+*El Profe conecta un cable desde la torre hasta el Teleauto, en la plaza. Una pared de estática cierra el paso hasta tener las 5 cintas.*
 
 > **LA ESTÁTICA:** Los finales se olvidan. Déjalo en gris.
 >

@@ -18,31 +18,34 @@ export default function level(engine) {
     chat: {
       intro: [[ROLLO, "Bienvenido a «Regreso al Martes». El héroe iba a volver a su época, pero la Estática borró el final.", "Welcome to «Back to Tuesday». The hero was about to go back to his time, but the Static erased the ending."],
         [KINO, "¿Y sin final qué pasa?", "And with no ending, what happens?"], [ROLLO, "Que el martes no se acaba nunca. Imagínate: ni viernes.", "Tuesday never ends. Imagine: no Friday, ever."],
-        [ROLLO, "Aquí se sube por los edificios: toldos, balcones, escaleras de incendio. Busca las 5 cintas y ve a la torre del reloj.", "Here you climb the buildings: awnings, balconies, fire escapes. Find the 5 tapes and head for the clock tower."]],
-      frame1: [[ROLLO, "¡Eso! Mira, volvió el color.", "That's it! Look, the colour is back."],
-        [ROLLO, "Lleva la cuenta arriba: hacen falta las 5 cintas para abrir el camino a la torre.", "Keep count up there: all 5 tapes are needed to open the way to the tower."]],
-      frame4: [[ROLLO, "Falta uno. Está arriba. Siempre está arriba.", "One to go. It's up there. It's always up there."]],
-      gateOpen: [[ROLLO, "¡Los cinco! La Estática ya no puede tapar el camino.", "All five! The Static can't block the way any more."],
-        [ROLLO, "La torre del reloj está al final de la calle. Hay que subir hasta el techo, donde brilla el pararrayos.", "The clock tower is at the end of the street. We must climb to the roof, where the lightning rod shines."]],
-      gate: [[STATIC, "Los finales se olvidan. Déjalo en gris.", "Endings are forgotten. Leave it grey."]],
+        [ROLLO, "Aquí se sube por los techos: toldos, balcones, escaleras. Busca las 5 cintas.", "Here you climb the rooftops: awnings, balconies, stairs. Find the 5 tapes."]],
+      frame1: [[ROLLO, "Eso. Mira, volvió el color. Cada cinta le devuelve color al pueblo.", "That's it. Look, the colour is back. Each tape gives the town its colour back."]],
+      frame3: [[KINO, "Esto empieza a ser un maratón.", "This is turning into a marathon."]],
+      frame4: [[ROLLO, "Solo falta una. ¡Sigue la flecha del borde!", "Only one left. Follow the arrow at the edge!"]],
+      gateOpen: [[ROLLO, "Los cinco. La Estática ya no puede tapar el camino.", "All five. The Static can't block the way any more."],
+        [ROLLO, "La torre del reloj está al final de la calle.", "The clock tower is at the end of the street."]],
+      gate: [[STATIC, "Los finales se olvidan. Déjalo todo en gris.", "Endings are forgotten. Leave it all grey."]],
       skate: [[KINO, "¡Una patineta! Agárrate fuerte, Rollo.", "A skateboard! Hold on tight, Rollo."],
         [ROLLO, "Kino… ¿escuchas ese zumbido? Viene de atrás.", "Kino… do you hear that buzzing? It's coming from behind.", () => { buzz = true; }],
-        [ROLLO, "¡Es la Estática! ¡Rueda y no pares!", "It's the Static! Roll and don't stop!"]],
-      bossDown: [[MATON, "Está bien… está bien… el martes tampoco era tan bonito.", "Fine… fine… Tuesday wasn't that pretty anyway."],
-        [ROLLO, "¡Se deshizo en puntitos! Sigamos, Kino: la plaza está cerca.", "He fell apart into dots! Let's go, Kino: the square is close."]],
-      climb: [[ROLLO, "¡La estática sube desde abajo! ¡Trepa rápido y no mires atrás!", "The static is rising from below! Climb fast and don't look back!"],
+        [ROLLO, "Es la Estática. ¡Rueda y no pares!", "It's the Static. Roll and don't stop!"]],
+      bossDown: [[MATON, "¡No… mi martes! ¡Shhh… se me va la señal!", "No… my Tuesday! Shhh… I'm losing signal!"],
+        [KINO, "Uno menos. ¿Hay intermedio?", "One down. Is there an intermission?"],
+        [ROLLO, "¡Se deshizo en puntitos! Vamos, Kino: la plaza está cerca.", "He fell apart into dots! Let's go, Kino: the square is close."]],
+      climb: [[ROLLO, "¡Plano cenital, Kino! La Estática sube desde abajo: no mires atrás.", "Overhead shot, Kino! The Static is rising from below: don't look back."],
         [ROLLO, "Si nos alcanza, volvemos al pie de la torre.", "If it catches us, we go back to the foot of the tower."]],
       gateShut: (S) => {
         const got = S.sim.frames, total = S.sim.framesTotal, need = total - got;
         return [[ROLLO, `Esta pared solo se abre con las ${total} cintas. Tienes ${got}: ${need === 1 ? "te falta 1" : `te faltan ${need}`}.`, `This wall only opens with all ${total} tapes. You have ${got}: ${need} to go.`],
           [ROLLO, "Brillan en dorado. Sigue la flecha del borde de la pantalla: te lleva al más cercano.", "They shine gold. Follow the arrow at the edge of the screen: it leads to the nearest one."]];
       },
-      tower: [[ROLLO, "¡El rayo necesita un pararrayos! ¡Algo alto, de metal, con puntas!", "The lightning needs a lightning rod! Something tall, metal, with spikes!"], [KINO, "Ay, no.", "Oh, no."],
-        [ROLLO, "¡Trepa la torre: los techos de abajo, las franjas de piedra, el alero! ¡Hasta la punta!", "Climb the tower: the low roofs, the stone bands, the eaves! All the way to the top!"]],
+      tower: [[ROLLO, "¡El rayo necesita un pararrayos! Algo alto, de metal, con puntas.", "The lightning needs a lightning rod! Something tall, metal, with spikes."], [KINO, "¿Algo alto, de metal, con puntas? Mis antenas… ¡Ay, no!", "Something tall, metal, with spikes? My antennas… Oh, no!"],
+        [ROLLO, "Trepa la torre: techos, franjas de piedra, el alero. ¡Hasta la punta!", "Climb the tower: the roofs, the stone bands, the eaves. All the way to the top!"]],
       end: [[VENDOR, "¿Miércoles? ¡MIÉRCOLES! ¡No preparé nada para el miércoles!", "Wednesday? WEDNESDAY! I didn't bake anything for Wednesday!"],
-        [ROLLO, "Kino, ese rayo te dejó algo. Mira tu control.", "Kino, that bolt left you something. Look at your remote."]],
-      power: [[ROLLO, "Rebobinar: retrocedes 3 segundos. Y si caes o te golpean, rebobina solo mientras tengas carga. Cada 10 latas, una carga más. Ojo: solo funciona en la primera parte, antes de la patineta.", "Rewind: you go back 3 seconds. And if you fall or get hit, it rewinds by itself while you have charge. Every 10 reels, one more charge. Careful: it only works in the first part, before the skateboard."],
-        [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
+        [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."]],
+      power: [[ROLLO, "Kino, el rayo recargó tu control. Ahora rebobinar es tuyo para siempre.", "Kino, the bolt recharged your remote. Now rewinding is yours for good."],
+        [ROLLO, "Rebobinar: retrocedes 3 segundos. Si caes o te golpean, rebobina solo mientras tengas carga.", "Rewind: you go back 3 seconds. If you fall or get hit, it rewinds by itself while you have charge."],
+        [ROLLO, "Cada 10 latas, una carga más. Ojo: no funciona después de la patineta.", "Every 10 reels, one more charge. Careful: it doesn't work after the skateboard."],
+        [KINO, "Electrizante.", "Electrifying."]],
       meet: [[STATIC, "Subiste hasta aquí… por un final que nadie recuerda.", "You climbed all this way… for an ending no one remembers."],
         [KINO, "Yo sí lo recuerdo. Y lo voy a encender.", "I remember it. And I'm going to light it up."],
         [STATIC, "Cuando caiga el rayo, me lo trago también. Shhh.", "When the lightning falls, I'll swallow it too. Shhh."],
@@ -52,22 +55,29 @@ export default function level(engine) {
     say: {
       checkpoint: { es: "¡Corte! Si te pasa algo, volvemos aquí.", en: "Cut! If anything happens, we come back here." },
       skateAgain: { es: "¡Otra vez a la patineta! ¡Rápido!", en: "Back on the board! Quick!" },
-      climbAgain: { es: "¡Otra vez! ¡Arriba, arriba!", en: "Again! Up, up!" },
-      climbFail: { es: "¡Nos alcanzó! De vuelta abajo…", en: "It caught us! Back down…" },
-      tradeHint: { es: "Aquí no rebobino. Toca +1: cada carga vale una vida.", en: "No rewinding here. Tap +1: each charge is a life." },
-      lastLife: { es: "¡Última vida! Toca +1: una carga, una vida.", en: "Last life! Tap +1: a charge for a life." },
-      chaseStart: { es: "¡La estática nos persigue! ¡Corre y no pares!", en: "The static is after us! Run and don't stop!" },
-      chaseSurge: { es: "¡Se acelera! ¡Corre!", en: "It's speeding up! Run!" },
-      stumble: { es: "¡Cuidado, Kino! Si tropiezas, la estática te alcanza.", en: "Careful, Kino! Trip and the static catches you." },
-      chaseEnd: { es: "¡La dejamos atrás! Uf.", en: "We left it behind! Phew." },
-      saved: { es: "¡Uf! Te rebobiné justo a tiempo.", en: "Phew! I rewound you just in time." },
-      fell: { es: "¡Cuidado con las caídas: una pantalla no rebota!", en: "Mind the falls: a screen doesn't bounce!" },
-      charge: (e) => ({ es: `¡Una carga más para rebobinar! (${e.charges})`, en: `One more rewind charge! (${e.charges})` }),
-      gateNag: (need) => ({ es: need === 1 ? "Falta 1 cinta. ¡Sigue la flecha!" : `Faltan ${need} cintas. ¡Sigue la flecha!`, en: `${need} tape${need === 1 ? "" : "s"} to go. Follow the arrow!` }),
+      climbAgain: { es: "Otra vez. ¡Arriba, arriba!", en: "Again. Up, up!" },
+      climbFail: { es: "Nos alcanzó. De vuelta abajo…", en: "It caught us. Back down…" },
+      tradeHint: { es: "Aquí no rebobino. Cambia una carga por una vida: botón +1.", en: "No rewinding here. Trade a charge for a life: the +1 button." },
+      lastLife: { es: "¡Última vida! Canjea una carga por una vida: botón +1.", en: "Last life! Trade a charge for a life: the +1 button." },
+      chaseStart: { es: "¡La Estática nos persigue! Corre y no pares.", en: "The Static is after us! Run and don't stop." },
+      chaseSurge: { es: "¡Se acelera! Corre.", en: "It's speeding up! Run." },
+      stumble: { es: "Cuidado, Kino. Si tropiezas, la Estática te alcanza.", en: "Careful, Kino. Trip and the Static catches you." },
+      chaseEnd: { es: "La dejamos atrás. Uf.", en: "We left her behind. Phew." },
+      saved: { es: "¡Uf! Rebobinado justo a tiempo.", en: "Phew! Rewound just in time." },
+      fell: { es: "Cuidado con las caídas: una pantalla no rebota.", en: "Mind the falls: a screen doesn't bounce." },
+      reels: { es: "Esas latas de película te dan cargas para rebobinar.", en: "Those film reels give you rewind charges." },
+      charge: (e) => ({ es: `Una carga más para rebobinar (${e.charges}).`, en: `One more rewind charge (${e.charges}).` }),
+      gateNag: { es: "¡La flecha, Kino!", en: "The arrow, Kino!" },
       bossAgain: { es: "¿Otra vez tú? Ven, ven.", en: "You again? Come on, then." },
+      bossStun: { es: "¡Está mareado! ¡Sáltale en la cabeza!", en: "He's dizzy! Jump on his head!" },
       bossHit2: { es: "¡Eso no me dolió!", en: "That didn't hurt!" },
       bossHit1: { es: "¡Ahora sí me enojaste!", en: "Now you've made me mad!" },
       finalStun: { es: "¡Mareada! ¡Salta encima!", en: "She's dizzy! Jump on her!" },
+      finalHit: { es: "Bzzt… ¡Eso zumbó!", en: "Bzzt… that stung!" },
+      finalDown: { es: "Silencio… por fin… silencio…", en: "Silence… at last… silence…" },
+      newsboy: { es: "¡Extra, extra! ¡Piden el código de Kino!", en: "Extra, extra! They want Kino's code!" }, // an easter egg: the newsboy shouts, Kino and Rollo answer
+      newsKino: { es: "Kino es mío. Los plugins sí son libres.", en: "Kino is mine. The plugins are free." },
+      newsRollo: { es: "Y no, no tiene virus. Solo estática.", en: "And no, it has no virus. Just static." },
     },
   };
   const say = lines.say;
@@ -75,16 +85,17 @@ export default function level(engine) {
   // The Matón: a short talk before the fight, where the player picks Kino's answer; on a retry, just a taunt.
   const bossTalk = (S) => {
     const { sim, said, box } = S;
-    if (said.has("boss")) { S.pass(t(say.bossAgain), sim.boss.x + sim.boss.w / 2, sim.boss.y - 20, 2500); sim.bossStart(); return; }
+    if (said.has("boss")) { S.pass(S.voices.maton?.() || t(say.bossAgain), sim.boss.x + sim.boss.w / 2, sim.boss.y - 20, 2500); sim.bossStart(); return; }
     said.add("boss");
     S.queue(async () => {
-      await box.say(MATON, S.voices.maton?.() || t({ es: "¿Y tú qué eres? ¿Un televisor con patas? Este estacionamiento es mío.", en: "And what are you? A TV with legs? This parking lot is mine." }));
+      await box.say(MATON, t({ es: "¿Y tú qué eres? ¿Un televisor con patas? Este estacionamiento es mío.", en: "And what are you? A TV with legs? This parking lot is mine." }));
       const i = await box.choose(KINO, "…", [t({ es: "Vengo por el martes.", en: "I came for Tuesday." }), t({ es: "Solo voy de paso…", en: "Just passing through…" }), t({ es: "¿Y tú qué eres, una nube de mal genio?", en: "And what are you, a grumpy cloud?" })]);
       const reply = [["¿El martes? El martes se queda gris. Como todo.", "Tuesday? Tuesday stays grey. Like everything."],
-        ["Nadie pasa. Aquí todo se repite… y tú te vas a repetir en el suelo.", "Nobody passes. Here everything repeats… and you'll repeat on the floor."],
+        ["Nadie pasa. Aquí todo se repite… y tú también, pero en el suelo.", "Nobody passes. Here everything repeats… and so do you, but on the floor."],
         ["¡¿Nube?! ¡Te voy a dejar sin señal!", "Cloud?! I'm going to knock your signal out!"]][i] ?? ["…", "…"];
       await box.say(MATON, t({ es: reply[0], en: reply[1] }));
-      await box.say(ROLLO, t({ es: "Cuando embiste no sabe frenar: haz que choque contra la pared y salta encima cuando quede mareado.", en: "When he charges he can't stop: make him hit the wall and jump on him while he's dizzy." }));
+      await box.say(ROLLO, t({ es: "Cuando embiste no sabe frenar. Salta por encima y deja que choque contra la pared.", en: "When he charges he can't stop. Jump over him and let him hit the wall." }));
+      await box.say(ROLLO, t({ es: "Cuando quede sentado y mareado, ¡sáltale en la cabeza! Tres veces.", en: "When he's sitting there dizzy, jump on his head! Three times." }));
       sim.bossStart();
     });
   };
@@ -151,16 +162,17 @@ export default function level(engine) {
 
     onEvent(S, e) {
       const { sim, fx } = S;
-      if (e.type === "frame") { healTarget = Math.max(healTarget, e.x + 700); if (e.count === 1) S.tell("frame1"); if (e.count === 4) S.tell("frame4"); } // each frame heals the town up to where it was found
+      if (e.type === "frame") { healTarget = Math.max(healTarget, e.x + 700); if (e.count === 1) S.tell("frame1"); if (e.count === 3) S.tell("frame3"); if (e.count === 4) S.tell("frame4"); }
+      else if (e.type === "coin" && !S.said.has("reels")) { S.said.add("reels"); S.say("reels", 4000); } // Rollo presents the reels the first time one is picked // each frame heals the town up to where it was found
       else if (e.type === "bossArena") bossTalk(S);
-      else if (e.type === "bossStun") { sound.play("break"); S.flash = 120; fx.burst(e.x, e.y, { count: 18, speed: [150, 450], life: [300, 700], size: [8, 14], colors: ["#b9b4c4", "#ffffff"], gravity: 400 }); }
+      else if (e.type === "bossStun") { sound.play("break"); S.flash = 120; S.pass(t(say.bossStun), S.rollo.x + 45, S.rollo.y, 1800); fx.burst(e.x, e.y, { count: 18, speed: [150, 450], life: [300, 700], size: [8, 14], colors: ["#b9b4c4", "#ffffff"], gravity: 400 }); }
       else if (e.type === "bossHit") { sound.play("stomp"); const b = sim.boss; S.pass(e.hp === 2 ? t(say.bossHit2) : e.hp === 1 ? t(say.bossHit1) : "", b.x + b.w / 2, b.y - 20, 2500); }
       else if (e.type === "bossDefeated") { sound.play("win"); fx.burst(sim.boss.x + sim.boss.w / 2, sim.boss.y + 80, { count: 40, speed: [150, 600], life: [500, 1200], size: [10, 20], colors: ["#b9b4c4", "#6d6878", "#ffffff", "#4f8a94"], gravity: 200 }); S.tell("bossDown"); }
       else if (e.type === "finalArena") meetTalk(S); // she faces him on the rooftop; after the talk her attacks begin (sim.finalGo)
       else if (e.type === "finalWave") sound.play("bump");
       else if (e.type === "finalStun") { sound.play("break"); S.flash = 100; S.pass(t(say.finalStun), S.rollo.x + 45, S.rollo.y, 1600); }
-      else if (e.type === "finalHit") { sound.play("stomp"); S.flash = 160; fx.burst(e.x, e.y, { count: 24, speed: [150, 500], life: [400, 900], size: [8, 16], colors: ["#bfefff", "#8fe6ff", "#ffffff"], gravity: 200 }); }
-      else if (e.type === "finalDefeated") { sound.play("win"); S.flash = 260; fx.burst(e.x, e.y, { count: 46, speed: [180, 680], life: [500, 1300], size: [10, 22], colors: ["#bfefff", "#6d6878", "#ffffff", "#4f8a94"], gravity: 150 }); S.finish(); }
+      else if (e.type === "finalHit") { sound.play("stomp"); if (e.hp > 0) S.pass(t(say.finalHit), e.x, e.y - 20, 1800); S.flash = 160; fx.burst(e.x, e.y, { count: 24, speed: [150, 500], life: [400, 900], size: [8, 16], colors: ["#bfefff", "#8fe6ff", "#ffffff"], gravity: 200 }); }
+      else if (e.type === "finalDefeated") { sound.play("win"); S.pass(t(say.finalDown), e.x, e.y - 20, 2500); S.flash = 260; fx.burst(e.x, e.y, { count: 46, speed: [180, 680], life: [500, 1300], size: [10, 22], colors: ["#bfefff", "#6d6878", "#ffffff", "#4f8a94"], gravity: 150 }); S.finish(); }
     },
 
     /** She is down: the bolt hits his antennas, the Static goes and the clock moves on to Wednesday. Resolves when it is over. */
@@ -222,6 +234,11 @@ export default function level(engine) {
           const f = matonFrame(matonPose(B.state, clock - matonSeen.at)), k = 1 / view.art, shake = B.state === "windup" ? Math.sin(clock / 30) * 6 : 0;
           ctx.save(); ctx.translate(snap(B.x + B.w / 2 + shake), 0); if (B.dir < 0) ctx.scale(-1, 1); if (B.state === "gone") ctx.globalAlpha = Math.min(1, Math.max(0, (1800 - (clock - B.goneAt)) / 900));
           ctx.drawImage(f, -f.width / 2 * k, snap(B.y + B.h) - (MATON_CELL.feet + 1) * k, f.width * k, f.height * k); ctx.restore();
+          if (B.state === "stunned") { // a bobbing arrow over his head: this is when to jump on him
+            const ax = snap(B.x + B.w / 2), ay = snap(B.y - 70 - Math.abs(Math.sin(clock / 160)) * 30);
+            ctx.fillStyle = "#ffd54a"; ctx.strokeStyle = "#3a2600"; ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.moveTo(ax - 34, ay - 40); ctx.lineTo(ax + 34, ay - 40); ctx.lineTo(ax, ay); ctx.closePath(); ctx.stroke(); ctx.fill();
+          }
         }
         const C = sim.climb;
         if (C?.active) for (let x = Math.floor(cx / 600) * 600; x < cx + W; x += 600) blit(thing["staticFlood" + ((Math.floor(clock / 70) + x / 600) % 3)], x, C.y - 40); // the static flooding up the tower

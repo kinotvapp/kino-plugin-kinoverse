@@ -52,8 +52,8 @@
     },
     {
       "path": "game/charlas.mjs",
-      "bytes": 7767,
-      "sha256": "fb11f4797932ba457ad99a33019a85ae09e3a54e9dd20a9190f5c0b179cf5c29"
+      "bytes": 8650,
+      "sha256": "f2e165842449d862a996fb94107aed76fc1d0c0c519eb0ecd10dedae904f5a81"
     },
     {
       "path": "game/cine-art.mjs",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/levels/martes/level.mjs",
-      "bytes": 27307,
-      "sha256": "46c9074f97441dac4e36505c1df5fa3dabfa34b3355d2bea6d353ddbf3b1db18"
+      "bytes": 28954,
+      "sha256": "7dc8e89c2ad2784f3a40737bd9a82f05510e55bf9067976ba3903d5ce9c91096"
     },
     {
       "path": "game/levels/martes/level1.tmj",
@@ -237,8 +237,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 103425,
-      "sha256": "a58635f011e2117614cc7390e68de28eaa1600d3fa2fee81e962f8b04a46af7a"
+      "bytes": 104398,
+      "sha256": "3aabbf21692e6fc5084a8afb1652a893559d043af24862415a0690c97eef0b05"
     },
     {
       "path": "game/maton-art.mjs",

@@ -17,7 +17,7 @@ import { POSTERS } from "./posters-art.mjs";
 import { TRAPS_ART } from "./traps-art.mjs";
 import { DOOR_SIGN, DVD_COVER, POSTER_TEXT, SHELF_BAND, SHELF_SLOTS, TITLE_ART, TV_KNOBS, TV_SCREEN } from "./title-art.mjs";
 import { LEVELS, checkLevel, introCard, levelStates, loadProgress, recordLines, saveProgress, say } from "./levels.mjs";
-import { heardLines, loadCharlas, OWN, rememberHeard, speaker } from "./charlas.mjs";
+import { FACTS, heardLines, loadCharlas, OWN, rememberHeard, speaker } from "./charlas.mjs";
 import { loadHomage } from "./homage.mjs";
 import { comments, loadCartelera, recommend } from "./cartelera.mjs";
 import { smoke } from "./smoke.mjs";
@@ -312,12 +312,14 @@ const lookOf = (P, n) => LOOK_ARTS[P][n % LOOK_ARTS[P].length];
 let PED_PATCHES = []; // where the townsfolk may walk: street ground between the holes (set when the play scene enters a map)
 const patchesOf = (m) => pedPatches(groundRuns((x) => m.world.at(x, 680).some((o) => o.solid && o.group === "solid"), 0, m.width), 0, m.width);
 /** The townsfolk of the street behind Kino, each stuck in the same walk; tint(x) is the canvas filter for the one at x (a level may grey them). */
+let newsboyX = null; // where the newsboy (PED2, the boy with the cap) is on the street this frame, if on screen
 function drawPeds(cx, cy, W, clock, tint) {
+  newsboyX = null;
   const py = 674 - cy;
   for (const s of PED_PATCHES) if (s.b > cx - 150 && s.a < cx + W + 150) {
     const qi = s.k % PEDS.length, q = PEDS[qi], px = lookOf("PED" + q.v, qi), pw = px.cell.w / view.art;
     const { x: wx, dir } = pedX(s, (q.ph + s.k * 0.618) % 1, clock, pw), sx = wx - cx;
-    ctx.filter = tint(wx);
+    ctx.filter = tint(wx); if (q.v === 2) newsboyX = wx + pw / 2;
     drawNpc(px, pedPose(clock + q.ph * 1000), sx + pw / 2, py, dir < 0);
   }
   ctx.filter = "none";
@@ -524,15 +526,15 @@ const gameOver = (() => {
   }, { style: CHOICE });
   trade.add(swap);
   trade.add(button(t({ es: "Continuar", en: "Continue" }), back, { style: CHOICE }));
-  let m = plain;
+  let m = plain, hinted = false, hint = false; // the hint under the title: only the first time the trade is offered
   return {
     enter(d) {
-      sim = d; m = sim?.rewind.charges > 0 ? trade : plain;
-      swap.text = t({ es: `Canjear una carga y seguir (te quedan ${sim?.rewind.charges})`, en: `Trade a charge and go on (${sim?.rewind.charges} left)` });
+      sim = d; m = sim?.rewind.charges > 0 ? trade : plain; hint = m === trade && !hinted; if (hint) hinted = true;
+      swap.text = t({ es: `Canjear una carga por una vida (te quedan ${sim?.rewind.charges})`, en: `Trade a charge for a life (${sim?.rewind.charges} left)` });
       trade.focus(swap); // the trade is the default choice
     },
     update: (dt) => m.update(dt),
-    draw() { drawBackdrop(); ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(0, 0, view.viewW, H); drawText(t({ es: "Fin del juego", en: "Game over" }), view.viewW / 2, 250, 100, "center"); m.draw(ctx, view.viewW, H); },
+    draw() { drawBackdrop(); ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(0, 0, view.viewW, H); drawText(t({ es: "Fin del juego", en: "Game over" }), view.viewW / 2, 250, 100, "center"); if (hint) drawText(t({ es: "¡Aún tienes cargas! Cámbialas por vidas y sigue.", en: "You still have charges! Trade them for lives and go on." }), view.viewW / 2, 330, 40, "center", "#ffc53d"); m.draw(ctx, view.viewW, H); },
     input: (e) => m.handle(e),
   };
 })();
@@ -801,7 +803,7 @@ const cine = (() => {
   const CX = 2600, END = CX + 1360; // the facade starts at CX; he can walk up to its doors
   const facade = { kind: "cinemaKino", w: 1500, h: 620 }, facadeDark = { ...facade, lit: false };
     const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: CHOICE });
-  const CLAUDIA = "ClaudIA", KINO = "Kino", ROLLO = "Rollo", STATIC = t({ es: "¿La Estática?", en: "The Static?" });
+  const CLAUDIA = "ClaudIA", KINO = "Kino", ROLLO = "Rollo", STATIC = t({ es: "La Estática", en: "The Static" });
   let sim, floor, street, traffic, car, films, lines, posters, seen, stage, active, said, rollo, darkT, missing, clock, detail = -1;
   const plugins = () => globalThis.kino?.plugins;
 
@@ -855,7 +857,7 @@ const cine = (() => {
     await say(ROLLO, "Solo alguien con pantalla puede entrar a uno. Y solo alguien con antenas puede volver.", "Only someone with a screen can enter one. And only someone with antennas can come back.");
     await say(KINO, "¿Y si me da miedo?", "What if I get scared?");
     await say(ROLLO, "Perfecto. Los valientes de verdad siempre tienen un poco.", "Perfect. The truly brave always are, a little.");
-    const i = await box.choose(KINO, "...", [t({ es: "¡Vamos!", en: "Let's go!" }), t({ es: "¿Y las palomitas?", en: "And the popcorn?" })]);
+    const i = await box.choose(KINO, "…", [t({ es: "¡Vamos!", en: "Let's go!" }), t({ es: "¿Y las palomitas?", en: "And the popcorn?" })]);
     if (i === 1) await say(ROLLO, "Si salvas el cine, te invito el balde grande.", "Save the cinema and the big bucket is on me.");
     await say(ROLLO, "Primera película: «Regreso al Martes». ¡Salta a la pantalla!", "First film: «Back to Tuesday». Jump into the screen!");
     stage = "gone";
@@ -963,7 +965,7 @@ const play = (() => {
   const REELS = [thing.reel, thing.reel1, thing.reel2, thing.reel3], gates = [1, 2, 3, 4].map((seed) => ({ kind: "gate", w: 96, h: 288, seed }));
   const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: CHOICE, onChar: (ch, i) => { if (i % 2 === 0) blip(pitchOf(box.speaker)); } });
   const ROLLO = "Rollo";
-  let card = null, gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, ending = false, wasGround, charlas, voices, bubbles, bubbleQ, idleT, nextWhisper, reading, prevRewind, homage = null;
+  let facts, card = null, gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, ending = false, wasGround, charlas, voices, bubbles, bubbleQ, idleT, nextWhisper, reading, prevRewind, homage = null;
   const CAM_LIFT = 170; // while the dialogue box is open, lift the scene so the speakers clear the box
   const fog = smoke({ max: 220 });
   const tell = (id) => { const c = lvl.lines.chat[id]; if (c && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en, cue] of (typeof c === "function" ? c(S) : c)) { cue?.(S); await box.say(who, t({ es, en })); } }); return talking; };
@@ -1035,7 +1037,7 @@ const play = (() => {
     else if (e.type === "chaseEnd") say("chaseEnd", 3000);
     else if (e.type === "hazardOn") sound.play(e.kind === "bolt" ? "hurt" : "bump");
     else if (e.type === "rewindStart" && e.auto && !said.has("saved")) { said.add("saved"); say("saved", 3500); }
-    else if (e.type === "hurt" && e.fall && !sim.rewind.enabled && !said.has("fell")) { said.add("fell"); say("fell", 3500); }
+    else if (e.type === "hurt" && e.fall && sim.rewind.charges < 1 && !said.has("fell")) { said.add("fell"); say("fell", 3500); }
     else if (e.type === "charge") say("charge", 2500, e);
     else if (e.type === "stomp") fx.burst(e.x, e.y, { count: 8, speed: [120, 320], life: [250, 450], size: [10, 18], colors: ["#fff", "#cfd8dc"], shape: "circle" });
     lvl.onEvent?.(S, e);
@@ -1105,7 +1107,7 @@ const play = (() => {
       bubbles = []; bubbleQ = []; idleT = 0; nextWhisper = 6000; reading = null; card = null; ending = false;
       rollo = { x: sim.player.x - 120, y: sim.player.y - 80 }; wasGround = true;
       lvl.enter?.(S);
-      const own = OWN();
+      const own = OWN(); facts = speaker(FACTS());
       charlas = own; voices = Object.fromEntries(Object.keys(own).map((k) => [k, speaker(own[k])]));
       tell("intro"); // Rollo speaks first: the town waits; meanwhile ClaudIA writes everyone's lines
       const heard = await heardLines(kino.storage);
@@ -1151,6 +1153,10 @@ const play = (() => {
       // Rollo fills a pause with a movie fact; the static monsters whisper now and then.
       idleT = p.grounded && Math.abs(p.vx) < 10 && !box.open && !reading && !card ? idleT + dt : 0;
       if (idleT > 7000) { idleT = -20000; pass(voices.rollo?.(), rollo.x + 45, rollo.y, 6000); }
+      if (newsboyX !== null && !said.has("newsboy") && !box.open && Math.abs(newsboyX - (p.x + p.w / 2)) < 450 && lvl.lines.say?.newsboy) { // easter egg: the newsboy shouts, Kino and Rollo answer
+        said.add("newsboy"); const sy = lvl.lines.say;
+        pass(t(sy.newsboy), newsboyX, 674 - 110, 3500); pass(t(sy.newsKino), p.x + p.w / 2, p.y, 3500); pass(t(sy.newsRollo), rollo.x + 45, rollo.y, 3500);
+      }
       if ((nextWhisper -= dt) <= 0) {
         nextWhisper = 9000 + Math.random() * 7000;
         const e = sim.enemies.find((e) => !e.dead && e.flat <= 0 && Math.abs(e.x - p.x) < 700 && Math.abs(e.x - p.x) > 150);
@@ -1300,7 +1306,7 @@ const play = (() => {
       if (e.type === "tap" && sim) {
         const P0 = sim.player, q = toLogical(e.x, e.y), near = posters.find((p) => Math.abs(p.o.x + 60 - (P0.x + P0.w / 2)) < 110 && P0.y + P0.h > p.o.y && P0.y < p.o.y + 260);
         if (near && q.y < H - 280) {
-          reading = near; near.fact = voices.rollo?.();
+          reading = near; near.fact = facts();
           if (near.pic && !near.big && homage?.shrink) homage.shrink(near.pic.big, 640, 540, "fit").then((b) => { near.big = b; }, () => {});
           return;
         }
