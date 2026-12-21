@@ -92,7 +92,7 @@ test("he can walk for minutes both ways on a floor that follows him", () => {
   }
 });
 
-const { MARTES, MARTES_LANES, paintStorm } = await import("../game/martes-art.mjs");
+const { MARTES, MARTES_LANES, paintStorm } = await import("../game/levels/martes/martes-art.mjs");
 
 test("the Tuesday town paints on whole pixels, and its lanes never overlap and fit the screen", () => {
   for (const art of [0.3125, 0.28, 0.35]) {

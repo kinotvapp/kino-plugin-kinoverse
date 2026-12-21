@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Generates game/assets/level1.tmj ("Regreso al Martes", design v2: the town is the level). Deterministic; fails loudly.
-// Building sizes and parts are the real ones: they come from MARTES via game/martes-parts.mjs.
+// Generates game/levels/martes/level1.tmj ("Regreso al Martes", design v2: the town is the level). Deterministic; fails loudly.
+// Building sizes and parts are the real ones: they come from MARTES via game/levels/martes/martes-parts.mjs.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { buildingOf, partsOf } from "../game/martes-parts.mjs";
+import { buildingOf, partsOf } from "../game/levels/martes/martes-parts.mjs";
 
 // The chase (act 2, tramo 3) needs a long street: everything from SPLIT on moves right by D, and the new stretch SPLIT..SPLIT+D is built below.
 const T = 96, FLOOR = 672, SPLIT = 10380, D = 524 * T, D2 = 25 * T, COLS = 165 + D / T + D2 / T, ROWS = 9, W = COLS * T, E = D + D2, TOWER_X = 14800 + E; // E: everything after the boss arena (x0 13500 + D .. x1 15300 + D) moves right by D2 as well
@@ -67,6 +67,7 @@ for (const [x, y] of [[6480, FLOOR - 150], [6610, FLOOR - 300], [6740, FLOOR - 4
 const SKATE_X = 10620, TRUCK_X = 10850, TO_X = TRUCK_X + 560 * 60; // a minute of ride (speed 560), ending on clear street before SPLIT + D at 560: he jumps the chase trenches, sparks and monsters on the board
 const truck = add("truck", TRUCK_X, FLOOR - 194, 270, 24, { toX: TO_X, speed: 560, trigger: 450 });
 add("skate", SKATE_X, FLOOR - 24, 90, 24, { truck: truck.id });
+add("rewindStop", SKATE_X, 0, 8, FLOOR, {}); // rewind only works before this line: the ride, chase, boss and tower have none
 
 // traps: street trenches (gaps in the ground layer: [first column, width in tiles]), electric puddles on the street, and lightning bolts over three tower balconies
 // 3552..3840 (between the house and the hardware store), 5664..5856 (hotel / cinema), then five along the chase street and 11232..11424 (+D, before the swing sign)
@@ -225,6 +226,7 @@ check(solid.some((q) => q.x < g0.x + g0.width && g0.x < q.x + q.w && q.y + q.h <
 for (const b of blds) if (b.name !== "gateHouse" && b.x + b.w > g0.x - 900 && b.x < g0.x + 900 && !b.name.startsWith("tower")) check(false, `${b.name} is too near the gate (a roof route would skip it)`);
 // the truck path and its skate trigger
 const tr = of("truck")[0], sk = of("skate")[0], cps0 = of("checkpoint");
+check(of("rewindStop").length === 1 && of("rewindStop")[0].x === sk.x, "one rewindStop, at the skate trigger");
 check(P(tr, "toX") - tr.x >= 1700 && P(sk, "truck") === tr.id && sk.x + sk.width < tr.x && sk.x > cps0[2].x + 64 && sk.x < CHASE_FROM + 300 && P(tr, "toX") < P(of("chaser")[0], "to"), "truck / skate: the skate starts the chase, right after checkpoint 3");
 
 // trenches: 2 or 3 tiles, away from the spawn, buildings and everything that stands on the street
@@ -319,6 +321,6 @@ const map = {
   nextlayerid: 3, nextobjectid: nid, orientation: "orthogonal", renderorder: "right-down", tiledversion: "1.10.2",
   tileheight: T, tilesets: [{ firstgid: 1, source: "tiles.tsj" }], tilewidth: T, type: "map", version: "1.10", width: COLS,
 };
-const out = fileURLToPath(new URL("../game/assets/level1.tmj", import.meta.url));
+const out = fileURLToPath(new URL("../game/levels/martes/level1.tmj", import.meta.url));
 writeFileSync(out, JSON.stringify(map, null, 1) + "\n");
 console.log(`level1.tmj: ${COLS} cols (${W} wide), ${blds.length} buildings, ${nReels} reels, ${en.length} enemies, ~${Math.round(pace)} s on foot`);

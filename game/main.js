@@ -8,7 +8,6 @@ import { groundRuns, pedPatches, pedX } from "./ped-walk.mjs";
 import * as NPCS from "./npcs-art.mjs";
 import { claudiaPose, enemyPose, estaticaPose, npcPose, pedPose, rolloPose, recolor, NPC_LOOKS } from "./npc-sprite.mjs";
 import { BOOTH, CINE, POSTER, SLOTS } from "./cine-art.mjs";
-import { MARTES, MARTES_LANES, paintStorm } from "./martes-art.mjs";
 import { CHARACTERS } from "./characters-art.mjs";
 import { MATON_CELL, MATON_CODES, MATON_FRAMES, MATON_PALETTE } from "./maton-art.mjs";
 import { decodeFrame, matonPose } from "./maton-sprite.mjs";
@@ -17,8 +16,7 @@ import { kinoPose } from "./kino-sprite.mjs";
 import { POSTERS } from "./posters-art.mjs";
 import { TRAPS_ART } from "./traps-art.mjs";
 import { DOOR_SIGN, DVD_COVER, POSTER_TEXT, SHELF_BAND, SHELF_SLOTS, TITLE_ART, TV_KNOBS, TV_SCREEN } from "./title-art.mjs";
-import { LEVELS, levelStates, loadProgress, saveProgress, say } from "./levels.mjs";
-import { buildingOf, partsOf } from "./martes-parts.mjs";
+import { LEVELS, checkLevel, levelStates, loadProgress, saveProgress, say } from "./levels.mjs";
 import { heardLines, loadCharlas, OWN, rememberHeard, speaker } from "./charlas.mjs";
 import { loadHomage } from "./homage.mjs";
 import { comments, loadCartelera, recommend } from "./cartelera.mjs";
@@ -27,6 +25,7 @@ import { postfx } from "./kit/postfx.mjs";
 import { SONGS, renderSong } from "./music.mjs";
 import { KINDS, paintSky } from "./street-art.mjs";
 import { createStreet, createTraffic, FLOOR, LANES, rng } from "./street.mjs";
+import { padDir } from "./pad.mjs";
 import { autoRun, createSim, encodeScore, decodeScore, TUNING } from "./sim.mjs";
 
 const H = 864; // logical height = the 9 tile rows; the width follows the screen ratio
@@ -67,7 +66,7 @@ const glow = postfx(canvas, { effects: ["lights", "bloom", "vignette"], layout: 
 if (glow.canvas) glow.canvas.style.imageRendering = "pixelated";
 
 // --- Painting: every thing is painted once, pixel by pixel, into a bitmap, and let go when a frame goes by without it ---
-const ART = { ...KINDS, ...MARTES, ...LEVEL_ART, ...CINE, ...CHARACTERS, ...POSTERS, ...TITLE_ART, ...TRAPS_ART };
+const ART = { ...KINDS, ...LEVEL_ART, ...CINE, ...CHARACTERS, ...POSTERS, ...TITLE_ART, ...TRAPS_ART };
 const easel = new OffscreenCanvas(1, 1), ec = easel.getContext("2d", { willReadFrequently: true });
 const paint = (w, h, draw) => { easel.width = w; easel.height = h; draw(ec); return easel.transferToImageBitmap(); }; // in pixels
 const painted = new Set();
@@ -121,7 +120,7 @@ const tileset = () => {
 };
 /** The powers he has earned (kino.storage, this device): { rewind: true } after film 1. */
 const powers = await kino.storage.get("salta.powers").then((v) => JSON.parse(v || "{}"), () => ({}));
-const map = await loadTiled("assets/level1.tmj", { world: world({ cell: 1024 }), loadImage: async () => tileset() });
+let map = null; // the map of the level being played (see loadLevel)
 const assets = await loadAssets({
   images: { mascot: "sprites/player-title.png" },
   sounds: Object.fromEntries(["jump", "coin", "stomp", "bump", "break", "hurt", "win", "over"].map((n) => [n, `audio/${n}.ogg`])),
@@ -135,12 +134,12 @@ const keys = input();
 // Music: composed in code (game/music.mjs), rendered once to PCM and looped straight in Web Audio like the effects. Not an
 // <audio> element: playing one makes the WebView take the audio focus from the game, Kino tells the page "loss" and the
 // music pauses for good. Rendered after the first frames so start-up is not held up; muted with the TV knob, paused with the app.
-const RATE = 22050, MUSIC_VOL = 0.3, songs = {}, ac = sound.ac;
+const RATE = 22050, MUSIC_VOL = 0.3, songs = {}, tuneData = { ...SONGS }, ac = sound.ac; // tuneData: name -> song; a level adds its own when it loads
 sound.onMute = () => { if (sound.master) sound.master.gain.value = sound.muted ? 0 : 1; };
 sound.onMute();
 const renderTune = (name) => {
-  if (songs[name] || !ac?.createBuffer) return;
-  const pcm = renderSong(SONGS[name], RATE), buf = ac.createBuffer(1, pcm.length, RATE);
+  if (songs[name] || !ac?.createBuffer || !tuneData[name]) return;
+  const pcm = renderSong(tuneData[name], RATE), buf = ac.createBuffer(1, pcm.length, RATE);
   buf.getChannelData(0).set(pcm); songs[name] = buf;
 };
 let tune = null; // { name, src, gain }
@@ -152,9 +151,9 @@ const playTune = (name, ms) => {
   gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(MUSIC_VOL, end);
   src.start(); tune = { name, src, gain };
 };
-const SCENE_TUNE = { play: "martes", pause: null, over: null, win: null }; // null: keep what is playing
+const SCENE_TUNE = { get play() { return active?.level.id ?? null; }, pause: null, over: null, win: null }; // null: keep what is playing
 let tunesReady = false;
-setTimeout(() => { try { renderTune("sala"); } catch { /* no music on this device */ } setTimeout(() => { try { renderTune("martes"); } catch { /* idem */ } tunesReady = true; }, 400); }, 600);
+setTimeout(() => { try { renderTune("sala"); } catch { /* no music on this device */ } setTimeout(() => { for (const name of Object.keys(tuneData)) try { renderTune(name); } catch { /* idem */ } tunesReady = true; }, 400); }, 600);
 // Kino's WebView lets audio start on its own, so the sofa's song plays from the first second. A browser that wants a gesture
 // keeps the context suspended until one: every touch or key resumes it.
 const wake = () => { ac?.resume?.(); setTimeout(followTune, 0); };
@@ -219,12 +218,15 @@ const P = pointers({ target: canvas, toLogical });
 const PAUSE = () => ({ x: view.viewW - pad("right") - 30, y: pad("top") + 20, r: 50 });
 const touchOn = () => !["keyboard", "gamepad", "remote"].includes(keys.source);
 P.onDown((q) => { if (q.type !== "mouse") keys.touched(q); });
+let padPrev = 0;
 const touchState = () => {
   const out = { left: false, right: false, jump: false, rewind: false }, b = BTN();
+  padPrev = padDir([...P.map.values()], b, padPrev, view.viewW); out.left = padPrev < 0; out.right = padPrev > 0;
   for (const q of P.map.values()) {
     if (!q.pressed) continue;
     let name = null, bestD = Infinity;
-    for (const [k, c] of Object.entries(b)) { const d = Math.hypot(q.x - c.x, q.y - c.y); if (d <= c.r * 1.3 && d < bestD) { bestD = d; name = k; } }
+    for (const [k, c] of Object.entries(b)) {
+      if (k === "left" || k === "right") continue; const d = Math.hypot(q.x - c.x, q.y - c.y); if (d <= c.r * 1.3 && d < bestD) { bestD = d; name = k; } }
     if (name) out[name] = true;
   }
   return out;
@@ -252,13 +254,14 @@ const drawTouch = (s) => {
   ctx.restore();
 };
 
-let prevJump = false, ts = {};
+let prevJump = false, ts = {}, runKick = false; // runKick: he just broke into a run (read by the play scene)
 const runs = autoRun();
 /** This frame's player input, from the touch buttons, the keyboard or a gamepad. */
 function read(dt) {
   ts = touchState();
   const h = (...k) => k.some((x) => keys.held(x)), jumpHeld = ts.jump || h("a", "up", "ok"), left = ts.left || h("left"), right = ts.right || h("right");
   const inp = { left, right, run: runs(right - left, dt), jumpHeld, jumpPressed: jumpHeld && !prevJump };
+  if (runs.started) runKick = true;
   prevJump = jumpHeld;
   return inp;
 }
@@ -278,7 +281,6 @@ function advance(sim, dt, art = SMALL, frozen = false) {
   return events;
 }
 /** One small canvas per pixel-art frame, built the first time it is drawn. */
-const matonSeen = { boss: null, state: "", at: 0 };
 function artFrame(art, name) {
   let c = art.cache.get(name);
   if (!c) {
@@ -296,7 +298,19 @@ const NPC = Object.fromEntries(["VENDOR", "MAILMAN", "FLYER", "CLAUDIA", "ROLLO"
 // Clothing variants: same cell/codes/frames, recoloured palette, own frame cache. Look 0 is the original art.
 const LOOK_ARTS = Object.fromEntries(Object.entries(NPC_LOOKS).map(([P, rules]) => [P, rules.map((r) => (r ? { ...NPC[P], palette: recolor(NPC[P].palette, r), cache: new Map() } : NPC[P]))]));
 const lookOf = (P, n) => LOOK_ARTS[P][n % LOOK_ARTS[P].length];
-const PED_PATCHES = pedPatches(groundRuns((x) => map.world.at(x, 680).some((o) => o.solid && o.group === "solid"), 0, map.width), 0, map.width); // where the townsfolk may walk: street ground between the holes
+let PED_PATCHES = []; // where the townsfolk may walk: street ground between the holes (set when the play scene enters a map)
+const patchesOf = (m) => pedPatches(groundRuns((x) => m.world.at(x, 680).some((o) => o.solid && o.group === "solid"), 0, m.width), 0, m.width);
+/** The townsfolk of the street behind Kino, each stuck in the same walk; tint(x) is the canvas filter for the one at x (a level may grey them). */
+function drawPeds(cx, cy, W, clock, tint) {
+  const py = 674 - cy;
+  for (const s of PED_PATCHES) if (s.b > cx - 150 && s.a < cx + W + 150) {
+    const qi = s.k % PEDS.length, q = PEDS[qi], px = lookOf("PED" + q.v, qi), pw = px.cell.w / view.art;
+    const { x: wx, dir } = pedX(s, (q.ph + s.k * 0.618) % 1, clock, pw), sx = wx - cx;
+    ctx.filter = tint(wx);
+    drawNpc(px, pedPose(clock + q.ph * 1000), sx + pw / 2, py, dir < 0);
+  }
+  ctx.filter = "none";
+}
 /** Rollo, centred on the middle of the 90 x 90 box that starts at (x, y). */
 function drawRollo(x, y, flip, talking, clock) {
   const k = 1 / view.art, c = NPC.ROLLO.cell;
@@ -515,8 +529,8 @@ const films = (() => {
   }
   function act(l) {
     if (l.state === "ready" || l.state === "saved") {
-      // Film 1 starts at the cinema the first time (the story), then straight in. Later films bring their own scenes.
-      if (l.id === "martes") manager.switch(progress.martes?.introSeen ? "play" : "cine", null, { type: "fade", duration: 300 });
+      // Film 1 starts at the cinema the first time (the story), then straight in. Every film runs in the same play scene, with its own level module.
+      loadLevel(l).then((lv) => { active = lv; manager.switch(l.id === "martes" && !progress.martes?.introSeen ? "cine" : "play", null, { type: "fade", duration: 300 }); }, () => {});
     } else if (l.state === "download") packs()?.download(l.pack, { background: true }).catch(() => {});
     else if (l.state === "downloading") packs()?.cancel(l.pack).catch(() => {});
   }
@@ -836,94 +850,41 @@ const cine = (() => {
   };
 })();
 
-// --- Act 2, level 1: «Regreso al Martes». The town is the level: he climbs its buildings (their parts come from the same art,
-// martes-parts.mjs), rides what moves, and the town is grey until he finds the 5 frames. The plot is scripted; ClaudIA seasons
-// the neighbours' lines (charlas.mjs), and the posters on the walls show the film it pays homage to (homage.mjs).
-const HOMAGE = { q: "Back to the Future", year: 1985, tmdb: 105 }; // what the level winks at: only to fetch its pictures and facts
-// Our own blurb for the parody, by archetype only (no name, line or image of the original): what the reading signs tell about the film.
-const MARTES_SYNOPSIS = {
-  es: "Un pueblo de los cincuenta quedó atrapado en un martes que no termina: el reloj de la torre se detuvo y el tiempo con él. Dicen que un aprendiz curioso y un viejo relojero intentan darle cuerda para que al fin llegue el miércoles. Pero la Estática se alimenta del final olvidado, y cada rayo de la tormenta es su última oportunidad.",
-  en: "A 1950s town got stuck in a Tuesday that never ends: the clock-tower froze, and time with it. They say a curious apprentice and an old clockmaker are trying to wind it back so Wednesday can finally come. But the Static feeds on the forgotten ending, and every bolt of the storm is their last chance.",
-};
+// --- Act 2: a film's level. The scene is generic: it runs the level module it is given (`active`, see loadLevel; the contract is in
+// docs/superpowers/specs/2026-12-20-ficha-de-nivel-design.md). Camera, HUD, Kino, reels, frames and gate, checkpoints, lives, enemies,
+// movers, townsfolk, the dialogue plumbing, death and the ending are here; the script, the town, the weather and the bosses are the level's.
+// The level's hooks get `S`, the scene's state (below).
 const play = (() => {
+  let lvl = null, built = null; // the level being played; the one the map-derived lists below were built for
   const objs = (type) => map.objects.filter((o) => o.type === type);
-  const buildings = objs("building").map((o) => ({ kind: o.properties.kind, ...buildingOf(o), x: o.x, y: o.y }));
-  // The street's trenches: the columns where the ground has a hole (road works), found once from the map.
-  const trenches = [];
-  for (let c = 0; c < map.cols; c++) if (!map.tileAt("ground", c, 7)) { const last = trenches.at(-1); if (last && last.c1 === c - 1) last.c1 = c; else trenches.push({ c0: c, c1: c }); }
-  const tower = buildings.find((b) => b.kind === "clocktower"), TOWER_X = tower.x, CLOCK = { x: tower.x + 300, y: tower.y + 370 }; // its clock face (LEVEL_ART.clocktower)
-  const NPC_ART = { vendor: "VENDOR", mailman: "MAILMAN", flyer: "FLYER" };
-  const decor = objs("decor").map((o) => ({ o, t: thing[o.properties.kind] || { kind: o.properties.kind, ...ART[o.properties.kind] } })).filter((d) => d.t?.w);
-  const posters = objs("poster").map((o) => ({ o, n: o.properties.n ?? 0, img: null, big: null, fake: { kind: "fakePoster", w: 120, h: 180, n: o.properties.n ?? 0, title: "?" } }));
+  let trenches, decor, posters; // from the map: the street's trenches (columns where the ground has a hole: road works), the scenery, the wall posters
   const REELS = [thing.reel, thing.reel1, thing.reel2, thing.reel3], gates = [1, 2, 3, 4].map((seed) => ({ kind: "gate", w: 96, h: 288, seed }));
-  const MOVER = { lift: ["basket", 0, 438], swing: ["hangsign", 0, 0], slide: ["rollawning", 0, 0], sag: ["clothesline", 0, 0], crumble: ["flowerbox", 0, 16], truck: ["truck50", 50, 36] };
   const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: CHOICE, onChar: (ch, i) => { if (i % 2 === 0) blip(pitchOf(box.speaker)); } });
-  const ROLLO = "Rollo", KINO = "Kino", MATON = t({ es: "El Matón", en: "The Bully" }), STATIC = t({ es: "La Estática", en: "The Static" }), VENDOR = t({ es: "Vendedor", en: "Baker" });
-  const LINES = {
-    intro: [[ROLLO, "Bienvenido a «Regreso al Martes». El héroe iba a volver a su época, pero la Estática borró el final.", "Welcome to «Back to Tuesday». The hero was about to go back to his time, but the Static erased the ending."],
-      [KINO, "¿Y sin final qué pasa?", "And with no ending, what happens?"], [ROLLO, "Que el martes no se acaba nunca. Imagínate: ni viernes.", "Tuesday never ends. Imagine: no Friday, ever."],
-      [ROLLO, "Aquí se sube por los edificios: toldos, balcones, escaleras de incendio. Busca los 5 fotogramas y ve a la torre del reloj.", "Here you climb the buildings: awnings, balconies, fire escapes. Find the 5 frames and head for the clock tower."]],
-    frame1: [[ROLLO, "¡Eso! Mira, volvió el color.", "That's it! Look, the colour is back."],
-      [ROLLO, "Lleva la cuenta arriba: hacen falta los 5 fotogramas para abrir el camino a la torre.", "Keep count up there: all 5 frames are needed to open the way to the tower."]],
-    frame4: [[ROLLO, "Falta uno. Está arriba. Siempre está arriba.", "One to go. It's up there. It's always up there."]],
-    gateOpen: [[ROLLO, "¡Los cinco! La Estática ya no puede tapar el camino.", "All five! The Static can't block the way any more."],
-      [ROLLO, "La torre del reloj está al final de la calle. Hay que subir hasta el techo, donde brilla el pararrayos.", "The clock tower is at the end of the street. We must climb to the roof, where the lightning rod shines."]],
-    gate: [[STATIC, "Los finales se olvidan. Déjalo en gris.", "Endings are forgotten. Leave it grey."]],
-    skate: [[KINO, "¡Una patineta! Agárrate fuerte, Rollo.", "A skateboard! Hold on tight, Rollo."],
-      [ROLLO, "Kino… ¿escuchas ese zumbido? Viene de atrás.", "Kino… do you hear that buzzing? It's coming from behind.", () => { buzz = true; }],
-      [ROLLO, "¡Es la Estática! ¡Rueda y no pares!", "It's the Static! Roll and don't stop!"]],
-    bossDown: [[MATON, "Está bien… está bien… el martes tampoco era tan bonito.", "Fine… fine… Tuesday wasn't that pretty anyway."],
-      [ROLLO, "¡Se deshizo en puntitos! Sigamos, Kino: la plaza está cerca.", "He fell apart into dots! Let's go, Kino: the square is close."]],
-    climb: [[ROLLO, "¡La estática sube desde abajo! ¡Trepa rápido y no mires atrás!", "The static is rising from below! Climb fast and don't look back!"],
-      [ROLLO, "Si nos alcanza, volvemos al pie de la torre.", "If it catches us, we go back to the foot of the tower."]],
-    gateShut: () => {
-      const got = sim.frames, need = sim.framesTotal - sim.frames;
-      return [[ROLLO, `Esta pared solo se abre con los ${sim.framesTotal} fotogramas. Tienes ${got}: ${need === 1 ? "te falta 1" : `te faltan ${need}`}.`, `This wall only opens with all ${sim.framesTotal} frames. You have ${got}: ${need} to go.`],
-        [ROLLO, "Brillan en dorado. Sigue la flecha del borde de la pantalla: te lleva al más cercano.", "They shine gold. Follow the arrow at the edge of the screen: it leads to the nearest one."]];
-    },
-    tower: [[ROLLO, "¡El rayo necesita un pararrayos! ¡Algo alto, de metal, con puntas!", "The lightning needs a lightning rod! Something tall, metal, with spikes!"], [KINO, "Ay, no.", "Oh, no."],
-      [ROLLO, "¡Trepa la torre: los techos de abajo, las franjas de piedra, el alero! ¡Hasta la punta!", "Climb the tower: the low roofs, the stone bands, the eaves! All the way to the top!"]],
-    end: [[VENDOR, "¿Miércoles? ¡MIÉRCOLES! ¡No preparé nada para el miércoles!", "Wednesday? WEDNESDAY! I didn't bake anything for Wednesday!"],
-      [ROLLO, "Kino, ese rayo te dejó algo. Mira tu control.", "Kino, that bolt left you something. Look at your remote."]],
-    power: [[ROLLO, "Rebobinar: retrocedes 3 segundos. Y si caes o te golpean, rebobina solo mientras tengas carga. Cada 10 latas, una carga más.", "Rewind: you go back 3 seconds. And if you fall or get hit, it rewinds by itself while you have charge. Every 10 reels, one more charge."],
-      [ROLLO, "Una película salvada. Quedan muchas.", "One film saved. Many to go."], [KINO, "Electrizante.", "Electrifying."]],
-    meet: [[STATIC, "Subiste hasta aquí… por un final que nadie recuerda.", "You climbed all this way… for an ending no one remembers."],
-      [KINO, "Yo sí lo recuerdo. Y lo voy a encender.", "I remember it. And I'm going to light it up."],
-      [STATIC, "Cuando caiga el rayo, me lo trago también. Shhh.", "When the lightning falls, I'll swallow it too. Shhh."],
-      [ROLLO, "No la escuches, Kino. El pararrayos. ¡Dale!", "Don't listen, Kino. The lightning rod. Go!"]],
-  };
-  let gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, nextBolt, boltX, finale, ending = false, hands, color, healX, healTarget, wasGround, charlas, voices, bubbles, bubbleQ, idleT, nextWhisper, reading, prevRewind, weather, buzz = false, homage = null;
+  const ROLLO = "Rollo";
+  let gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, ending = false, wasGround, charlas, voices, bubbles, bubbleQ, idleT, nextWhisper, reading, prevRewind, homage = null;
   const CAM_LIFT = 170; // while the dialogue box is open, lift the scene so the speakers clear the box
-  const fog = smoke({ max: 220 }), WIND = 70, VENTS = Array.from({ length: Math.floor(map.width / 2900) }, (_, i) => 1700 + i * 2900); // steam from the drains, all along the street
-  // The Matón: a short talk before the fight, where the player picks Kino's answer; on a retry, just a taunt.
-  const bossTalk = () => {
-    if (said.has("boss")) { pass(t({ es: "¿Otra vez tú? Ven, ven.", en: "You again? Come on, then." }), sim.boss.x + sim.boss.w / 2, sim.boss.y - 20, 2500); sim.bossStart(); return; }
-    said.add("boss");
-    talking = talking.then(async () => {
-      await box.say(MATON, voices.maton?.() || t({ es: "¿Y tú qué eres? ¿Un televisor con patas? Este estacionamiento es mío.", en: "And what are you? A TV with legs? This parking lot is mine." }));
-      const i = await box.choose(KINO, "…", [t({ es: "Vengo por el martes.", en: "I came for Tuesday." }), t({ es: "Solo voy de paso…", en: "Just passing through…" }), t({ es: "¿Y tú qué eres, una nube de mal genio?", en: "And what are you, a grumpy cloud?" })]);
-      const reply = [["¿El martes? El martes se queda gris. Como todo.", "Tuesday? Tuesday stays grey. Like everything."],
-        ["Nadie pasa. Aquí todo se repite… y tú te vas a repetir en el suelo.", "Nobody passes. Here everything repeats… and you'll repeat on the floor."],
-        ["¡¿Nube?! ¡Te voy a dejar sin señal!", "Cloud?! I'm going to knock your signal out!"]][i] ?? ["…", "…"];
-      await box.say(MATON, t({ es: reply[0], en: reply[1] }));
-      await box.say(ROLLO, t({ es: "Cuando embiste no sabe frenar: haz que choque contra la pared y salta encima cuando quede mareado.", en: "When he charges he can't stop: make him hit the wall and jump on him while he's dizzy." }));
-      sim.bossStart();
-    });
-  };
-  const tell = (id) => { if (LINES[id] && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en, cue] of (typeof LINES[id] === "function" ? LINES[id]() : LINES[id])) { cue?.(); await box.say(who, t({ es, en })); } }); return talking; };
+  const fog = smoke({ max: 220 });
+  const tell = (id) => { const c = lvl.lines.chat[id]; if (c && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en, cue] of (typeof c === "function" ? c(S) : c)) { cue?.(S); await box.say(who, t({ es, en })); } }); return talking; };
   const showBubble = (b) => { bubbles.push(b); blip(560); setTimeout(() => blip(620), 70); };
   /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time.
    *  Only one shows at a time; the rest wait their turn so two speakers never talk at once. */
   const pass = (text, x, y, ms = 4500) => { if (!text) return; if (bubbles.some((b) => b.text === text) || bubbleQ.some((b) => b.text === text)) return; const b = { text, x, y, t: ms, rollo: !!rollo && x === rollo.x + 45 && y === rollo.y }; if (bubbles.length) bubbleQ.push(b); else showBubble(b); rememberHeard(kino.storage, [text]); };
-  let storm = null;
-  const drawStorm = () => {
-    if (storm?.width !== canvas.width || storm.height !== canvas.height) storm = paint(canvas.width, canvas.height, (c) => paintStorm(c, canvas.width, canvas.height, view.art, rng(1955)));
-    ctx.drawImage(storm, 0, 0, storm.width / view.art, storm.height / view.art);
+  /** Rollo says one of the level's loose lines (lines.say[key], text or a function of `arg`). */
+  const say = (key, ms, arg) => { const s = lvl.lines.say?.[key]; if (s) pass(t(typeof s === "function" ? s(arg) : s), rollo.x + 45, rollo.y, ms); };
+  const finish = () => { if (!ending) { ending = true; theEnd().catch(() => {}); } };
+  // What the level's hooks get: the scene's state (read-only unless a setter is shown) and its plumbing.
+  const S = {
+    get sim() { return sim; }, get clock() { return clock; }, get said() { return said; }, get rollo() { return rollo; }, get voices() { return voices; },
+    get flash() { return flash; }, set flash(v) { flash = v; },
+    box, fx, fog, tell, pass, say, finish, map: null, cx: 0, cy: 0, W: 0,
+    hold: null, // set by the level while something plays on its own (a finale): the world waits and the touch buttons hide
+    hiss: 0, duck: 1, wind: 70, // the level's sound (the Static's hiss, how far the music steps back) and the steam's wind, read each frame
+    queue: (fn) => { talking = talking.then(fn); return talking; }, // a conversation after the ones already queued
+    vis: (o, m = 100) => o.x + (o.w ?? o.width ?? 0) > S.cx - m && o.x < S.cx + S.W + m,
   };
-  const town = createStreet(1955, MARTES_LANES, MARTES);
   async function pictures() { // the wall posters: the homaged film's pictures, at the size they are shown
     if (homage) return;
-    homage = await loadHomage({ plugins: kino.plugins, script: kino.script }, HOMAGE, { thumbW: 96, bigW: 320, lang: (kino.device.lang || "es").slice(0, 2) }) || { pictures: [] };
+    homage = await loadHomage({ plugins: kino.plugins, script: kino.script }, lvl.homage, { thumbW: 96, bigW: 320, lang: (kino.device.lang || "es").slice(0, 2) }) || { pictures: [] };
     // A picture never stretched: "cover" crops it to fill w x h (the wall frames); "fit" keeps all of it inside w x h, at its own
     // shape (the reading sign), and says the size it took.
     const shrink = async (url, w, h, mode = "cover") => {
@@ -945,49 +906,35 @@ const play = (() => {
     if (SFX[e.type]) sound.play(SFX[e.type]); // events with their own sound below (checkpoint, chase, hazards) play it there
     if (e.type === "coin") pops.push({ x: e.x, y: e.y, t: 0 });
     else if (e.type === "life") { sound.play("coin"); pops.push({ x: e.x, y: e.y, t: 0 }); fx.burst(e.x, e.y, { count: 14, speed: [100, 300], life: [300, 700], size: [8, 14], colors: ["#ffffff", "#ffc53d", "#9fd3c7"], gravity: 200 }); }
-    else if (e.type === "frame") { fx.burst(e.x, e.y, { count: 16, speed: [120, 420], life: [400, 800], size: [10, 18], colors: ["#ffd23f", "#ffffff", "#ef4444"], gravity: 300 }); healTarget = Math.max(healTarget, e.x + 700); if (e.count === 1) tell("frame1"); if (e.count === 4) tell("frame4"); } // each frame heals the town up to where it was found
+    else if (e.type === "frame") fx.burst(e.x, e.y, { count: 16, speed: [120, 420], life: [400, 800], size: [10, 18], colors: ["#ffd23f", "#ffffff", "#ef4444"], gravity: 300 });
     else if (e.type === "gateOpen") tell("gateOpen");
     else if (e.type === "talk") { tell(e.line); if (e.line === "gate" && sim.frames < sim.framesTotal) tell("gateShut"); }
     else if (e.type === "npc") { const n = sim.npcs.find((x) => x.line === e.line); pass(voices[e.line]?.(), n.x + n.w / 2, n.y); }
     else if (e.type === "bounce") for (let i = 0; i < 5; i++) fog.puff(e.x + (i - 2) * 22, e.y, { vx: (i - 2) * 60, vy: -40, size: 9, grow: 20, life: 450, color: "#d8c8b0" });
     else if (e.type === "crumble") fx.burst(e.x ?? sim.player.x, e.y ?? sim.player.y + 88, { count: 10, speed: [80, 260], life: [300, 600], size: [8, 14], gravity: 1800, colors: ["#b8653a", "#2f8f5b", "#ef4444"], fade: false });
-    else if (e.type === "checkpoint") { sound.play("coin"); fx.burst(e.x, e.y, { count: 14, speed: [100, 300], life: [300, 700], size: [8, 14], colors: ["#ffffff", "#ffc53d"], gravity: 200 }); pass(t({ es: "¡Corte! Si te pasa algo, volvemos aquí.", en: "Cut! If anything happens, we come back here." }), rollo.x + 45, rollo.y, 2500); }
+    else if (e.type === "checkpoint") { sound.play("coin"); fx.burst(e.x, e.y, { count: 14, speed: [100, 300], life: [300, 700], size: [8, 14], colors: ["#ffffff", "#ffc53d"], gravity: 200 }); say("checkpoint", 2500); }
     else if (e.type === "skateOn" && sim.chase && !sim.chase.done) { // the chase is armed by the skate: the line plays (the world waits), then the wall comes
-      if (!said.has("skate")) tell("skate"); else pass(t({ es: "¡Otra vez a la patineta! ¡Rápido!", en: "Back on the board! Quick!" }), rollo.x + 45, rollo.y, 2500);
+      if (!said.has("skate")) tell("skate"); else say("skateAgain", 2500);
     }
-    else if (e.type === "bossArena") bossTalk();
-    else if (e.type === "bossStun") { sound.play("break"); flash = 120; fx.burst(e.x, e.y, { count: 18, speed: [150, 450], life: [300, 700], size: [8, 14], colors: ["#b9b4c4", "#ffffff"], gravity: 400 }); }
-    else if (e.type === "bossHit") { sound.play("stomp"); const b = sim.boss; pass(e.hp === 2 ? t({ es: "¡Eso no me dolió!", en: "That didn't hurt!" }) : e.hp === 1 ? t({ es: "¡Ahora sí me enojaste!", en: "Now you've made me mad!" }) : "", b.x + b.w / 2, b.y - 20, 2500); }
-    else if (e.type === "bossDefeated") { sound.play("win"); fx.burst(sim.boss.x + sim.boss.w / 2, sim.boss.y + 80, { count: 40, speed: [150, 600], life: [500, 1200], size: [10, 20], colors: ["#b9b4c4", "#6d6878", "#ffffff", "#4f8a94"], gravity: 200 }); tell("bossDown"); }
-    else if (e.type === "finalArena") meetTalk(); // she faces him on the rooftop; after the talk her attacks begin (sim.finalGo)
-    else if (e.type === "finalWave") sound.play("bump");
-    else if (e.type === "finalStun") { sound.play("break"); flash = 100; pass(t({ es: "¡Mareada! ¡Salta encima!", en: "She's dizzy! Jump on her!" }), rollo.x + 45, rollo.y, 1600); }
-    else if (e.type === "finalHit") { sound.play("stomp"); flash = 160; fx.burst(e.x, e.y, { count: 24, speed: [150, 500], life: [400, 900], size: [8, 16], colors: ["#bfefff", "#8fe6ff", "#ffffff"], gravity: 200 }); }
-    else if (e.type === "finalDefeated") { sound.play("win"); flash = 260; fx.burst(e.x, e.y, { count: 46, speed: [180, 680], life: [500, 1300], size: [10, 22], colors: ["#bfefff", "#6d6878", "#ffffff", "#4f8a94"], gravity: 150 }); if (!ending) { ending = true; theEnd().catch(() => {}); } }
-    else if (e.type === "climbStart") { if (!said.has("climb")) tell("climb"); else pass(t({ es: "¡Otra vez! ¡Arriba, arriba!", en: "Again! Up, up!" }), rollo.x + 45, rollo.y, 2500); }
-    else if (e.type === "climbFail") { sound.play("hurt"); flash = 300; pass(t({ es: "¡Nos alcanzó! De vuelta abajo…", en: "It caught us! Back down…" }), rollo.x + 45, rollo.y, 3000); }
-    else if (e.type === "chaseStart") { sound.play("hurt"); pass(t({ es: "¡La estática nos persigue! ¡Corre y no pares!", en: "The static is after us! Run and don't stop!" }), rollo.x + 45, rollo.y, 3500); }
-    else if (e.type === "chaseSurge") { if (!said.has("surge")) { said.add("surge"); pass(t({ es: "¡Se acelera! ¡Corre!", en: "It's speeding up! Run!" }), rollo.x + 45, rollo.y, 2500); } }
-    else if (e.type === "stumble") { sound.play("bump"); if (!said.has("stumble")) { said.add("stumble"); pass(t({ es: "¡Cuidado, Kino! Si tropiezas, la estática te alcanza.", en: "Careful, Kino! Trip and the static catches you." }), rollo.x + 45, rollo.y, 3000); } }
-    else if (e.type === "chaseEnd") pass(t({ es: "¡La dejamos atrás! Uf.", en: "We left it behind! Phew." }), rollo.x + 45, rollo.y, 3000);
+    else if (e.type === "climbStart") { if (!said.has("climb")) tell("climb"); else say("climbAgain", 2500); }
+    else if (e.type === "climbFail") { sound.play("hurt"); flash = 300; say("climbFail", 3000); }
+    else if (e.type === "chaseStart") { sound.play("hurt"); say("chaseStart", 3500); }
+    else if (e.type === "chaseSurge") { if (!said.has("surge")) { said.add("surge"); say("chaseSurge", 2500); } }
+    else if (e.type === "stumble") { sound.play("bump"); if (!said.has("stumble")) { said.add("stumble"); say("stumble", 3000); } }
+    else if (e.type === "chaseEnd") say("chaseEnd", 3000);
     else if (e.type === "hazardOn") sound.play(e.kind === "bolt" ? "hurt" : "bump");
-    else if (e.type === "rewindStart" && e.auto && !said.has("saved")) { said.add("saved"); pass(t({ es: "¡Uf! Te rebobiné justo a tiempo.", en: "Phew! I rewound you just in time." }), rollo.x + 45, rollo.y, 3500); }
-    else if (e.type === "hurt" && e.fall && !sim.rewind.enabled && !said.has("fell")) { said.add("fell"); pass(t({ es: "¡Cuidado con las caídas: una pantalla no rebota!", en: "Mind the falls: a screen doesn't bounce!" }), rollo.x + 45, rollo.y, 3500); }
-    else if (e.type === "charge") pass(t({ es: `¡Una carga más para rebobinar! (${e.charges})`, en: `One more rewind charge! (${e.charges})` }), rollo.x + 45, rollo.y, 2500);
+    else if (e.type === "rewindStart" && e.auto && !said.has("saved")) { said.add("saved"); say("saved", 3500); }
+    else if (e.type === "hurt" && e.fall && !sim.rewind.enabled && !said.has("fell")) { said.add("fell"); say("fell", 3500); }
+    else if (e.type === "charge") say("charge", 2500, e);
     else if (e.type === "stomp") fx.burst(e.x, e.y, { count: 8, speed: [120, 320], life: [250, 450], size: [10, 18], colors: ["#fff", "#cfd8dc"], shape: "circle" });
+    lvl.onEvent?.(S, e);
   };
-  async function meetTalk() { // she faces him on the rooftop; the fight starts only once the talk is over (the sim is frozen meanwhile)
-    for (const [who, es, en] of LINES.meet) await box.say(who, t({ es, en }));
-    box.close();
-    sim.finalGo();
-  }
-  async function theEnd() { // she is down: the bolt hits his antennas, the Static goes, the clock moves on to Wednesday, and his first power
-    finale = { t: 0 };
-    await new Promise((done) => { finale.done = done; });
+  async function theEnd() { // the level's outro (a finale) is over: his power, the record, the result
+    await lvl.outro?.(S);
     await tell("end");
-    if (!powers.rewind) { powers.rewind = true; await kino.storage.set("salta.powers", JSON.stringify(powers)).catch(() => {}); }
+    if (lvl.power && !powers[lvl.power]) { powers[lvl.power] = true; await kino.storage.set("salta.powers", JSON.stringify(powers)).catch(() => {}); }
     await tell("power");
-    await saveProgress(kino.storage, "martes", { saved: true, frames: sim.frames, reels: sim.coins, bestMs: sim.timeMs }).catch(() => {});
+    await saveProgress(kino.storage, lvl.id, { saved: true, frames: sim.frames, reels: sim.coins, bestMs: sim.timeMs }).catch(() => {});
     manager.switch("win", { coins: sim.coins, timeMs: sim.timeMs, rank: await best.add(encodeScore(sim.coins, sim.timeMs)) }, { type: "fade", duration: 500 });
   }
   /** The sign with a wall poster: the picture big, what it shows, and a movie fact from Rollo. Any tap closes it. */
@@ -1002,7 +949,7 @@ const play = (() => {
     let y = y0 + 96;
     drawText(t({ es: "La película", en: "The film" }), tx, y, 44, "left", "#ffc53d"); y += 58;
     ctx.font = "bold 30px sans-serif";
-    for (const l of wrapLines(t(MARTES_SYNOPSIS), tw).slice(0, 7)) { drawText(l, tx, y, 30, "left", "#ffffff"); y += 40; }
+    for (const l of wrapLines(t(lvl.synopsis), tw).slice(0, 7)) { drawText(l, tx, y, 30, "left", "#ffffff"); y += 40; }
     y += 20;
     drawText(t({ es: "Dato de cine", en: "Movie fact" }), tx, y, 44, "left", "#ffc53d"); y += 58;
     ctx.font = "bold 30px sans-serif";
@@ -1011,33 +958,43 @@ const play = (() => {
   }
   return {
     async enter() {
+      lvl = active.level; map = active.map; S.map = map;
+      if (built !== active) { // the lists made from this map, once per level (the posters keep their pictures between games)
+        built = active; homage = null;
+        trenches = [];
+        for (let c = 0; c < map.cols; c++) if (!map.tileAt("ground", c, 7)) { const last = trenches.at(-1); if (last && last.c1 === c - 1) last.c1 = c; else trenches.push({ c0: c, c1: c }); }
+        decor = objs("decor").map((o) => ({ o, t: thing[o.properties.kind] || { kind: o.properties.kind, ...ART[o.properties.kind] } })).filter((d) => d.t?.w);
+        posters = objs("poster").map((o) => ({ o, n: o.properties.n ?? 0, img: null, big: null, fake: { kind: "fakePoster", w: 120, h: 180, n: o.properties.n ?? 0, title: "?" } }));
+        PED_PATCHES = patchesOf(map);
+      }
       sim?.dispose(); camY = 0; boxLift = 0;
-      sim = createSim(map, { viewW: view.viewW, parts: partsOf, powers: { rewind: true, rewindCharges: 3 } }); box.close(); // «Regreso al Martes» is the film that teaches Rewind: you have it all through the level
-      prevJump = true; prevRewind = false; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; nextBolt = 4000; finale = null; hands = 0; color = 0; healX = healTarget = sim.player.x - view.viewW; // the whole town starts grey, ahead and behind
+      sim = createSim(map, { viewW: view.viewW, parts: lvl.parts, powers: { rewind: true, rewindCharges: 3 } }); box.close(); // shortcut: every level so far has Rewind all through; when a level teaches another power, gate this on lvl.power
+      prevJump = true; prevRewind = false; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; S.hold = null;
       bubbles = []; bubbleQ = []; idleT = 0; nextWhisper = 6000; reading = null; ending = false;
-      weather = { rain: 0.5 + Math.random() * 0.8, wind: (Math.random() - 0.3) * 160 }; // every game its own storm
       rollo = { x: sim.player.x - 120, y: sim.player.y - 80 }; wasGround = true;
+      lvl.enter?.(S);
       const own = OWN();
       charlas = own; voices = Object.fromEntries(Object.keys(own).map((k) => [k, speaker(own[k])]));
       tell("intro"); // Rollo speaks first: the town waits; meanwhile ClaudIA writes everyone's lines
       const heard = await heardLines(kino.storage);
-      loadCharlas(kino.plugins || { call: () => Promise.reject(new Error("old Kino")) }, { level: "Regreso al Martes", homage: HOMAGE, heard }).then((c) => { charlas = c; voices = Object.fromEntries(Object.keys(c).map((k) => [k, speaker(c[k])])); }, () => {});
+      loadCharlas(kino.plugins || { call: () => Promise.reject(new Error("old Kino")) }, { level: lvl.name, homage: lvl.homage, heard }).then((c) => { charlas = c; voices = Object.fromEntries(Object.keys(c).map((k) => [k, speaker(c[k])])); }, () => {});
       pictures().catch(() => {});
     },
     resume() { prevJump = true; },
     update(dt) {
       clock += dt;
       if (!sim) return;
-      // The Static's hiss: from Rollo's "buzzing" line, louder as its wall closes in during the chase; the music steps back meanwhile.
-      const ch = sim.chase, near = ch?.active ? Math.max(0, Math.min(1, 1 - (sim.player.x - (ch.x + ch.w)) / 1400)) : 0;
-      if (ch?.active || ch?.done || sim.state !== "play") buzz = false;
-      hissLevel = ch?.active ? 0.06 + 0.22 * near : buzz ? 0.28 : 0;
-      musicDuck = buzz && !ch?.active ? 0.3 : ch?.active ? 0.75 : 1;
-      // While someone speaks, or a poster is read, the whole town waits; the finale plays on its own.
+      // While someone speaks, or a poster is read, the whole town waits; a finale plays on its own.
       const rw = !!ts.rewind || keys.held("x");
-      if (!box.open && !finale && !reading) {
+      if (!box.open && !S.hold && !reading) {
         if (rw && !prevRewind && sim.useRewind()) sound.play("bump");
         for (const e of advance(sim, dt, SMALL)) onEvent(e);
+      }
+      if (runKick) { // the feel of breaking into a run: a buzz, a soft sound and dust at his feet
+        runKick = false;
+        try { kino.haptics?.vibrate?.(35, { strength: 0.5 })?.catch?.(() => {}); } catch {}
+        sound.play("bump");
+        const q = sim.player; for (let i = 0; i < 5; i++) fog.puff(q.x + q.w / 2 - (q.vx < 0 ? -1 : 1) * 10 + (i - 2) * 14, q.y + q.h, { vx: (q.vx < 0 ? 1 : -1) * (60 + i * 30), vy: -30, size: 9, grow: 16, life: 450, color: "#d8c8b0" });
       }
       prevRewind = rw;
       box.update(dt);
@@ -1047,20 +1004,15 @@ const play = (() => {
       bubbles = bubbles.filter((b) => b.t > 0);
       if (!bubbles.length && bubbleQ.length) showBubble(bubbleQ.shift()); // next speaker takes the stage when the last one finishes
       fx.update(dt);
-      const p = sim.player, want = sim.framesTotal ? sim.frames / sim.framesTotal : 1;
-      color += (want - color) * Math.min(1, dt / 400);
-      healX += (healTarget - healX) * Math.min(1, dt / 600); // the colour sweeps up to the newest frame
+      const p = sim.player;
       rollo.x += (p.x + p.w / 2 - p.facing * 110 - 45 - rollo.x) * Math.min(1, dt / 220);
       rollo.y += (p.y - 70 + Math.sin(clock / 260) * 10 - rollo.y) * Math.min(1, dt / 220);
       flash = Math.max(0, flash - dt);
       // Bumping into the closed gate again: a reminder in passing, not a stop.
       gateNag = Math.max(0, gateNag - dt);
-      if (sim.gate && said.has("gate") && !gateNag && Math.abs(p.x + p.w - sim.gate.x) < 40 && p.grounded) {
-        gateNag = 7000; const need = sim.framesTotal - sim.frames;
-        pass(t({ es: need === 1 ? "Falta 1 fotograma. ¡Sigue la flecha!" : `Faltan ${need} fotogramas. ¡Sigue la flecha!`, en: `${need} frame${need === 1 ? "" : "s"} to go. Follow the arrow!` }), rollo.x + 45, rollo.y, 3000);
-      }
+      if (sim.gate && said.has("gate") && !gateNag && Math.abs(p.x + p.w - sim.gate.x) < 40 && p.grounded) { gateNag = 7000; say("gateNag", 3000, sim.framesTotal - sim.frames); }
       // The camera looks up when he climbs high: the level is one screen tall, the roofs reach its top edge.
-      let toY = Math.min(0, Math.max(Math.min(-520, tower.y - 100), p.y - 330));
+      let toY = Math.min(0, Math.max(Math.min(-520, lvl.camTop?.() ?? -520), p.y - 330));
       if (sim.climb?.active) toY = Math.min(toY, sim.climb.y - 744); // the rising static pushes the camera up: it stays at the bottom of the view
       camY += (toY - camY) * Math.min(1, dt / 160); // up to the top of the tower
       boxLift += ((box.open ? CAM_LIFT : 0) - boxLift) * Math.min(1, dt / 220); // raise the stage out from under the dialogue box
@@ -1072,70 +1024,20 @@ const play = (() => {
         const e = sim.enemies.find((e) => !e.dead && e.flat <= 0 && Math.abs(e.x - p.x) < 700 && Math.abs(e.x - p.x) > 150);
         if (e) pass(voices.estatica?.(), e.x + e.w / 2, e.y, 3000);
       }
-      if (Math.random() < dt / 260) for (const v of VENTS) if (Math.abs(v - sim.cam.x - view.viewW / 2) < view.viewW) fog.puff(v + (Math.random() - 0.5) * 30, 676, { vy: -50, size: 12, grow: 26, life: 2200, color: "#c8c6d8" });
-      for (const b of buildings) if (b.chimney && Math.random() < dt / 700 && Math.abs(b.x - sim.cam.x - view.viewW / 2) < view.viewW) fog.puff(b.x + b.w - 100, b.y + 30, { vy: -45, size: 14, grow: 30, life: 2600, color: "#8f8a9c" });
-      if (p.grounded && !wasGround && !finale) for (let i = 0; i < 4; i++) fog.puff(p.x + p.w / 2 + (i - 1.5) * 18, p.y + p.h, { vx: (i - 1.5) * 50, vy: -25, size: 10, grow: 18, life: 500, color: "#8d7f78" });
+      if (p.grounded && !wasGround && !S.hold) for (let i = 0; i < 4; i++) fog.puff(p.x + p.w / 2 + (i - 1.5) * 18, p.y + p.h, { vx: (i - 1.5) * 50, vy: -25, size: 10, grow: 18, life: 500, color: "#8d7f78" });
       wasGround = p.grounded;
-      if (finale && finale.t > 700 && Math.random() < dt / 90) fog.puff(p.x + p.w / 2 + (Math.random() - 0.5) * 40, p.y - 40, { vy: -90, size: 10, grow: 34, life: 1500, color: "#6d6878" });
-      fog.update(dt, WIND + weather.wind);
-      if ((nextBolt -= dt) <= 0) { flash = 160; boltX = sim.cam.x + 200 + Math.random() * (view.viewW - 400); nextBolt = 7000 - sim.frames * 900 + Math.random() * 4000; }
-      if (sim.state === "won" && !ending) { ending = true; theEnd().catch(() => {}); }
-      if (finale) {
-        finale.t += dt; color = 1; healTarget = map.width + 8000; // the ending heals the whole town, tower and all
-        if (finale.t > 400 && finale.t < 1400) flash = Math.max(flash, finale.t < 700 ? 200 : 0);
-        hands = Math.min(1, Math.max(0, (finale.t - 1600) / 1800));
-        if (finale.t > 3600 && finale.done) { finale.done(); finale.done = null; }
-      }
+      if (sim.state === "won") finish();
+      lvl.update?.(S, dt);
+      hissLevel = S.hiss; musicDuck = S.duck;
+      fog.update(dt, S.wind);
       if (sim.state === "over") manager.switch("over", null, { type: "fade", duration: 300 });
     },
     draw() {
       if (!sim) return;
-      const cx = snap(sim.cam.x), cy = snap(camY + boxLift), W = view.viewW, P0 = sim.player;
-      const vis = (o, m = 100) => o.x + (o.w ?? o.width ?? 0) > cx - m && o.x < cx + W + m;
-      drawStorm();
-      MARTES_LANES.forEach((lane, i) => { // the far town and the street's lamps and cars: scenery
-        if (lane.name === "buildings") return;
-        const x0 = cx * lane.factor, lift = (lane.factor === 1 ? 54 : 0) - cy * (lane.factor === 1 ? 1 : 0.35);
-        for (const o of town.visible(i, x0 - AHEAD, x0 + W + AHEAD)) {
-          if (lane.factor === 1 && o.x + o.w > TOWER_X - 80) continue;
-          if (o.x < x0 + W && o.x + o.w > x0) blit(o, o.x - x0, o.y + lift); else if (o.img || spare-- > 0) ensure(o);
-        }
-        if (i === 0 && flash > 0) { ctx.globalAlpha = 0.9; blit(thing.bolt, boltX - 60, -40); ctx.globalAlpha = 1; }
-      });
-      // A night haze over the far town, grey until the frames come back.
-      ctx.fillStyle = "rgba(16,14,40,0.42)"; ctx.fillRect(0, 0, W + 4, H);
-      // The colour the Static ate comes back by zone: a grey copy shown only right of the healing frontier, with a soft edge.
-      const scale = canvas.width / W, hx = (healX - cx) * scale, FW = 240; // frontier and feather, in canvas pixels
-      if (hx < canvas.width) {
-        if (!healCan || healCan.width !== canvas.width || healCan.height !== canvas.height) { healCan = document.createElement("canvas"); healCan.width = canvas.width; healCan.height = canvas.height; }
-        const g = healCan.getContext("2d");
-        g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
-        g.filter = "grayscale(0.92)"; g.clearRect(0, 0, healCan.width, healCan.height); g.drawImage(canvas, 0, 0); g.filter = "none";
-        const grad = g.createLinearGradient(hx, 0, hx + FW, 0); grad.addColorStop(0, "rgba(0,0,0,0)"); grad.addColorStop(1, "rgba(0,0,0,1)"); // keep only the grey, fading in to the right
-        g.globalCompositeOperation = "destination-in"; g.fillStyle = grad; g.fillRect(0, 0, healCan.width, healCan.height); g.globalCompositeOperation = "source-over";
-        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(healCan, 0, 0); ctx.restore();
-      }
-      // The town he climbs heals building by building as the frontier passes each one.
-      for (const b of buildings) if (vis(b)) {
-        const c = Math.min(1, Math.max(0, (healX - (b.x + b.w / 2)) / 600 + 0.5));
-        ctx.filter = c > 0.98 ? "none" : `grayscale(${(0.55 * (1 - c)).toFixed(2)})`;
-        blit(b, b.x - cx, b.y - cy); // the clock tower is one of them: he climbs it
-      }
+      const cx = snap(sim.cam.x), cy = snap(camY + boxLift), W = view.viewW, P0 = sim.player, vis = S.vis;
+      Object.assign(S, { cx, cy, W });
+      lvl.drawBack?.(S); // the sky, the far town, the town he climbs
       ctx.filter = "none";
-      { // Townsfolk on the street behind Kino (in front of the facades), each stuck in the same Tuesday walk; grey until their stretch heals
-        const py = 674 - cy;
-        for (const s of PED_PATCHES) if (s.b > cx - 150 && s.a < cx + W + 150) {
-          const qi = s.k % PEDS.length, q = PEDS[qi], px = lookOf("PED" + q.v, qi), pw = px.cell.w / view.art;
-          const { x: wx, dir } = pedX(s, (q.ph + s.k * 0.618) % 1, clock, pw), sx = wx - cx;
-          const c = Math.min(1, Math.max(0, (healX - wx) / 600 + 0.5)); ctx.filter = c > 0.98 ? "none" : `grayscale(${(0.6 * (1 - c)).toFixed(2)})`;
-          drawNpc(px, pedPose(clock + q.ph * 1000), sx + pw / 2, py, dir < 0);
-        }
-        ctx.filter = "none";
-      }
-      // The clock's hands: stuck at a quarter to four until the finale turns them to midnight, Wednesday.
-      ctx.save(); ctx.translate(snap(CLOCK.x - cx), snap(CLOCK.y - cy)); ctx.fillStyle = INK;
-      for (const [len, turns, width] of [[48, 0.62 + hands * 1.38, 10], [66, -0.25 + hands * 1.25 * 12, 7]]) { ctx.save(); ctx.rotate(turns * Math.PI * 2); ctx.fillRect(-width / 2, -len, width, len); ctx.restore(); }
-      ctx.fillRect(-9, -9, 18, 18); ctx.restore();
       for (const d of decor) if (vis(d.o)) blit(d.t, d.o.x - cx, d.o.y + d.o.height - d.t.h - cy);
       ctx.filter = "none";
       ctx.fillStyle = "rgba(255,240,200,0.35)";
@@ -1152,7 +1054,8 @@ const play = (() => {
         blit(thing.frame, sim.gate.x + 16, sim.gate.y + 60);
         drawText(`${sim.frames}/${sim.framesTotal}`, sim.gate.x + 48, sim.gate.y + 190, 52, "center", "#ffc53d"); // the lock: frames found of the needed ones
       }
-      for (const n of sim.npcs) if (vis(n)) { // each NPC loops its doomed Tuesday routine, with a breath on top
+      const { npcs: NPC_ART, movers: MOVER } = lvl.cast;
+      for (const n of sim.npcs) if (vis(n)) { // each NPC loops its doomed routine, with a breath on top
         const ph = clock + n.x * 7, bob = Math.round(Math.sin(ph / 600) * 2);
         drawNpc(lookOf(NPC_ART[n.line] || "VENDOR", Math.floor(n.x / 97)), npcPose(ph), n.x + n.w / 2, n.y + n.h - bob);
       }
@@ -1169,16 +1072,7 @@ const play = (() => {
         blit(thing.barrier, x0 - 180, 672 - 90); blit(thing.cone, x0 - 50, 672 - 64); blit(thing.cone, x1 + 6, 672 - 64); blit(thing.barrier, x1 + 40, 672 - 90);
       }
       for (const q of sim.stumbles) if (vis(q)) { const a = q.down ? thing.trashcanDown : thing.trashcan; blit(a, q.x + (q.w - a.w) / 2, q.y + q.h - a.h); } // street trash cans: upright, or knocked over
-      const B = sim.boss;
-      if (B?.arena?.locked) for (const wx of [B.arena.x0, B.arena.x1]) { ctx.globalAlpha = 0.8; blit(thing["staticWall" + (Math.floor(clock / 70) % 3)], wx - 150, cy - 48); ctx.globalAlpha = 1; } // the arena walls under him: crashed into one, he sits in front of it
-      if (B && (B.state !== "gone" || clock - (B.goneAt ??= clock) < 1800) && vis(B, 200)) { // the Matón, drawn from his pixel frames; art faces right
-        if (matonSeen.boss !== B || matonSeen.state !== B.state) Object.assign(matonSeen, { boss: B, state: B.state, at: clock });
-        const f = matonFrame(matonPose(B.state, clock - matonSeen.at)), k = 1 / view.art, shake = B.state === "windup" ? Math.sin(clock / 30) * 6 : 0;
-        ctx.save(); ctx.translate(snap(B.x + B.w / 2 + shake), 0); if (B.dir < 0) ctx.scale(-1, 1); if (B.state === "gone") ctx.globalAlpha = Math.min(1, Math.max(0, (1800 - (clock - B.goneAt)) / 900));
-        ctx.drawImage(f, -f.width / 2 * k, snap(B.y + B.h) - (MATON_CELL.feet + 1) * k, f.width * k, f.height * k); ctx.restore();
-      }
-      const C = sim.climb;
-      if (C?.active) for (let x = Math.floor(cx / 600) * 600; x < cx + W; x += 600) blit(thing["staticFlood" + ((Math.floor(clock / 70) + x / 600) % 3)], x, C.y - 40); // the static flooding up the tower
+      lvl.drawWorld?.(S, 0);
       for (const c of sim.checkpoints ?? []) if (vis(c)) blit(c.on ? thing.checkpoint_on : thing.checkpoint, c.x + c.w / 2 - 45, c.y + c.h - 150);
       const ch = sim.chase;
       if (ch?.active) blit(thing["staticWall" + (Math.floor(clock / 70) % 3)], ch.x + ch.w / 2 - 150, cy - 48); // the wall chasing him, as tall as the view
@@ -1195,26 +1089,11 @@ const play = (() => {
           if (z.active) blit(thing.bolt, z.x + z.w / 2 - 60, z.y + z.h - 700);
         }
       }
-      const F = sim.finalBoss; // La Estática, the final boss over the rooftop: her body and her erasure waves
-      if (F && F.state !== "intro" && (F.state !== "gone" || finale)) {
-        for (const w of F.waves || []) { ctx.fillStyle = "#bfefff"; // sheets of static crawling along the ledge; jump them
-          for (let i = 0; i < 6; i++) { let x = w.x + 12 + Math.random() * 48, y = F.ledge.y - 4; for (let k = 0; k < 7; k++) { ctx.fillRect(snap(x), snap(y), 3 / view.art, 3 / view.art); x += (Math.random() - 0.5) * 20; y -= 10 + Math.random() * 14; } }
-        }
-        ctx.globalAlpha = finale ? Math.max(0, 1 - Math.max(0, finale.t - 1200) / 1500) : 0.96; // the bolt scatters her
-        const shake = F.state === "windup" ? Math.sin(clock / 28) * 8 : Math.sin(clock / 260) * 10, c = NPC.ESTATICA.cell, k = 1 / view.art;
-        // The old art was 560 x 420 around her middle: the new cell's bottom-centre goes where that box's was.
-        drawNpc(NPC.ESTATICA, estaticaPose(F.state, F.t, finale ? finale.t : null), F.x + F.w / 2 + shake, F.y + F.h / 2 + 210 - (c.h - 1 - c.feet) * k, F.state === "charge" && F.dir < 0); // the beam goes the way she charges
-        ctx.globalAlpha = 1;
-      }
+      lvl.drawWorld?.(S, 1);
       if (sim.goal) blit(thing.goal, sim.goal.x + sim.goal.w / 2 - 72, sim.goal.y + sim.goal.h - 384);
       ctx.restore();
-      // Once the gate is open, the way up is shown: the rod beats with light and an arrow bounces over the tower's basket.
-      // The way up the tower: an arrow over the next ledge he has not stood above yet.
-      if (!sim.gate && sim.goal && !finale && P0.x > TOWER_X - 1600 && Math.floor(clock / 400) % 2 === 0) {
-        const steps = sim.buildings.find((b) => b.obj.properties.kind === "clocktower")?.parts ?? [], next = steps.filter((q) => q.y < P0.y + P0.h - 10).sort((a, b) => b.y - a.y)[0];
-        if (next) drawText("⬆", next.x + next.w / 2 - cx, next.y - 40 - cy - Math.abs(Math.sin(clock / 180)) * 30, 90, "center", "#ffe27a");
-      }
       ctx.save(); ctx.translate(-cx, -cy);
+      lvl.drawWorld?.(S, 2);
       const reel = REELS[Math.floor(clock / 110) % REELS.length];
       for (const k of sim.coinList) if (!k.got && vis(k)) blit(reel, k.x, k.y);
       for (const l of sim.lifeList) if (!l.got && vis(l)) { ensure(thing.photo); ctx.drawImage(thing.photo.img, snap(l.x), snap(l.y - 6 + Math.sin(clock / 260 + l.x) * 6), 56, 67); } // the HUD's photo of Kino, small and bobbing: an extra life
@@ -1223,15 +1102,12 @@ const play = (() => {
       drawRollo(rollo.x, rollo.y, P0.facing < 0, bubbles.some((b) => b.rollo) || (box.open && box.speaker === ROLLO), clock);
       if (P0.skating) blit(thing.skateboard, P0.x + P0.w / 2 - 45, P0.y + P0.h - 8);
       if (!(P0.safe > 0 && Math.floor(clock / 80) % 2)) drawHero(sim);
-      if (finale && finale.t < 1500) { ctx.globalAlpha = finale.t < 1100 ? 1 : 0.5; blit(thing.bolt, P0.x + P0.w / 2 - 60, P0.y - 700 + 40); ctx.globalAlpha = 1; }
+      lvl.drawWorld?.(S, 3);
       fx.draw(ctx);
       fog.draw(ctx, snap);
       ctx.restore();
-      // Rain (its strength is this game's own), splashes, the flash of a bolt.
-      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "rgba(190,205,235,0.55)";
-      const drops = finale ? 0 : Math.round((50 + (1 - color) * 70) * weather.rain);
-      for (let i = 0; i < drops; i++) { const x = (i * 97 + clock * 0.05 + (cx * view.art)) % (canvas.width + 20), y = (i * 53 + clock * 0.4) % canvas.height; ctx.fillRect(Math.floor(canvas.width - x), Math.floor(y), 1, 5); }
-      if (!finale) { ctx.fillStyle = "rgba(210,220,245,0.6)"; const fy = Math.round((676 - cy) * view.art), tick = Math.floor(clock / 90); for (let i = 0; i < 14 * weather.rain; i++) { const x = (i * 211 + tick * 97 * (i + 1)) % canvas.width; ctx.fillRect(x - 1, fy - 1, 1, 1); ctx.fillRect(x + 1, fy - 1, 1, 1); ctx.fillRect(x, fy, 1, 1); } }
+      lvl.drawFront?.(S); // the weather
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (flash > 0) { ctx.fillStyle = `rgba(255,255,240,${Math.min(0.7, flash / 220)})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
       // Rewinding: a tape going back, with tracking lines.
       if (sim.rewind.active) {
@@ -1240,28 +1116,23 @@ const play = (() => {
       }
       ctx.restore();
       if (sim.rewind.active) { blit(thing.rewindIcon, 50, 110); drawText(t({ es: "REBOBINANDO", en: "REWINDING" }), 160, 176, 54, "left", "#ffffff"); }
-      // The night lights: his own screen, Rollo, the frames, the street lamps.
+      // The night lights: his own screen, Rollo, the frames, the hazards, then the level's.
       glow.lights.clear();
-      glow.set("lights", { ambient: flash > 0 ? 1 : 0.5 + 0.42 * color });
+      glow.set("lights", { ambient: flash > 0 ? 1 : lvl.ambient?.(S) ?? 0.5 });
       const light = (x, y, radius, c, intensity = 1) => glow.lights.add({ x, y, radius, color: c, intensity });
       light(P0.x + P0.w / 2 - cx, P0.y - 30 - cy, 220, "#9fc4ff", 0.55);
       light(rollo.x + 45 - cx, rollo.y + 45 - cy, 150, "#ffd98a", 0.8);
       for (const f of sim.frameList) if (!f.got && vis(f)) light(f.x + 32 - cx, f.y + 32 - cy, 170, "#ffc53d");
       for (const z of sim.hazards ?? []) if (z.active && vis(z)) light(z.x + z.w / 2 - cx, z.y + z.h / 2 - cy, z.kind === "bolt" ? 420 : 220, z.kind === "bolt" ? "#fff6d0" : "#8fd8ff", z.kind === "bolt" ? 1.6 : 1.1);
-      if (!sim.gate && sim.goal && vis(sim.goal, 400)) light(sim.goal.x + 48 - cx, sim.goal.y + 60 - cy, 260 + 80 * Math.sin(clock / 220), "#ffe27a", 1.3); // the rod calls
-      const lamps = MARTES_LANES.findIndex((l) => l.name === "props");
-      for (const o of town.visible(lamps, cx - 200, cx + W + 200)) if (o.kind === "lamp50") light(o.x + o.w / 2 - cx, o.y + 94 - cy, 300, "#ffcf7a", 1.2);
+      lvl.lights?.(S, light);
       for (const b of bubbles) bubble(b.text, b.x - cx, b.y - cy);
-      if (B?.arena?.locked && B.state !== "intro") { // his health, top centre
-        drawText(MATON, W / 2, 120, 34, "center", "#ffffff");
-        for (let i = 0; i < B.maxHp; i++) blit(i < B.hp ? thing.chargePip : thing.chargePipOff, W / 2 - B.maxHp * 22 + i * 44, 136);
-      }
+      lvl.drawHud?.(S);
       const wall = sim.chase;
       if (wall?.active && wall.x + wall.w < cx) { // the wall is off screen behind him: a static band on the left edge, thicker as it gets closer
         const near = Math.max(0, 1 - (cx - wall.x - wall.w) / 900);
         ctx.globalAlpha = 0.35 + near * 0.5; blit(thing["staticWall" + (Math.floor(clock / 70) % 3)], -300 + near * 90, -48); ctx.globalAlpha = 1;
       }
-      if (sim.gate && said.has("gate") && !finale) {
+      if (sim.gate && said.has("gate") && !S.hold) {
         const missing = sim.frameList.filter((f) => !f.got), f = missing.sort((a, b) => Math.abs(a.x - P0.x) - Math.abs(b.x - P0.x))[0];
         if (f && !vis(f, -40)) {
           const left = f.x < cx, ax = left ? pad("left") + 60 : W - pad("right") - 60, ay = Math.max(220, Math.min(560, f.y - cy)), bob = Math.sin(clock / 160) * 10;
@@ -1277,11 +1148,11 @@ const play = (() => {
       blit(thing.frame, L + 200, base - 50); drawText(`${sim.frames}/${sim.framesTotal}`, L + 276, base + 6, 44, "left", "#ffc53d");
       blit(thing.reel, L + 410, base - 48); drawText(`× ${sim.coins}`, L + 476, base + 6, 44);
       drawText(fmtTime(sim.timeMs), W / 2, base + 6, 44, "center");
-      if (sim.rewind.enabled) for (let i = 0; i < sim.rewind.max; i++) blit(i < sim.rewind.charges ? thing.chargePip : thing.chargePipOff, W / 2 + 120 + i * 40, base - 22);
+      if (sim.rewind.enabled) for (let i = 0; i < sim.rewind.max; i++) blit(i < sim.rewind.charges && sim.rewind.allowed ? thing.chargePip : thing.chargePipOff, W / 2 + 120 + i * 40, base - 22);
       if (reading) drawReading(reading);
       boardUnder(box); box.draw(ctx, W, H);
-      charges = sim.rewind.charges;
-      if (!box.open && !finale && !reading) drawTouch(ts);
+      charges = sim.rewind.allowed ? sim.rewind.charges : 0; // past the rewindStop the button and the lights look empty (useRewind refuses anyway)
+      if (!box.open && !S.hold && !reading) drawTouch(ts);
     },
     input(e) {
       if (box.open) { box.handle(e); return; }
@@ -1298,6 +1169,24 @@ const play = (() => {
     },
   };
 })();
+
+// --- Levels: each film is a module (LEVELS[i].load) that gets `engine`, what it may use of the game, and describes all its own. ---
+const engine = { t, ctx, canvas, view, H, snap, thing, ART, blit, ensure, preload: (o) => { if (o.img || spare-- > 0) ensure(o); }, paint, drawText, INK, rng, createStreet, sound, AHEAD,
+  drawNpc, drawPeds, NPC, estaticaPose, matonFrame, matonPose, MATON_CELL };
+const loaded = new Map(); // film id -> { level, map }
+let active = null; // the { level, map } the play scene runs
+/** The film's level module, its map and its song, loaded once. */
+async function loadLevel(def) {
+  if (loaded.has(def.id)) return loaded.get(def.id);
+  const level = checkLevel((await def.load()).default(engine));
+  Object.assign(ART, level.kinds); // the art kinds the level's town paints with
+  const lv = { level, map: await loadTiled(level.map, { world: world({ cell: 1024 }), loadImage: async () => tileset() }) };
+  loaded.set(def.id, lv);
+  tuneData[level.id] = level.song;
+  if (tunesReady) try { renderTune(level.id); } catch { /* no music on this device */ }
+  return lv;
+}
+active = await loadLevel(LEVELS[0]); // film 1 ships in the game: loaded at start-up, as the map always was
 
 manager.add("title", title); manager.add("films", films); manager.add("walk", walk); manager.add("cine", cine); manager.add("play", play); manager.add("pause", pause); manager.add("over", gameOver); manager.add("win", win);
 manager.switch("title");

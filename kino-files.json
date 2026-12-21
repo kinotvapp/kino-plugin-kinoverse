@@ -1,16 +1,6 @@
 {
   "files": [
     {
-      "path": "game/assets/level1.tmj",
-      "bytes": 103169,
-      "sha256": "f4d410fc90c2f71b300449dae2fc8c7015171045c56f0dfcb4e7a659529a50b5"
-    },
-    {
-      "path": "game/assets/tiles.tsj",
-      "bytes": 752,
-      "sha256": "8cb8666ca658fdd84cb8eea7f9e94a2b6ccd7d6e676d33c6863712853a08eab3"
-    },
-    {
       "path": "game/audio/break.ogg",
       "bytes": 5089,
       "sha256": "63a79ec6b3b27dfabb2d4258665e804eb31614eaeab1606001c0659555cdd418"
@@ -207,28 +197,48 @@
     },
     {
       "path": "game/level-art.mjs",
-      "bytes": 17268,
-      "sha256": "96c9d74fa83df106408676f92d0a75470c9dfb2076faf7a1655e275cd3b27225"
+      "bytes": 17303,
+      "sha256": "20655f3fad004252733683bc84ae285fc64f4dffaa04319ddbf75cea6c7d2cf0"
     },
     {
       "path": "game/levels.mjs",
-      "bytes": 3733,
-      "sha256": "45e40e0f125fe54e2ffddfa0f9fd8dbf32a2415feb6196c05591283933198319"
+      "bytes": 5689,
+      "sha256": "4dae4310660e9c5b3f41c24bcebe209fa49ef31fc35e8aab08b0c79df3a0bc02"
+    },
+    {
+      "path": "game/levels/martes/level.mjs",
+      "bytes": 25941,
+      "sha256": "d5685405ae445070c0377f84b046af8a2f6de2e893fd07883eb671b207b6fc6c"
+    },
+    {
+      "path": "game/levels/martes/level1.tmj",
+      "bytes": 103373,
+      "sha256": "8e7bc5d86ab94309a34ab110f31a859c9b5269114318d15db41bad0fcafc68be"
+    },
+    {
+      "path": "game/levels/martes/martes-art.mjs",
+      "bytes": 23838,
+      "sha256": "665706b8d6ae755efdd7674c5f3728a597c1376c99ab503fe84c2083fcf061ae"
+    },
+    {
+      "path": "game/levels/martes/martes-parts.mjs",
+      "bytes": 2653,
+      "sha256": "031ab796681fb2d23cef10fef12198639eb1bec3684fba2763324a05276c371b"
+    },
+    {
+      "path": "game/levels/martes/song.mjs",
+      "bytes": 7473,
+      "sha256": "b9339dc1b22babfdf746b398aa698f723bb4581a955a91a8749020c3958fa49c"
+    },
+    {
+      "path": "game/levels/martes/tiles.tsj",
+      "bytes": 755,
+      "sha256": "04e2b885b8d97b1cb4f5eaf27b87ff2fd626a3bc77856639e27aba4b10c0eddf"
     },
     {
       "path": "game/main.js",
-      "bytes": 110529,
-      "sha256": "96c931a96aa2c3654f40b366c70a3b86c03e1025ff87802b83c5eb9fd2ac9736"
-    },
-    {
-      "path": "game/martes-art.mjs",
-      "bytes": 23826,
-      "sha256": "6b84a29d31ea929fcd76e7581d74a2e9194280877ef9a4e2ffadf4bf4fe3e0e8"
-    },
-    {
-      "path": "game/martes-parts.mjs",
-      "bytes": 2649,
-      "sha256": "ae7eee4724599c5abe9208208d7bd3efe3769e40dc4ee0645a1501b21a1e9171"
+      "bytes": 92845,
+      "sha256": "910db702adf9f91b1c04a5107346d2d1101ca82703ce02dfe8ab3a7d7de340ad"
     },
     {
       "path": "game/maton-art.mjs",
@@ -242,8 +252,8 @@
     },
     {
       "path": "game/music.mjs",
-      "bytes": 12603,
-      "sha256": "32fd12ab7b82f60433ce9e4eba1e5ebea796d542efe6eada44d47ed7ab38e5ad"
+      "bytes": 5339,
+      "sha256": "1c468f9550061bfe0008faee7c6ed8e447815faf58fd798290859f5af23019d9"
     },
     {
       "path": "game/npc-sprite.mjs",
@@ -254,6 +264,11 @@
       "path": "game/npcs-art.mjs",
       "bytes": 160238,
       "sha256": "786544613dfff27a1644ea16af16f9d2500324854386d06cee68fde4ed8900fd"
+    },
+    {
+      "path": "game/pad.mjs",
+      "bytes": 800,
+      "sha256": "04a76a982aec9abeba0e59eefc5f7282597584f2fad1921530721f4aaafe24fa"
     },
     {
       "path": "game/ped-walk.mjs",
@@ -277,8 +292,8 @@
     },
     {
       "path": "game/sim.mjs",
-      "bytes": 40087,
-      "sha256": "bae574ab6249bb15507a59886916e9a91ecf27e929f45c27bcd25acef9590a1b"
+      "bytes": 41284,
+      "sha256": "91971b34b5addec16d384f5495b3be75e3e5bb5006bb8f2345f0a56cd4fe6ba5"
     },
     {
       "path": "game/smoke.mjs",

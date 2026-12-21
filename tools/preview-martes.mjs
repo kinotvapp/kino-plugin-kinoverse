@@ -8,7 +8,7 @@ globalThis.kino ??= { device: { language: "es" } };
 globalThis.OffscreenCanvas ??= class { constructor(w, h) { this.width = w; this.height = h; } getContext() { const self = this; return { measureText: (s) => ({ width: s.length * 7 }), fillText(s) { self.len = s.length; }, getImageData: (x, y, w, h) => { const d = new Uint8Array(w * h * 4), n = (self.len ?? 6) * 6, x0 = (w - n) >> 1; for (let j = Math.floor(h * 0.3); j < h * 0.7; j++) for (let i = x0; i < x0 + n; i++) if ((i - x0) % 6 < 4) d[(j * w + i) * 4 + 3] = 255; return { data: d }; } }; } };
 const { pen } = await import("../game/pixel-pen.mjs");
 const { createStreet, rng } = await import("../game/street.mjs");
-const { MARTES, MARTES_LANES, paintStorm } = await import("../game/martes-art.mjs");
+const { MARTES, MARTES_LANES, paintStorm } = await import("../game/levels/martes/martes-art.mjs");
 const { LEVEL_ART } = await import("../game/level-art.mjs");
 
 const ART = 0.3125, W = 900, SCENE_H = 262, FLOOR_PX = 236, SHEET_H = 330, H = SCENE_H + SHEET_H;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { world } from "../game/kit/world.mjs";
-import { partsOf } from "../game/martes-parts.mjs";
+import { partsOf } from "../game/levels/martes/martes-parts.mjs";
 import { autoRun, createSim, encodeScore, decodeScore, RUN_AFTER_MS, TUNING, CLIMB_LEAD_MS, CLIMB_SPEED, CLIMB_RESTART_MS, CHASE_DELAY_MS } from "../game/sim.mjs";
 
 const TS = 96, STEP = 1000 / 60;
@@ -198,18 +198,29 @@ test("talk fires once, even after a death; the npc speaks when he is near", asyn
   assert.equal(all.filter((e) => e.type === "talk" || e.type === "npc").length, 2);
 });
 
-const LEVEL = "game/assets/level1.tmj";
-test("he runs after two seconds going the same way; stopping or turning starts again", () => {
-  const runs = autoRun(), go = (dir, ms) => { let r; for (let i = 0; i < ms / STEP; i++) r = runs(dir, STEP); return r; };
-  assert.equal(RUN_AFTER_MS, 2000);
-  assert.equal(go(1, 1900), false); assert.equal(go(1, 300), true);
-  assert.equal(go(-1, 1900), false); assert.equal(go(-1, 300), true);
-  go(0, 20); assert.equal(go(-1, 1000), false);
+const LEVEL = "game/levels/martes/level1.tmj";
+test("he runs after one second going the same way; stopping or turning starts again", () => {
+  const runs = autoRun(0, 0), go = (dir, ms) => { let r; for (let i = 0; i < ms / STEP; i++) r = runs(dir, STEP); return r; };
+  assert.equal(RUN_AFTER_MS, 1000);
+  assert.equal(go(1, 900), false); assert.equal(go(1, 200), true);
+  assert.equal(go(-1, 900), false); assert.equal(go(-1, 200), true);
+  go(0, 100); assert.equal(go(-1, 500), false);
 });
 
-test("level1 (the town is the level) can be completed by a bot using only inputs, in under 5 minutes", { skip: existsSync(LEVEL) ? false : "game/assets/level1.tmj does not exist yet" }, async () => {
+test("gaps before the run, a short lift during it, reversing, and the start reported once per run", () => {
+  const mk = () => { const r = autoRun(); let n = 0; return { r, starts: () => n, go: (dir, ms) => { let v; for (let i = 0; i < ms / STEP; i++) { v = r(dir, STEP); if (r.started) n++; } return v; } }; };
+  let t = mk(); t.go(1, 500); t.go(0, 150); assert.equal(t.go(1, 400), false); assert.equal(t.go(1, 200), true); // a 150 ms gap keeps the count
+  t = mk(); t.go(1, 500); t.go(0, 300); assert.equal(t.go(1, 600), false); // a 300 ms gap before the run starts over
+  t = mk(); t.go(1, 1100); t.go(0, 350); assert.equal(t.go(1, STEP), true); // 350 ms lift while running: still running at once
+  t = mk(); t.go(1, 1100); t.go(0, 500); assert.equal(t.go(1, 500), false); assert.equal(t.go(1, 600), true); // 500 ms lift: walks, needs a second
+  t = mk(); t.go(1, 1100); assert.equal(t.go(-1, STEP), false); assert.equal(t.go(-1, 1100), true); // reversing ends it
+  assert.equal(t.starts(), 2);
+  t = mk(); t.go(1, 3000); t.go(0, 350); t.go(1, 2000); assert.equal(t.starts(), 1); // once, not again after a short lift
+});
+
+test("level1 (the town is the level) can be completed by a bot using only inputs, in under 5 minutes", { skip: existsSync(LEVEL) ? false : "game/levels/martes/level1.tmj does not exist yet" }, async () => {
   const m = await loadTiled(LEVEL, { world: world({ cell: 1024 }), loadJson: async (u) => JSON.parse(readFileSync(new URL("../" + u, import.meta.url), "utf8")), loadImage: async () => ({ width: 1, height: 1 }) });
-  const sim = createSim(m, { viewW: 1920, parts: partsOf }); const runs = autoRun();
+  const sim = createSim(m, { viewW: 1920, parts: partsOf }); const runs = autoRun(0, 0); // the bot keeps its old hard reset: its pacing is what the climb margin is tuned to
   const FLOOR_Y = 7 * TS, lifts = sim.movers.filter((q) => q.type === "lift"), crumbles = sim.movers.filter((q) => q.type === "crumble"), box = (o) => ({ x: o.x, y: o.y, w: o.width, h: o.height });
   const goal = sim.goal, B = (kind, i = 0) => sim.buildings.filter((b) => b.obj.properties.kind === kind)[i];
   const frameOf = (i) => sim.frameList[i];
@@ -855,4 +866,72 @@ test("a life object gives +1 life once (event), does not come back after a death
   sim.player.x = 300; run(sim, 120, { right: true }); assert.equal(sim.lives, 3, "no refund");
   assert.ok(!(await lifeSim(3)).lifeList[0].got, "a new sim has it again");
   sim = await lifeSim(9); run(sim, 200, { right: true }); assert.equal(sim.lives, 9);
+});
+
+// ---- progress survives a death ----
+const FR3 = [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "gate", col: 20, row: 4, h: 3 * TS }, { type: "frame", col: 4, row: 6 }, { type: "frame", col: 8, row: 6 }, { type: "frame", col: 12, row: 6 }];
+const dieAndRespawn = (sim) => { sim.player.y = 5000; return collect(sim, 200, {}); };
+
+test("collected frames survive a death: the counter keeps them and their pickups do not come back", async () => {
+  const sim = createSim(await build(FLOOR(30), FR3)); untilEvent(sim, "frame", { right: true }); collect(sim, 1, {});
+  for (let i = 0; i < 400 && sim.frames < 2; i++) collect(sim, 1, { right: true });
+  assert.equal(sim.frames, 2); const lives = sim.lives; dieAndRespawn(sim);
+  assert.equal(sim.lives, lives - 1); assert.equal(sim.frames, 2); assert.equal(sim.frameList.filter((f) => f.got).length, 2);
+  const again = collect(sim, 600, { right: true }); assert.equal(count(again, "frame"), 1, "only the third one is left"); assert.equal(sim.frames, 3);
+});
+
+test("an opened gate stays open after a death (no gate, no second gateOpen)", async () => {
+  const sim = createSim(await build(FLOOR(30), FR3)); const all = [];
+  for (let i = 0; i < 800 && sim.gate !== null; i++) collect(sim, 1, { right: true }, all); assert.equal(sim.gate, null);
+  const after = dieAndRespawn(sim); assert.equal(sim.gate, null); assert.equal(sim.frames, 3);
+  after.push(...collect(sim, 600, { right: true })); assert.equal(count(after, "gateOpen"), 0); assert.ok(sim.player.x > 20 * TS, "walks through where the gate was");
+});
+
+test("a beaten Maton stays gone after a death: no walls, the arena never locks again", async () => {
+  const sim = await arenaSim(), all = [];
+  for (let k = 0; k < 3; k++) { const b = sim.boss; b.state = "stunned"; sim.player.safe = 0; sim.player.x = b.x + b.w / 2 - 32; sim.player.y = b.y - 100; sim.player.vy = 900; collect(sim, 8, {}, all); }
+  assert.equal(sim.boss.state, "gone"); dieAndRespawn(sim);
+  assert.ok(Math.abs(sim.player.x - 17 * TS) < 1, "back at the checkpoint before the arena"); assert.equal(sim.boss.state, "gone");
+  const walk = collect(sim, 700, { right: true }); assert.equal(count(walk, "bossArena"), 0); assert.equal(sim.boss.arena.locked, false);
+  assert.ok(sim.player.x > ARENA.x1 + 100, `walked through the arena ${sim.player.x}`);
+});
+
+test("respawning right of the arena with the Maton alive: walking back in locks only when he is well inside, never outside the right wall", async () => {
+  const m = await bossMap([{ type: "checkpoint", col: 40, row: CP_Y, w: 64, h: 128 }]);
+  const sim = createSim(m, { viewW: 5000 }); sim.player.x = 40 * TS; collect(sim, 5, {}); assert.ok(sim.checkpoints[1].on);
+  dieAndRespawn(sim); assert.ok(sim.player.x > ARENA.x1);
+  let lockedAt = null;
+  for (let i = 0; i < 900; i++) {
+    collect(sim, 1, { left: true }); const p = sim.player;
+    if (sim.boss.arena.locked && lockedAt === null) lockedAt = p.x;
+    if (sim.boss.arena.locked) assert.ok(p.x + p.w <= ARENA.x1 + 1 && p.x >= ARENA.x0 - 1, `inside the walls ${p.x}`);
+  }
+  assert.ok(lockedAt !== null && lockedAt + 64 < ARENA.x1 - 150 + 20, `locked while inside: ${lockedAt}`);
+});
+
+// ---- v10: rewind only before a rewindStop ----
+const stopMap = (extra = []) => build(FLOOR(40), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "rewindStop", col: 8, row: 0, w: 8, h: 864 }, ...extra]);
+test("rewindStop: before the line useRewind works; past it useRewind returns false and allowed is false", async () => {
+  const sim = createSim(await stopMap(), { viewW: 5000, powers: { rewind: true } });
+  run(sim, 30, { right: true }); assert.ok(sim.rewind.allowed); assert.equal(sim.useRewind(), true);
+  while (sim.rewind.active) sim.step({}, STEP);
+  run(sim, 300, { right: true }); assert.ok(sim.player.x > 8 * TS);
+  assert.equal(sim.rewind.allowed, false); assert.equal(sim.useRewind(), false); assert.equal(sim.rewind.active, false);
+});
+test("rewindStop: a fatal fall past the line with charges left costs a life, no rewindStart", async () => {
+  const m = await build(TALL(3), [{ type: "spawn", col: 2, row: 2, w: 0, h: 0 }, { type: "rewindStop", col: 0, row: 0, w: 8, h: 864 }]);
+  const sim = createSim(m, { viewW: 5000, powers: { rewind: true, rewindCharges: 3 } }), all = [];
+  for (let i = 0; i < 400; i++) { sim.step({ right: i > 30 }, STEP); all.push(...sim.events); if (sim.events.some((e) => e.type === "hurt")) break; }
+  assert.equal(sim.lives, 2); assert.equal(sim.rewind.charges, 3); assert.ok(!all.some((e) => e.type === "rewindStart"));
+});
+test("rewindStop: respawning at a checkpoint before the line allows rewind again", async () => {
+  const sim = createSim(await stopMap([{ type: "checkpoint", col: 2, row: CP_Y, w: 64, h: 128 }, { type: "reel", col: 10, row: 6, w: 64, h: 64 }]), { viewW: 5000, powers: { rewind: true } });
+  const evs = collect(sim, 300, { right: true });
+  assert.equal(sim.rewind.allowed, false); assert.equal(count(evs, "charge"), 0);
+  sim.player.y = 5000; collect(sim, 200, {});
+  assert.equal(sim.lives, 2); assert.ok(sim.player.x < 8 * TS); assert.ok(sim.rewind.allowed); assert.equal(sim.useRewind(), true);
+});
+test("a map without a rewindStop always allows rewind", async () => {
+  const sim = createSim(await build(FLOOR(40), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }]), { viewW: 5000, powers: { rewind: true } });
+  run(sim, 300, { right: true }); assert.ok(sim.rewind.allowed); assert.equal(sim.useRewind(), true);
 });

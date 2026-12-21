@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SONGS, freq, steps, lengthSeconds, renderSong, toWav } from "../game/music.mjs";
+import { song as martes } from "../game/levels/martes/song.mjs";
+import { SONGS as BASE, freq, steps, lengthSeconds, renderSong, toWav } from "../game/music.mjs";
+
+const SONGS = { ...BASE, martes };
 
 test("every track of a song is as long as the others, and every token is a note, a hold, a rest or a drum", () => {
   for (const [name, s] of Object.entries(SONGS)) {

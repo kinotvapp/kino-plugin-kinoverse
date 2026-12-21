@@ -2,7 +2,7 @@
 import { t } from "./kit/index.mjs";
 import { INK, shade } from "./pixel-pen.mjs";
 import { rng } from "./street.mjs";
-import { awn } from "./martes-art.mjs";
+import { awn } from "./levels/martes/martes-art.mjs";
 
 const GLOW = "#ffd98a", RED = "#ef4444", GOLD = "#ffc53d", CREAM = "#f3e9dc", STEEL = "#b9c0cc", IRON = "#3a3f4d", CHROME = "#cfd8e3";
 const block = (p, color) => {
@@ -52,7 +52,7 @@ export const LEVEL_ART = {
     },
   },
   life: { w: 60, h: 60, paint(p) { p.line([[18, 4], [28, 16]], INK, 4); p.line([[42, 4], [32, 16]], INK, 4); p.box(2, 14, 56, 44, INK, 8); p.box(9, 21, 42, 26, "#ffffff", 4, 0); for (const x of [19, 36]) p.box(x, 28, 6, 10, INK, 0, 0); p.box(9, 50, 42, 4, RED, 0, 0); } },
-  // The tileset, in the order of game/assets/tiles.tsj: sidewalk top, brick fill, shop-awning edge (one-way), brick cornice.
+  // The tileset, in the order of game/levels/martes/tiles.tsj: sidewalk top, brick fill, shop-awning edge (one-way), brick cornice.
   tiles: {
     w: 384, h: 96,
     paint(p) {
@@ -97,7 +97,7 @@ export const LEVEL_ART = {
   // The town hall with its clock tower. The page draws the hands; the platforms come from the tiles, so nothing here sticks out.
   clocktower: {
     // o.floors extra storeys between the base and the clock (default 0): the finale's tower is climbed floor by floor, on
-    // balconies that zig-zag from side to side. Its height is 860 + 200 per floor; martes-parts.mjs follows this drawing.
+    // balconies that zig-zag from side to side. Its height is 860 + 200 per floor; levels/martes/martes-parts.mjs follows this drawing.
     w: 600, h: 860,
     paint(p, o = {}) {
       const brick = "#8a4a3f", stone = "#cfc4b2", T = 200 * (o.floors || 0);

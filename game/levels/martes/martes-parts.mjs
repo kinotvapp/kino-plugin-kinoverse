@@ -1,7 +1,7 @@
 // The solid / one-way / bounce parts of a map `building` object, built from the same art the page paints (MARTES kind + seed).
 // The art stores a bounce as a jump multiplier (1.15..1.6); the sim wants a launch speed: speed = round(JUMP_SPEED * multiplier).
 import { MARTES } from "./martes-art.mjs";
-import { rng } from "./street.mjs";
+import { rng } from "../../street.mjs";
 
 export const JUMP_SPEED = 1250; // TUNING.jumpSpeed in sim.mjs
 

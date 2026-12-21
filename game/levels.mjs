@@ -3,17 +3,20 @@
 // that a game update adds: it shows here as soon as Kino knows the pack, and fills with colour while it downloads.
 import { t } from "./kit/index.mjs";
 
+// load(): the level module, a default-export factory level(engine) (game/levels/<id>/level.mjs). Film 1 is bundled; a pack's lives at
+// /packs/<id>/level.mjs and is only imported once the pack is ready.
+const fromPack = (pack) => () => import(`/packs/${pack}/level.mjs`);
 export const LEVELS = [
-  { id: "martes", pack: null, poster: "posterMartes", power: "iconRewind", frames: 5,
+  { id: "martes", pack: null, load: () => import("./levels/martes/level.mjs"), poster: "posterMartes", power: "iconRewind", frames: 5,
     title: { es: "Regreso al Martes", en: "Back to Tuesday" }, powerName: { es: "Rebobinar", en: "Rewind" },
     blurb: { es: "Un pueblo de los cincuenta atrapado en un martes eterno.", en: "A 1950s town stuck in an endless Tuesday." } },
-  { id: "barco", pack: "barco", poster: "posterBarco", power: "iconPause", frames: 5,
+  { id: "barco", pack: "barco", load: fromPack("barco"), poster: "posterBarco", power: "iconPause", frames: 5,
     title: { es: "El Barco Que Sí Flotaba", en: "The Ship That Did Float" }, powerName: { es: "Pausa", en: "Pause" },
     blurb: { es: "Un crucero que se inclina y un agua que no deja de subir.", en: "A tilting liner and water that keeps rising." } },
-  { id: "colmillo", pack: "colmillo", poster: "posterColmillo", power: "iconForward", frames: 5,
+  { id: "colmillo", pack: "colmillo", load: fromPack("colmillo"), poster: "posterColmillo", power: "iconForward", frames: 5,
     title: { es: "Parque Colmillo", en: "Fang Park" }, powerName: { es: "Adelantar", en: "Fast-forward" },
     blurb: { es: "Selva, cercas apagadas y algo enorme que te persigue.", en: "Jungle, dead fences and something huge on your heels." } },
-  { id: "mansion", pack: "mansion", poster: "posterMansion", power: "iconProjector", frames: 5,
+  { id: "mansion", pack: "mansion", load: fromPack("mansion"), poster: "posterMansion", power: "iconProjector", frames: 5,
     title: { es: "La Mansión de las Trece Puertas", en: "The Mansion of Thirteen Doors" }, powerName: { es: "Proyector", en: "Projector" },
     blurb: { es: "Pasillos a oscuras donde solo se ve lo que tu pantalla ilumina.", en: "Dark halls where you only see what your screen lights up." } },
 ];
@@ -51,4 +54,24 @@ export async function saveProgress(storage, id, patch) {
   if (all[id].bestMs === undefined) delete all[id].bestMs;
   await storage.set(KEY, JSON.stringify(all));
   return all;
+}
+
+/** Checks the shape of what a level module returns (see docs/superpowers/specs/2026-12-20-ficha-de-nivel-design.md); throws on the first problem. */
+export function checkLevel(d) {
+  const bad = (m) => { throw new Error(`level ${d?.id}: ${m}`); };
+  if (!d || typeof d !== "object") bad("not an object");
+  if (!/^[a-z0-9-]{1,40}$/.test(d.id ?? "")) bad("id");
+  if (typeof d.name !== "string" || !d.name) bad("name");
+  if (typeof d.map !== "string" || !/\.(tmj|json)$/.test(d.map)) bad("map must be the URL of a .tmj");
+  if (!Array.isArray(d.song?.tracks) || !(d.song.bpm > 0)) bad("song needs bpm and tracks");
+  if (typeof d.power !== "string") bad("power");
+  if (typeof d.parts !== "function") bad("parts must be a function (building object -> parts)");
+  if (!Array.isArray(d.lanes) || !d.kinds || typeof d.kinds !== "object") bad("lanes (array) and kinds (object)");
+  if (typeof d.homage?.q !== "string") bad("homage.q");
+  if (typeof d.synopsis?.es !== "string" || typeof d.synopsis?.en !== "string") bad("synopsis {es, en}");
+  if (!d.cast?.npcs || !d.cast?.movers) bad("cast.npcs and cast.movers");
+  if (!d.lines?.chat || !d.lines?.say) bad("lines.chat and lines.say");
+  for (const [id, c] of Object.entries(d.lines.chat)) if (typeof c !== "function" && !Array.isArray(c)) bad(`chat ${id}`);
+  for (const h of ["enter", "update", "onEvent", "outro", "drawBack", "drawWorld", "drawFront", "drawHud", "ambient", "lights", "camTop"]) if (d[h] !== undefined && typeof d[h] !== "function") bad(`hook ${h} must be a function`);
+  return d;
 }

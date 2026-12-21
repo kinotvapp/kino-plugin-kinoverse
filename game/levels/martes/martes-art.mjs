@@ -1,8 +1,8 @@
 // Level 1, "Regreso al Martes": a small 1950s American town at night, under a storm. Same contract as street-art.mjs: each kind is
 // { make(r) -> { w, h, ...choices }, paint(p, o) } in logical units, painted with the pixel pen.
-import { t } from "./kit/index.mjs";
-import { INK, pen, shade } from "./pixel-pen.mjs";
-import { KINDS, between, bits, door, pick, wall, windowPane } from "./street-art.mjs";
+import { t } from "../../kit/index.mjs";
+import { INK, pen, shade } from "../../pixel-pen.mjs";
+import { KINDS, between, bits, door, pick, wall, windowPane } from "../../street-art.mjs";
 
 const GLOW = "#ffd98a", CREAM = "#efe6d2", IRON = "#3a3f4d", CHROME = "#cfd8e3", RED = "#c8323f";
 const WALLS = ["#9fd3c7", "#f0b9c2", "#efdc9a", "#a9c4e4", "#e6d6bd", "#c9b8e6"]; // pastel, a bit dim for the night
