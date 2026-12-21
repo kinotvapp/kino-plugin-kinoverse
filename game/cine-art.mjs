@@ -36,21 +36,6 @@ export const CINE = {
       for (let i = 0; i < 3; i++) { const x = DOORS.x + i * 100; p.box(x, 340, 100, h - 340, "#b4323f"); p.box(x + 14, 356, 72, 190, lit ? "#ffd98a" : "#5a5560", 0, 4); p.oval(x + (i === 1 ? 14 : 72), 470, 12, 12, GOLD, 3); }
     },
   },
-  claudia: {
-    w: 120, h: 130,
-    paint(p, o) {
-      const blink = o.blink;
-      p.oval(18, 8, 84, 84, "#3b2a4a"); // hair
-      p.box(14, 50, 22, 70, "#3b2a4a", 8, 4); p.box(84, 50, 22, 70, "#3b2a4a", 8, 4);
-      p.oval(28, 22, 64, 72, "#f2c7a5");
-      p.box(24, 14, 72, 26, "#3b2a4a", 12, 0); p.box(32, 4, 56, 18, RED, 4); p.box(30, 18, 60, 8, shade(RED, 0.7), 0, 3); // cap
-      for (const x of [42, 66]) p.box(x, 50, 10, blink ? 3 : 12, INK, 2, 0);
-      p.oval(36, 66, 12, 8, "#f59b9b", 0); p.oval(72, 66, 12, 8, "#f59b9b", 0);
-      p.box(50, 74, 20, 6, shade(RED, 0.85), 3, 0);
-      p.poly([[20, 130], [26, 100], [94, 100], [100, 130]], RED); p.box(52, 100, 16, 30, CREAM, 0, 3); // uniform
-      p.line([[22, 50], [22, 30], [60, 16]], INK, 4); p.oval(14, 44, 14, 18, "#2c2430", 3); // headset
-    },
-  },
   /** A film the plugins could not bring: our own poster, with its invented title. */
   fakePoster: {
     w: 120, h: 180,

@@ -14,9 +14,8 @@ test("every character, boss frame and small piece paints on whole pixels, on any
   }
 });
 
-test("static frames are deterministic and differ from each other", () => {
+test("talking frames are deterministic and differ from the resting ones", () => {
   const sig = (kind) => { const out = []; CHARACTERS[kind].paint(pen({ fillStyle: "", fillRect(x, y, w, h) { out.push(`${x},${y},${w},${h},${this.fillStyle}`); } }, 0.3125), {}); return out.join("|"); };
-  assert.equal(sig("maton_walk0"), sig("maton_walk0"));
-  assert.notEqual(sig("estatica_idle0"), sig("estatica_idle1"));
-  assert.notEqual(sig("maton_walk0"), sig("maton_walk1"));
+  assert.equal(sig("profe"), sig("profe"));
+  assert.notEqual(sig("profe"), sig("profe_talk"));
 });

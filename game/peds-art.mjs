@@ -1,5 +1,5 @@
 // The passers-by on level 1's far sidewalk: six townsfolk, each stuck in the same Tuesday stroll. Side view, facing
-// right (the game mirrors the ones walking left), 90 x 150 with the feet at the bottom, four walk frames each.
+// right (the game mirrors the ones walking left), 90 x 150 with the feet at the bottom, four walk frames each (three of them live in npcs-art.mjs now).
 // Big heads like the rest of the town's cast, so the face has room: eye with a glint, brow, nose, cheek, mouth, ear.
 import { INK, shade } from "./pixel-pen.mjs";
 
@@ -37,36 +37,6 @@ function head(p, x, y, skin, { mouth = "#9e3b3b", cheek = "#f0a0a0", open = fals
   p.box(x + 8, y + 16, 5, 7, shade(skin, 0.88), 2, 0); // ear
 }
 
-/** The market lady: headscarf, cardigan, a straw bag with a leek and a carrot held out in front. */
-function lady(p, f) {
-  const s = STRIDE[f], b = s.bob, skin = "#e8b488", knit = "#b86b4b", skirt = "#6f5a8e", scarf = "#e2b13c";
-  arm(p, 36, 54 + b, -s.arm * 0.6, shade(knit, 0.76), shade(skin, 0.85));
-  legs(p, s, 42, 112 + b, "#d9a982", "#4a3328", 10);
-  p.volume(p.poly([[23, 86 + b], [61, 86 + b], [69, 126 + b], [15, 126 + b]], skirt), skirt, 2);
-  p.volume(p.box(22, 48 + b, 42, 42, knit, 12), knit, 2); for (const y of [58, 68, 78]) p.box(58, y + b, 3, 3, PAPER, 0, 0);
-  p.box(20, 18 + b, 16, 30, scarf, 6); // scarf falling behind
-  head(p, 25, 16 + b, skin);
-  p.poly([[23, 30 + b], [30, 12 + b], [50, 8 + b], [62, 20 + b], [44, 22 + b]], scarf); // scarf over the head
-  for (const [x, y] of [[32, 14], [44, 12], [26, 30], [52, 16]]) p.box(x, y + b, 3, 3, "#c8323f", 0, 0);
-  p.box(36, 48 + b, 10, 7, scarf, 3); // the knot under the chin
-  const [hx, hy] = arm(p, 44, 54 + b, 0.6 + s.arm * 0.4, shade(knit, 1.12), skin, 32);
-  p.line([[hx + 12, hy - 2], [hx + 20, hy - 18]], "#5d9b46", 5); p.poly([[hx + 4, hy], [hx + 9, hy], [hx + 3, hy - 13]], "#e07a2e", 3); // leek + carrot
-  p.box(hx - 5, hy - 2, 25, 22, "#c9a46a", 4); for (const y of [5, 12]) p.box(hx - 3, hy + y, 21, 2, shade("#c9a46a", 0.8), 0, 0); // the straw bag
-}
-
-/** The old man: stooped, fedora, white moustache and hair, a cane that plants on the contact frames. */
-function grandpa(p, f) {
-  const s = STRIDE[f], b = s.bob, skin = "#f0c29a", knit = "#8a6a4a", hat = "#5c5f66", white = "#e8e4dc";
-  arm(p, 42, 58 + b, -s.arm * 0.5, shade(knit, 0.76), shade(skin, 0.85), 30);
-  legs(p, s, 38, 98 + b, "#4b4f5c", "#2e2a2a");
-  p.volume(p.poly([[26, 102 + b], [52, 102 + b], [62, 58 + b], [34, 52 + b]], knit), knit, 2);
-  head(p, 36, 24 + b, skin, { cheek: "#f4a8a0" });
-  p.box(38, 34 + b, 10, 16, white, 3, 0); p.box(60, 46 + b, 14, 5, white, 2, 0); // white hair at the nape, moustache
-  p.box(37, 12 + b, 34, 15, hat, 4); p.box(38, 20 + b, 32, 3, "#2b2b30", 0, 0); p.box(31, 24 + b, 46, 5, hat, 2);
-  const [hx, hy] = arm(p, 52, 60 + b, s.arm * 0.5 + 0.4, shade(knit, 1.12), skin, 28), plant = f % 2 === 0;
-  p.line([[hx, hy - 2], [hx + (plant ? 12 : 6), plant ? 150 : 142]], "#6b4426", 5); p.line([[hx - 6, hy - 5], [hx + 1, hy - 8]], "#6b4426", 5);
-}
-
 /** The newsboy: a kid in a flat cap and braces, a stack of papers under his arm, shouting the news. */
 function newsboy(p, f) {
   const s = STRIDE[f], b = s.bob, skin = "#f0c29a", shirt = "#e8e2d0", cap = "#7a6a4a";
@@ -80,21 +50,6 @@ function newsboy(p, f) {
   p.box(23, 28 + b, 38, 14, cap, 6); for (const x of [28, 36, 44, 52]) p.box(x, 32 + b, 3, 3, shade(cap, 0.76), 0, 0); p.box(53, 37 + b, 16, 5, shade(cap, 0.8), 2);
   p.box(40, 74 + b, 24, 22, PAPER, 2); for (const y of [80, 87]) p.box(44, y + b, 16, 2, GREY, 0, 0); // the stack against his side
   p.oval(54, 90 + b, 11, 11, skin, 3); // his hand under the stack
-}
-
-/** The office clerk: tall, navy suit, red tie, fedora, a briefcase swinging. */
-function clerk(p, f) {
-  const s = STRIDE[f], b = s.bob, skin = "#e8b488", suit = "#2f3b5c", hat = "#2a2a33";
-  arm(p, 36, 56 + b, -s.arm, shade(suit, 0.74), shade(skin, 0.85), 38);
-  legs(p, s, 42, 104 + b, suit, "#1c1a1a");
-  p.volume(p.poly([[28, 52 + b], [58, 52 + b], [60, 108 + b], [26, 108 + b]], suit), suit, 2);
-  p.poly([[42, 52 + b], [56, 52 + b], [50, 70 + b]], PAPER, 3); p.line([[50, 55 + b], [50, 69 + b]], "#b4323f", 4); // shirt + tie
-  head(p, 26, 20 + b, skin, { mouth: "#8a4a3a", cheek: "#e89a86" });
-  p.box(27, 23 + b, 13, 18, "#3a2a20", 4); // hair at the back, up to the brim
-  p.box(28, 6 + b, 34, 17, hat, 4); p.box(29, 15 + b, 32, 3, "#8a2a2a", 0, 0); p.box(21, 20 + b, 48, 5, hat, 2);
-  const [hx, hy] = arm(p, 46, 56 + b, s.arm, shade(suit, 1.18), skin, 38);
-  p.line([[hx - 4, hy - 1], [hx - 2, hy + 3]], INK, 3); p.line([[hx + 4, hy - 1], [hx + 2, hy + 3]], INK, 3);
-  p.box(hx - 13, hy + 2, 27, 18, "#6b3f22", 3); p.box(hx - 1, hy + 6, 4, 3, "#d9a63a", 0, 0); // briefcase + clasp
 }
 
 /** The young woman: a full polka-dot skirt that sways, a ponytail with a bow, a handbag on her forearm. */
@@ -128,9 +83,10 @@ function reader(p, f) {
   arm(p, 46, 56 + b, 0.5, shade(coat, 1.12), skin, 14);
 }
 
-const PAINT = [lady, grandpa, newsboy, clerk, girl, reader];
+// Persons 0, 1 and 3 (the lady, the old man, the office worker) are pixel art now: PED0, PED1 and PED3 in npcs-art.mjs.
+const PAINT = { 2: newsboy, 4: girl, 5: reader };
 // The strollers on the sidewalk, one per person: ph spreads them along it, dir is where they walk, v who they are.
 // The band they loop in is barely wider than the screen, so a second copy of anyone would show twice at once.
 export const PEDS = [{ ph: 0.05, dir: 1, v: 0 }, { ph: 0.21, dir: -1, v: 1 }, { ph: 0.38, dir: 1, v: 2 }, { ph: 0.55, dir: -1, v: 3 }, { ph: 0.71, dir: 1, v: 4 }, { ph: 0.87, dir: -1, v: 5 }];
 export const PEDS_ART = {};
-for (let v = 0; v < PED_KINDS; v++) for (let f = 0; f < PED_FRAMES; f++) PEDS_ART[`ped${v}_${f}`] = { w: 90, h: 150, paint: (p) => PAINT[v](p, f) };
+for (const v of Object.keys(PAINT)) for (let f = 0; f < PED_FRAMES; f++) PEDS_ART[`ped${v}_${f}`] = { w: 90, h: 150, paint: (p) => PAINT[v](p, f) };

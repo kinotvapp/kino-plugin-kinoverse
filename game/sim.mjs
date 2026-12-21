@@ -27,7 +27,7 @@ export const CHASE_DELAY_MS = 1200, CHASE_GAP = 700, CHASE_RAMP_MS = 6000, CHASE
 export const CHASE_WAVE = { periodMs: 7000, surgeMs: 2500, surge: 1.05, lull: 0.75, blendMs: 400, leash: 1000, catchUp: 1.25 };
 export const STUMBLE = { ms: 700, slow: 0.3 };
 export const REWIND_MS = 700, REWIND_BACK_MS = 3000, SAFE_MS = 1000;
-export const BOSS = { hp: 3, w: 150, h: 220, walkSpeed: 110, chargeSpeed: 760, walkMs: 1500, windupMs: 600, stunMs: 1800, hurtMs: 500, faster: 1.25 };
+export const BOSS = { hp: 3, w: 150, h: 220, walkSpeed: 110, chargeSpeed: 760, walkMs: 1500, windupMs: 600, stunMs: 1800, hurtMs: 800, faster: 1.25 };
 export const CLIMB_SPEED = 110, CLIMB_LEAD_MS = 1500, CLIMB_RESTART_MS = 1500; // CLIMB_SPEED: see the bot in test/sim.test.mjs
 // v8 The final boss, La Estatica, over the widened tower-top ledge. A `final` object marks her arena (props x0, x1, ledgeY) and
 // float spot. She wakes when he lands on the ledge (which also ends the climb: she faces him now). Phase per remaining hp:

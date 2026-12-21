@@ -57,8 +57,8 @@
     },
     {
       "path": "game/characters-art.mjs",
-      "bytes": 24085,
-      "sha256": "9df5788c82eb9ab60ff6c6d8c6cbb5ab928513443cd71710e69b93de4ce41bbc"
+      "bytes": 15793,
+      "sha256": "6884b840312af806535dd2f0be1128e58a1f978b18b8f001d539f85c0c5985a9"
     },
     {
       "path": "game/charlas.mjs",
@@ -67,8 +67,8 @@
     },
     {
       "path": "game/cine-art.mjs",
-      "bytes": 4099,
-      "sha256": "2e9619f545c0b4807bea03d405ef6d55dcf246c86665340827bec68381619ea5"
+      "bytes": 3277,
+      "sha256": "dbed147e559a6f573dbfefb407fd4f250ac24f038e5becc3132d261159205ced"
     },
     {
       "path": "game/homage.mjs",
@@ -79,6 +79,16 @@
       "path": "game/index.html",
       "bytes": 261,
       "sha256": "e7f0bcd775c7876660bdd00db07f648b587ebcc807d6ced0ba7b6e40ef810f93"
+    },
+    {
+      "path": "game/kino-art.mjs",
+      "bytes": 76949,
+      "sha256": "208c4ae38b11405f65c831513ee18d0d5c0467ec9d84c927b9208cf62f234940"
+    },
+    {
+      "path": "game/kino-sprite.mjs",
+      "bytes": 753,
+      "sha256": "2ed0288c638aa737ddf31fa6be09b06324d40b5576d7df4c1fac8dcf6f80ebdb"
     },
     {
       "path": "game/kit/achievements.mjs",
@@ -197,8 +207,8 @@
     },
     {
       "path": "game/level-art.mjs",
-      "bytes": 30481,
-      "sha256": "9f2dd2be3f5445d7e0c39acf911c2a34f1605c225d99c80c5ef8a8b9fb065e8e"
+      "bytes": 17328,
+      "sha256": "a818864445736b54611a053797484a252893c4b94dbd2fe174984c74bae8db64"
     },
     {
       "path": "game/levels.mjs",
@@ -207,8 +217,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 108100,
-      "sha256": "704ed2436916400095e0d189aafcda7323a9c2692030cb2b0247bcdf048bab1e"
+      "bytes": 110320,
+      "sha256": "d8c38670e68f4e7776cfb202e784ffd3e21a4204e06f93707d7bfd5e60535048"
     },
     {
       "path": "game/martes-art.mjs",
@@ -221,14 +231,34 @@
       "sha256": "ae7eee4724599c5abe9208208d7bd3efe3769e40dc4ee0645a1501b21a1e9171"
     },
     {
+      "path": "game/maton-art.mjs",
+      "bytes": 79797,
+      "sha256": "cd46f60a37308e09423a0c3ab57974011246b6ecb0c4efccf2f765ff4b8f8cc5"
+    },
+    {
+      "path": "game/maton-sprite.mjs",
+      "bytes": 1643,
+      "sha256": "d9c4842c4dfd7321bdbd2a799e7e6fa31c14121a00744c011ddfa0e3f2e489f6"
+    },
+    {
       "path": "game/music.mjs",
       "bytes": 12603,
       "sha256": "32fd12ab7b82f60433ce9e4eba1e5ebea796d542efe6eada44d47ed7ab38e5ad"
     },
     {
+      "path": "game/npc-sprite.mjs",
+      "bytes": 4546,
+      "sha256": "ce718109b0ee889c70e8578a27fa9a629d7dc6102c3f64b3db288be8f0a83a58"
+    },
+    {
+      "path": "game/npcs-art.mjs",
+      "bytes": 148309,
+      "sha256": "e999960a69107b59668f4b8a2ff30130dcb2a6da72d62cdf3e168616207b8fe6"
+    },
+    {
       "path": "game/peds-art.mjs",
-      "bytes": 9939,
-      "sha256": "1bbcecb9589c51f09de78c0d77fc322d85c2c5896f1eaadf8fdcf451197046ba"
+      "bytes": 6654,
+      "sha256": "5955016377a86d8188843f7f88710f2b2d2bbd4c57fa7388eb820f44263ac650"
     },
     {
       "path": "game/pixel-pen.mjs",
@@ -243,22 +273,12 @@
     {
       "path": "game/sim.mjs",
       "bytes": 38718,
-      "sha256": "ec5862fd4bf541ecb0e8ee1ae0fdc48c562270369d0b692d7228fc403a965824"
+      "sha256": "2017d6a0d8588164cc8deace31225f66fdfc65dd67c3b84c1d11cfd257b362fc"
     },
     {
       "path": "game/smoke.mjs",
       "bytes": 1605,
       "sha256": "0aa7e36b37f41118ab857108dc3564582a732f90a3304edc583928e01996b435"
-    },
-    {
-      "path": "game/sprites/player-54.png",
-      "bytes": 7015,
-      "sha256": "19dd01150ef4961790fd9505ee3448871b58e334b34d1f47874e711820265c46"
-    },
-    {
-      "path": "game/sprites/player-72.png",
-      "bytes": 11061,
-      "sha256": "071fe4b300372797f2365ef1db93192e44a79c64cd687b2975716fba22086ead"
     },
     {
       "path": "game/sprites/player-title.png",

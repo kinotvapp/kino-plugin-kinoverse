@@ -5,19 +5,12 @@ import { rng } from "./street.mjs";
 
 const GLOW = "#ffd98a", RED = "#c8323f", GOLD = "#ffc53d", CREAM = "#f3e9dc", STEEL = "#b9c0cc", IRON = "#3a3f4d", CHROME = "#cfd8e3", COPPER = "#c9703a", WOOD = "#8a5a33";
 const STATIC = ["#4a4654", "#6d6878", "#6d6878", "#8f8a9c", "#b9b4c4", "#8a5a8a", "#4f8a94"];
-const JACKET = ["#3f3a4a", "#5a5468", "#5a5468", "#6d6878", "#4a4654", "#8a5a8a"], SLEEVE = ["#8f8a9c", "#b9b4c4", "#b9b4c4", "#a8a2b6", "#6d6878", "#4f8a94"], SKIN_STATIC = ["#a8a2b6", "#b9b4c4", "#b9b4c4", "#d4d0de", "#8f8a9c", "#8a5a8a"], DARK_STATIC = ["#2c2830", "#3a3542", "#4a4654", "#3a3542"];
-const FLASH = ["#ffffff", "#f4f2fa", "#ffffff", "#e6e2f0"];
 
 /** Noise over the inside of a shape, with a few darker scanlines. keep(x, y) false leaves a hole. */
 const noise = (p, s, r, tones = STATIC, keep) => p.rows(s, (a, b, y) => {
   const dim = r() < 0.07;
   for (let x = a; x < b; x++) { if (keep && !keep(x, y)) continue; const c = tones[Math.floor(r() * tones.length)]; p.rect(x, y, 1, 1, dim ? shade(c, 0.7) : c); }
 });
-/** Loose pixels just outside a shape's left and right edges, so the cloud looks like it is fraying. */
-const wisp = (p, s, r, tones = STATIC, reach = 7) => p.rows(s, (a, b, y) => {
-  for (let k = 0; k < reach; k++) { if (r() < 0.55 - k * 0.07) p.rect(a - 1 - k, y, 1, 1, tones[Math.floor(r() * tones.length)]); if (r() < 0.55 - k * 0.07) p.rect(b + k, y, 1, 1, tones[Math.floor(r() * tones.length)]); }
-});
-const star = (p, x, y, s, color = "#ffe27a") => p.poly([[x, y - s], [x + s * 0.3, y - s * 0.3], [x + s, y - s * 0.2], [x + s * 0.45, y + s * 0.25], [x + s * 0.65, y + s], [x, y + s * 0.5], [x - s * 0.65, y + s], [x - s * 0.45, y + s * 0.25], [x - s, y - s * 0.2], [x - s * 0.3, y - s * 0.3]], color, 3);
 const sparkle = (p, x, y, s, color = "#fff4c4") => { p.line([[x - s, y], [x + s, y]], color, 4); p.line([[x, y - s], [x, y + s]], color, 4); p.rect(p.P(x), p.P(y), 1, 1, "#ffffff"); };
 
 // --- The Profe
@@ -141,73 +134,6 @@ function workshop(p) {
   p.line([[380, 122], [396, 96]], CHROME, 4); p.line([[380, 122], [356, 94]], CHROME, 4);
 }
 
-// --- Matón de Estática: a hulking bully made of static in a letterman-style jacket.
-function maton(p, f) {
-  const r = rng(f.seed, 31), gone = f.kind === "gone", charge = f.kind === "charge", hurt = f.kind === "hurt";
-  const sx = hurt ? 1.14 : 1, sy = hurt ? 0.8 : 1, oy = hurt ? 260 - 260 * sy : 0, lean = charge ? 26 : 0, drop = charge ? 16 : 0;
-  const X = (x) => 110 + (x - 110) * sx, Y = (y) => oy + y * sy;
-  const keep = gone ? (x, y) => r() < Math.min(0.95, 0.2 + (y / p.P(260)) * 0.95) : undefined, ln = gone ? 0 : 5;
-  const oval = (x, y, w, h, tones, dy = 0) => noise(p, p.oval(X(x), Y(y + dy), w * sx, h * sy, null, ln), r, tones, keep);
-  const box = (x, y, w, h, tones, rad, dy = 0) => noise(p, p.box(X(x), Y(y + dy), w * sx, h * sy, null, rad, ln), r, tones, keep);
-  const solid = (fn) => { if (!gone) fn(); };
-  // legs and boots (swing in the walk frames)
-  const lift = [f.kind === "walk0" ? 14 : 0, f.kind === "walk1" ? 14 : 0];
-  [[52, lift[0]], [120, lift[1]]].forEach(([x, up]) => { box(x + (charge ? lean * 0.4 : 0), 196 - up, 50, 54, DARK_STATIC, 12); solid(() => p.box(X(x - 10), Y(238 - up), 68 * sx, 22 * sy, INK, 8, 0)); });
-  // torso, the jacket: dark body, light sleeves, red rib bands, a patch
-  box(36 + lean, 76 + drop, 148, 132, JACKET, 34);
-  oval(-6 + lean * 0.7, 84 + drop, 58, 118, SLEEVE); oval(168 + lean * 1.2, 84 + drop, 58, 118, SLEEVE);
-  oval(0 + lean * 0.5, 180 + drop, 48, 42, SKIN_STATIC); oval(172 + lean * 1.3, 180 + drop, 48, 42, SKIN_STATIC);
-  solid(() => {
-    p.box(X(36 + lean), Y(194 + drop), 148 * sx, 14 * sy, RED, 0, 0); p.box(X(36 + lean), Y(198 + drop), 148 * sx, 3 * sy, CREAM, 0, 0);
-    for (const x of [-4 + lean * 0.7, 166 + lean * 1.2]) { p.box(X(x), Y(168 + drop), 58 * sx, 12 * sy, RED, 0, 0); p.box(X(x), Y(172 + drop), 58 * sx, 3 * sy, CREAM, 0, 0); }
-    p.box(X(78 + lean), Y(70 + drop), 64 * sx, 14 * sy, RED, 6, 3); // collar rib
-    p.box(X(122 + lean), Y(110 + drop), 44 * sx, 52 * sy, CREAM, 8, 3); for (const [x, y, w, h] of [[130, 118, 8, 36], [130, 118, 26, 8], [130, 134, 20, 7], [130, 148, 26, 6]]) p.box(X(x + lean), Y(y + drop), w * sx, h * sy, RED, 0, 0); // the letter patch
-  });
-  // head: a flat-top, a heavy brow, mean eyes, a frown
-  const hx = lean + (charge ? 6 : 0), hy = drop + (charge ? 6 : 0);
-  oval(66 + hx, 6 + hy, 90, 80, SKIN_STATIC); box(70 + hx, 2 + hy, 82, 22, DARK_STATIC, 8);
-  solid(() => {
-    const e = (x) => X(x + hx), ey = Y(40 + hy);
-    for (const x of [84, 116]) {
-      if (hurt) { p.line([[e(x), ey], [e(x + 18), ey + 12]], INK, 5); p.line([[e(x + 18), ey], [e(x), ey + 12]], INK, 5); }
-      else { p.box(e(x), ey, 22 * sx, 15 * sy, "#ffffff", 0, 3); p.box(e(x + (x < 100 ? 12 : 4)), ey + 4 * sy, 7 * sx, 9 * sy, charge ? RED : "#8a2030", 0, 0); }
-    }
-    p.line([[e(78), Y(30 + hy)], [e(102), Y(46 + hy)]], INK, 8); p.line([[e(144), Y(30 + hy)], [e(120), Y(46 + hy)]], INK, 8);
-    if (hurt) p.oval(e(92), Y(66 + hy), 30 * sx, 12 * sy, INK, 3);
-    else { p.box(e(88), Y(64 + hy), 44 * sx, charge ? 14 * sy : 9 * sy, INK, 3, 0); for (const x of [92, 104, 116]) p.box(e(x), Y(65 + hy), 8 * sx, 5 * sy, "#ffffff", 0, 0); }
-  });
-  if (charge) for (const [x, y, d] of [[44, -6, 0], [150, -10, 1], [28, 20, 2], [172, 14, 3]]) p.oval(X(x + hx), Y(y + hy), 30 + d * 3, 22, "rgba(255,255,255,0.78)", 0);
-  if (hurt) { star(p, X(52), Y(0), 14); star(p, X(112), Y(-10 + 6), 12, "#fff4c4"); star(p, X(164), Y(4), 14); }
-  if (gone) for (let i = 0; i < 60; i++) { const x = p.P(10 + r() * 200), y = p.P(r() * 230), tones = STATIC; if (r() < 0.9 - (y / p.P(260)) * 0.6) p.rect(x, y, 1 + (r() < 0.2 ? 1 : 0), 1, tones[Math.floor(r() * tones.length)]); }
-}
-
-// --- La Estática: a huge cloud of grey static with a sly face.
-function estatica(p, f) {
-  const r = rng(f.seed, 47), hit = f.kind === "hit", angry = f.kind === "angry", tones = hit ? FLASH : STATIC, b = f.bob ?? 0;
-  const lobes = [[40, 110, 480, 290], [8, 180, 200, 170], [352, 150, 204, 200], [120, 30, 220, 190], [300, 44, 184, 160], [70, 320, 170, 96], [320, 312, 180, 104]];
-  const grow = 5;
-  for (const [x, y, w, h] of lobes) p.oval(x - grow, y - grow + b, w + 2 * grow, h + 2 * grow, hit ? "#d4d0de" : INK, 0); // one even outline for the whole cloud
-  const shapes = lobes.map(([x, y, w, h]) => p.oval(x, y + b, w, h, null, 0));
-  const seen = new Set(); // the lobes overlap: each pixel gets its noise once
-  for (const s of shapes) noise(p, { y: s.y, rows: s.rows }, r, tones, (x, y) => { const k = x + "," + y; return seen.has(k) ? false : (seen.add(k), true); });
-  for (const s of [shapes[1], shapes[2], shapes[5], shapes[6], shapes[0]]) wisp(p, s, r, tones);
-  if (!hit) for (const [x, y, w, h] of [[150, 300, 260, 70], [60, 220, 90, 60], [420, 230, 80, 60]]) noise(p, p.oval(x, y + b, w, h, null, 0), r, ["#3a3542", "#4a4654", "#4a4654", "#6d6878"]); // dim patches under the face
-  const eye = "#e8e4f0", ey = 160 + b;
-  for (const x of [168, 306]) {
-    if (hit) { p.line([[x + 8, ey + 8], [x + 66, ey + 56]], INK, 8); p.line([[x + 66, ey + 8], [x + 8, ey + 56]], INK, 8); continue; }
-    p.oval(x, ey, 86, 66, eye, 5); p.oval(x + (x < 250 ? 34 : 22), ey + 20, 30, 34, angry ? RED : "#2c2430", 0); p.rect(p.P(x + (x < 250 ? 44 : 32)), p.P(ey + 28), 2, 2, "#ffffff");
-    p.poly([[x - 6, ey - 4], [x + 92, ey - 4], [x + 92, ey + (angry ? 20 : 30)], [x - 6, ey + (angry ? 20 : 30)]], "#4a4654", 0); // heavy sly lid
-    p.line([[x - 4, ey + (angry ? 20 : 30)], [x + 90, ey + (angry ? 20 : 30)]], INK, 6);
-  }
-  if (angry) { p.line([[158, ey - 24], [254, ey + 8]], INK, 12); p.line([[400, ey - 24], [304, ey + 8]], INK, 12); }
-  else if (!hit) { p.line([[160, ey - 16], [252, ey - 12]], INK, 10); p.line([[304, ey - 12], [398, ey - 26]], INK, 10); }
-  const my = 306 + b;
-  if (angry) {
-    const pts = []; for (let i = 0; i <= 12; i++) pts.push([186 + i * 15, my + (i % 2 ? 22 : 0)]);
-    p.line(pts, INK, 10); for (let i = 1; i < 12; i += 2) p.poly([[186 + i * 15 - 6, my + 22], [186 + i * 15 + 6, my + 22], [186 + i * 15, my + 8]], "#ffffff", 0);
-  } else if (hit) p.oval(250, my - 4, 60, 40, INK, 3);
-  else { const pts = []; for (let i = 0; i <= 20; i++) pts.push([180 + i * 10, my + Math.sin(i * 0.9) * 8 - (i > 14 ? (i - 14) * 2 : 0)]); p.line(pts, INK, 9); p.line([[360, my - 4], [376, my - 14]], INK, 6); }
-}
 function wave(p) {
   const r = rng(3, 61), W = p.P(160), H = p.P(90), pts = [];
   for (let x = 0; x < W; x++) { const u = x / W, edge = Math.min(1, u * 5, (1 - u) * 5), j = (Math.floor(x / 3) % 5) * 0.2 + Math.sin(x * 0.7) * 0.2; const half = H * (0.18 + 0.28 * edge) * (0.7 + j * 0.8); pts.push([Math.round(H / 2 - half), Math.round(H / 2 + half)]); }
@@ -254,7 +180,6 @@ function rewind(p) {
 }
 const pip = (lit) => ({ w: 28, h: 28, paint(p) { if (lit) p.glow(14, 14, 13, "255,205,90", 0.5); p.oval(4, 4, 20, 20, lit ? GOLD : "#4a4654", 4); if (lit) p.oval(8, 8, 6, 6, "#fff4c4", 0); } });
 
-const frame = (kind, seed, w, h, paint) => ({ w, h, paint: (p, o) => paint(p, { kind, seed: o?.seed ?? seed }) });
 export const CHARACTERS = {
   profe: { w: 120, h: 180, paint: (p) => profe(p, false) },
   profe_talk: { w: 120, h: 180, paint: (p) => profe(p, true) },
@@ -263,17 +188,6 @@ export const CHARACTERS = {
   teleauto: { w: 560, h: 320, paint: (p) => teleauto(p, false) },
   teleauto_on: { w: 560, h: 320, paint: (p) => teleauto(p, true) },
   workshop: { w: 520, h: 300, paint: workshop },
-  maton: frame("idle", 1, 220, 260, (p, f) => maton(p, f)),
-  maton_walk0: frame("walk0", 2, 220, 260, (p, f) => maton(p, f)),
-  maton_walk1: frame("walk1", 3, 220, 260, (p, f) => maton(p, f)),
-  maton_charge: frame("charge", 4, 220, 260, (p, f) => maton(p, f)),
-  maton_hurt: frame("hurt", 5, 220, 260, (p, f) => maton(p, f)),
-  maton_gone: frame("gone", 6, 220, 260, (p, f) => maton(p, f)),
-  estatica: frame("idle", 1, 560, 420, (p, f) => estatica(p, { ...f, bob: 0 })),
-  estatica_idle0: frame("idle", 1, 560, 420, (p, f) => estatica(p, { ...f, bob: 0 })),
-  estatica_idle1: frame("idle", 2, 560, 420, (p, f) => estatica(p, { ...f, bob: 6 })),
-  estatica_angry: frame("angry", 3, 560, 420, (p, f) => estatica(p, f)),
-  estatica_hit: frame("hit", 4, 560, 420, (p, f) => estatica(p, f)),
   wave: { w: 160, h: 90, paint: wave },
   eraser: { w: 120, h: 80, paint: eraser },
   letter: { w: 64, h: 48, paint: (p) => letter(p, false) },

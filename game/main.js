@@ -4,9 +4,15 @@ import { box, box as box_, dialogue, imageUrl, input, loadAssets, loadTiled, loo
 import { INK, pen } from "./pixel-pen.mjs";
 import { LEVEL_ART } from "./level-art.mjs";
 import { PEDS, PED_FRAMES } from "./peds-art.mjs";
+import * as NPCS from "./npcs-art.mjs";
+import { claudiaPose, enemyPose, estaticaPose, npcPose, pedPose, rolloPose, recolor, NPC_LOOKS } from "./npc-sprite.mjs";
 import { BOOTH, CINE, POSTER, SLOTS } from "./cine-art.mjs";
 import { MARTES, MARTES_LANES, paintStorm } from "./martes-art.mjs";
 import { CHARACTERS } from "./characters-art.mjs";
+import { MATON_CELL, MATON_CODES, MATON_FRAMES, MATON_PALETTE } from "./maton-art.mjs";
+import { decodeFrame, matonPose } from "./maton-sprite.mjs";
+import { KINO54_CELL, KINO54_CODES, KINO54_FRAMES, KINO54_PALETTE, KINO72_CELL, KINO72_CODES, KINO72_FRAMES, KINO72_PALETTE } from "./kino-art.mjs";
+import { kinoPose } from "./kino-sprite.mjs";
 import { POSTERS } from "./posters-art.mjs";
 import { TRAPS_ART } from "./traps-art.mjs";
 import { DOOR_SIGN, DVD_COVER, POSTER_TEXT, SHELF_BAND, SHELF_SLOTS, TITLE_ART, TV_KNOBS, TV_SCREEN } from "./title-art.mjs";
@@ -117,10 +123,13 @@ const powers = await kino.storage.get("salta.powers").then((v) => JSON.parse(v |
 const map = await loadTiled("assets/level1.tmj", { world: world({ cell: 1024 }), loadImage: async () => tileset() });
 const assets = await loadAssets({
   images: { mascot: "sprites/player-title.png" },
-  sheets: { hero72: { image: "sprites/player-72.png", grid: { frameW: 72, frameH: 72 } }, hero54: { image: "sprites/player-54.png", grid: { frameW: 54, frameH: 54 } } },
   sounds: Object.fromEntries(["jump", "coin", "stomp", "bump", "break", "hurt", "win", "over"].map((n) => [n, `audio/${n}.ogg`])),
 });
-const img = assets.images, sound = assets.sound, BIG = assets.sheets.hero72, SMALL = assets.sheets.hero54;
+const img = assets.images, sound = assets.sound;
+// Pixel art as code: one art per size (BIG in the town/cinema, SMALL in the level) and the Matón; each frame gets its canvas on first use.
+const BIG = { cell: KINO72_CELL, codes: KINO72_CODES, palette: KINO72_PALETTE, frames: KINO72_FRAMES, cache: new Map() };
+const SMALL = { cell: KINO54_CELL, codes: KINO54_CODES, palette: KINO54_PALETTE, frames: KINO54_FRAMES, cache: new Map() };
+const MATON = { cell: MATON_CELL, codes: MATON_CODES, palette: MATON_PALETTE, frames: MATON_FRAMES, cache: new Map() };
 const keys = input();
 // Music: composed in code (game/music.mjs), rendered once to PCM and looped straight in Web Audio like the effects. Not an
 // <audio> element: playing one makes the WebView take the audio focus from the game, Kino tells the page "loss" and the
@@ -253,37 +262,56 @@ function read(dt) {
   return inp;
 }
 
-// --- Player drawing: standing he faces the camera, moving he is seen from the side (sheets from tools/make_player_frames.py, one
-// per size, drawn pixel for pixel); code adds stretch and landing squash ---
-const FEET = 0.953; // where the feet stand in a cell
-const SIDE = 22; // sheet frames per looking side: 0 idle, 1 blink, 2 hurt, 3-10 walk, 11-18 run, 19 jump, 20 fall, 21 skid
+// --- Player drawing: pixel art from kino-art.mjs (one per size, drawn pixel for pixel, mirrored when he looks left); the pose comes from kinoPose ---
 const WALK_STRIDE = 32, RUN_STRIDE = 38; // logical units per cycle frame
-const anim = { phase: 0, idleT: 0, landT: 0, wasGrounded: true, vyBefore: 0 };
+const anim = { phase: 0, idleT: 0, landT: 0, deadT: 0, wasGrounded: true, vyBefore: 0 };
 const running = (p) => Math.abs(p.vx) > TUNING.walkMax + 40;
-function heroFrame(p, dead) {
-  const side = p.facing < 0 ? SIDE : 0, speed = Math.abs(p.vx);
-  if (dead) return side + 2;
-  if (!p.grounded) return side + (p.vy < 0 ? 19 : 20);
-  if (p.skid) return side + 21;
-  if (speed > 20) return side + (running(p) ? 11 : 3) + (Math.floor(anim.phase) % 8);
-  return side + (anim.idleT % 3600 > 3480 ? 1 : 0); // blink every ~3.6 s
-}
-/** Steps the sim and the animation clocks; `sheet` is the one he is drawn with (bigger means longer strides). */
-function advance(sim, dt, sheet = SMALL, frozen = false) {
+/** Steps the sim and the animation clocks; `art` is the one he is drawn with (bigger means longer strides). */
+function advance(sim, dt, art = SMALL, frozen = false) {
   anim.idleT += dt; sim.viewW = view.viewW;
   const vyBefore = sim.player.vy, lives = sim.lives, events = sim.step(frozen ? {} : read(dt), dt), p = sim.player;
   if (p.grounded && !anim.wasGrounded && vyBefore > 400) anim.landT = 130;
   anim.wasGrounded = p.grounded; anim.landT = sim.lives < lives ? 0 : Math.max(0, anim.landT - dt);
-  anim.phase = p.grounded ? anim.phase + (Math.abs(p.vx) * dt) / 1000 / ((running(p) ? RUN_STRIDE : WALK_STRIDE) * sheet.frames[0].w / SMALL.frames[0].w) : 0;
+  anim.deadT = sim.state === "dying" ? anim.deadT + dt : 0;
+  anim.phase = p.grounded ? anim.phase + (Math.abs(p.vx) * dt) / 1000 / ((running(p) ? RUN_STRIDE : WALK_STRIDE) * art.cell.w / SMALL.cell.w) : 0;
   return events;
 }
-function drawHero(sim, sheet = SMALL) {
-  const p = sim.player, f = sheet.frames[heroFrame(p, sim.state === "dying")];
-  let sx = 1, sy = 1;
-  if (!p.grounded && p.vy < 0) { sy = 1 + Math.min(0.12, (-p.vy / TUNING.jumpSpeed) * 0.12); sx = 1 / sy; }
-  if (anim.landT > 0) { const k = anim.landT / 130; sy = 1 - 0.14 * k; sx = 1 + 0.14 * k; }
-  const w = Math.round((f.w * sx) / 2) * 2, h = Math.round(f.h * sy), feet = Math.round(h * FEET); // whole pixels, whatever the stretch
-  ctx.drawImage(sheet.image, f.x, f.y, f.w, f.h, snap(p.x + p.w / 2) - w / 2 / view.art, snap(p.y + p.h) - feet / view.art, w / view.art, h / view.art);
+/** One small canvas per pixel-art frame, built the first time it is drawn. */
+const matonSeen = { boss: null, state: "", at: 0 };
+function artFrame(art, name) {
+  let c = art.cache.get(name);
+  if (!c) {
+    const { w, h } = art.cell, px = decodeFrame(art, name), rgb = art.palette.map((x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)));
+    c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d"), im = g.createImageData(w, h);
+    px.forEach((v, i) => { if (v) im.data.set([...rgb[v - 1], 255], i * 4); });
+    g.putImageData(im, 0, 0); art.cache.set(name, c);
+  }
+  return c;
+}
+const matonFrame = (name) => artFrame(MATON, name);
+const npcArt = (P) => ({ cell: NPCS[P + "_CELL"], codes: NPCS[P + "_CODES"], palette: NPCS[P + "_PALETTE"], frames: NPCS[P + "_FRAMES"], cache: new Map() });
+const NPC = Object.fromEntries(["VENDOR", "MAILMAN", "FLYER", "CLAUDIA", "ROLLO", "ENEMY", "ESTATICA", "PED0", "PED1", "PED3"].map((P) => [P, npcArt(P)]));
+// Clothing variants: same cell/codes/frames, recoloured palette, own frame cache. Look 0 is the original art.
+const LOOK_ARTS = Object.fromEntries(Object.entries(NPC_LOOKS).map(([P, rules]) => [P, rules.map((r) => (r ? { ...NPC[P], palette: recolor(NPC[P].palette, r), cache: new Map() } : NPC[P]))]));
+const lookOf = (P, n) => LOOK_ARTS[P][n % LOOK_ARTS[P].length];
+const PED_ART = { 0: NPC.PED0, 1: NPC.PED1, 3: NPC.PED3 }; // the persons drawn as pixel art; the others stay in peds-art.mjs
+/** Rollo, centred on the middle of the 90 x 90 box that starts at (x, y). */
+function drawRollo(x, y, flip, talking, clock) {
+  const k = 1 / view.art, c = NPC.ROLLO.cell;
+  drawNpc(NPC.ROLLO, rolloPose(clock, talking), x + 45, y + 45 - c.h * k / 2 + (c.feet + 1) * k, flip);
+}
+/** A frame of an NPC's art (it faces right) with its soles on `ground` and its middle on `x`; mirrored when `flip`. */
+function drawNpc(art, name, x, ground, flip = false) {
+  const f = artFrame(art, name), k = 1 / view.art;
+  ctx.save(); ctx.translate(snap(x), 0); if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(f, -f.width / 2 * k, snap(ground) - (art.cell.feet + 1) * k, f.width * k, f.height * k); ctx.restore();
+}
+function drawHero(sim, art = SMALL) {
+  const p = sim.player, dead = sim.state === "dying";
+  const f = artFrame(art, kinoPose({ dead, deadMs: anim.deadT, grounded: p.grounded, vy: p.vy, skid: p.skid, speed: Math.abs(p.vx), running: running(p), phase: anim.phase, idleMs: anim.idleT, landMs: anim.landT })), k = 1 / view.art;
+  ctx.save(); ctx.translate(snap(p.x + p.w / 2), 0); if (p.facing < 0) ctx.scale(-1, 1);
+  ctx.drawImage(f, -f.width / 2 * k, snap(p.y + p.h) - (art.cell.feet + 1) * k, f.width * k, f.height * k); ctx.restore();
 }
 
 // --- Title: a living room at night. Kino, seen from behind, watches an old TV, and the room is the menu: the TV's screen plays
@@ -655,8 +683,7 @@ const cine = (() => {
   const NO_CINEMA = LANES.map((l) => (l.name !== "buildings" ? l : { ...l, next: (r, n, row) => { const x = l.next(r, n, row); return x.kind === "cinema" ? { ...x, kind: "shop" } : x; } }));
   const CX = 2600, END = CX + 1360; // the facade starts at CX; he can walk up to its doors
   const facade = { kind: "cinemaKino", w: 1500, h: 620 }, facadeDark = { ...facade, lit: false };
-  const clerk = { kind: "claudia", w: 120, h: 130 }, clerkBlink = { ...clerk, blink: true };
-  const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: CHOICE });
+    const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: CHOICE });
   const CLAUDIA = "ClaudIA", KINO = "Kino", ROLLO = "Rollo", STATIC = t({ es: "¿La Estática?", en: "The Static?" });
   let sim, floor, street, traffic, car, films, lines, posters, seen, stage, active, said, rollo, darkT, missing, clock, detail = -1;
   const plugins = () => globalThis.kino?.plugins;
@@ -772,13 +799,13 @@ const cine = (() => {
             if (n === active && !dark) { ctx.strokeStyle = "#ffe27a"; ctx.lineWidth = 2 / view.art; ctx.strokeRect(snap(x - 6), snap(y - 6), POSTER.w + 12, POSTER.h + 12); }
           });
           const blinkNow = clock % 3800 > 3650;
-          if (!dark) blit(blinkNow ? clerkBlink : clerk, CX + BOOTH.x + 35 - cam, 618 - facade.h + 370);
+          if (!dark) { const k = 1 / view.art; drawNpc(NPC.CLAUDIA, claudiaPose(clock, { blink: blinkNow, talking: box.open && box.speaker === CLAUDIA && box.state === "typing" }), CX + BOOTH.x + 35 + 60 - cam, 618 - facade.h + 370 + (NPC.CLAUDIA.cell.feet + 1) * k); } // her 120 x 130 window spot
         }
       });
       if (car) blit(car, car.x - cam, car.y - (Math.floor(car.x / 90) % 2) / view.art);
       if (dark) { ctx.fillStyle = `rgba(8,6,20,${Math.min(0.55, darkT / 1500)})`; ctx.fillRect(0, 0, view.viewW + 4, H); }
       ctx.save(); ctx.translate(-cam, 0); drawHero(sim, BIG); ctx.restore();
-      if (rollo && thing.rollo) blit(thing.rollo, rollo.x - cam, rollo.y + (stage === "reel" ? Math.round(Math.sin(clock / 300) * 6) : 0));
+      if (rollo) drawRollo(rollo.x - cam, rollo.y + (stage === "reel" ? Math.round(Math.sin(clock / 300) * 6) : 0), sim.player.x < rollo.x, box.open && box.speaker === ROLLO, clock);
       const p = sim.player, head = p.y - 150;
       if (stage === "walk" && clock < 3500) bubble(t({ es: "¡Noche de cine! Hoy no me la pierdo.", en: "Movie night! I won't miss it." }), p.x + p.w / 2 - cam, head);
       if (stage === "walk" && said.has("look") && !seen.size) bubble(t({ es: "ClaudIA: ¡Mira la cartelera primero!", en: "ClaudIA: Look at today's films first!" }), CX + BOOTH.x + 95 - cam, 618 - facade.h + 330);
@@ -824,7 +851,7 @@ const play = (() => {
   const trenches = [];
   for (let c = 0; c < map.cols; c++) if (!map.tileAt("ground", c, 7)) { const last = trenches.at(-1); if (last && last.c1 === c - 1) last.c1 = c; else trenches.push({ c0: c, c1: c }); }
   const tower = buildings.find((b) => b.kind === "clocktower"), TOWER_X = tower.x, CLOCK = { x: tower.x + 300, y: tower.y + 370 }; // its clock face (LEVEL_ART.clocktower)
-  const NPC_ART = { vendor: ["vendor", "vendor1", "vendor2", "vendor3"], mailman: ["mailman", "mailman1", "mailman2", "mailman3"], flyer: ["flyergirl", "flyergirl1", "flyergirl2", "flyergirl3"] };
+  const NPC_ART = { vendor: "VENDOR", mailman: "MAILMAN", flyer: "FLYER" };
   const decor = objs("decor").map((o) => ({ o, t: thing[o.properties.kind] || { kind: o.properties.kind, ...ART[o.properties.kind] } })).filter((d) => d.t?.w);
   const posters = objs("poster").map((o) => ({ o, n: o.properties.n ?? 0, img: null, big: null, fake: { kind: "fakePoster", w: 120, h: 180, n: o.properties.n ?? 0, title: "?" } }));
   const REELS = [thing.reel, thing.reel1, thing.reel2, thing.reel3], gates = [1, 2, 3, 4].map((seed) => ({ kind: "gate", w: 96, h: 288, seed }));
@@ -886,7 +913,7 @@ const play = (() => {
   const showBubble = (b) => { bubbles.push(b); blip(560); setTimeout(() => blip(620), 70); };
   /** A line someone says in passing (does not stop the game), remembered so ClaudIA does not write it again next time.
    *  Only one shows at a time; the rest wait their turn so two speakers never talk at once. */
-  const pass = (text, x, y, ms = 4500) => { if (!text) return; if (bubbles.some((b) => b.text === text) || bubbleQ.some((b) => b.text === text)) return; const b = { text, x, y, t: ms }; if (bubbles.length) bubbleQ.push(b); else showBubble(b); rememberHeard(kino.storage, [text]); };
+  const pass = (text, x, y, ms = 4500) => { if (!text) return; if (bubbles.some((b) => b.text === text) || bubbleQ.some((b) => b.text === text)) return; const b = { text, x, y, t: ms, rollo: !!rollo && x === rollo.x + 45 && y === rollo.y }; if (bubbles.length) bubbleQ.push(b); else showBubble(b); rememberHeard(kino.storage, [text]); };
   let storm = null;
   const drawStorm = () => {
     if (storm?.width !== canvas.width || storm.height !== canvas.height) storm = paint(canvas.width, canvas.height, (c) => paintStorm(c, canvas.width, canvas.height, view.art, rng(1955)));
@@ -1095,11 +1122,12 @@ const play = (() => {
       ctx.filter = "none";
       { // Townsfolk on the street behind Kino (in front of the facades), each stuck in the same Tuesday walk; grey until their stretch heals
         const PBAND = W + 700, py = 674 - cy;
-        for (const q of PEDS) {
-          const a = thing[`ped${q.v}_${Math.floor(clock / 180 + q.ph * 7) % PED_FRAMES}`]; ensure(a);
-          const pw = a.img.width / view.art, ph = a.img.height / view.art;
+        for (const [qi, q] of PEDS.entries()) {
+          const px = PED_ART[q.v] && lookOf("PED" + q.v, qi), a = px ? null : thing[`ped${q.v}_${Math.floor(clock / 180 + q.ph * 7) % PED_FRAMES}`]; if (a) ensure(a);
+          const pw = px ? px.cell.w / view.art : a.img.width / view.art, ph = a ? a.img.height / view.art : 0;
           const sx = ((q.ph * PBAND + q.dir * clock * 0.03 - cx) % PBAND + PBAND) % PBAND - 350;
           const c = Math.min(1, Math.max(0, (healX - (sx + cx)) / 600 + 0.5)); ctx.filter = c > 0.98 ? "none" : `grayscale(${(0.6 * (1 - c)).toFixed(2)})`;
+          if (px) { drawNpc(px, pedPose(clock + q.ph * 1000), sx + pw / 2, py, q.dir < 0); continue; }
           ctx.save();
           if (q.dir < 0) { ctx.translate(snap(sx + pw), snap(py - ph)); ctx.scale(-1, 1); ctx.drawImage(a.img, 0, 0, pw, ph); }
           else ctx.drawImage(a.img, snap(sx), snap(py - ph), pw, ph);
@@ -1128,8 +1156,8 @@ const play = (() => {
         drawText(`${sim.frames}/${sim.framesTotal}`, sim.gate.x + 48, sim.gate.y + 190, 52, "center", "#ffc53d"); // the lock: frames found of the needed ones
       }
       for (const n of sim.npcs) if (vis(n)) { // each NPC loops its doomed Tuesday routine, with a breath on top
-        const set = NPC_ART[n.line] || ["vendor"], ph = clock + n.x * 7, bob = Math.round(Math.sin(ph / 600) * 2);
-        const a = thing[set[Math.floor(ph / 420) % set.length]] || thing.vendor; blit(a, n.x + (n.w - a.w) / 2, n.y + n.h - a.h - bob);
+        const ph = clock + n.x * 7, bob = Math.round(Math.sin(ph / 600) * 2);
+        drawNpc(lookOf(NPC_ART[n.line] || "VENDOR", Math.floor(n.x / 97)), npcPose(ph), n.x + n.w / 2, n.y + n.h - bob);
       }
       for (const m of sim.movers) {
         const look = MOVER[m.type];
@@ -1137,7 +1165,7 @@ const play = (() => {
         const a = thing[look[0]], shake = m.type === "crumble" && m.phase > 0 ? Math.round(Math.sin(clock / 30) * 4) : 0;
         if (m.type === "sag") ctx.drawImage((ensure(a), a.img), snap(m.x), snap(m.y), m.w, a.h); else blit(a, m.x - look[1] + shake + (m.type === "truck" ? 0 : (m.w - (a.platform?.w ?? m.w)) / 2), m.y - look[2]);
       }
-      for (const e of sim.enemies) if (!e.dead && vis(e)) blit(e.flat > 0 ? thing.enemyFlat : thing[Math.floor(clock / 150 + e.x / 96) % 2 ? "enemy_walk1" : "enemy_walk0"], e.x + e.w / 2 - 48, e.y + e.h - 96);
+      for (const e of sim.enemies) if (!e.dead && vis(e)) drawNpc(NPC.ENEMY, enemyPose(e, clock), e.x + e.w / 2, e.y + e.h, e.dir < 0);
       for (const tr of trenches) { // road works: cones and a barrier at both edges of a hole in the street
         const x0 = tr.c0 * 96, x1 = (tr.c1 + 1) * 96;
         if (!vis({ x: x0 - 200, w: x1 - x0 + 400 })) continue;
@@ -1145,14 +1173,13 @@ const play = (() => {
       }
       for (const q of sim.stumbles) if (vis(q)) { const a = q.down ? thing.trashcanDown : thing.trashcan; blit(a, q.x + (q.w - a.w) / 2, q.y + q.h - a.h); } // street trash cans: upright, or knocked over
       const B = sim.boss;
-      if (B && (B.state !== "gone" || clock - (B.goneAt ??= clock) < 900) && vis(B, 200)) { // the Matón, by state; dizzy stars when stunned
-        const pose = B.state === "walk" ? (Math.floor(clock / 180) % 2 ? thing.maton_walk0 : thing.maton_walk1) : B.state === "charge" || B.state === "windup" ? thing.maton_charge : B.state === "hurt" ? thing.maton_hurt : B.state === "gone" ? thing.maton_gone : thing.maton;
-        const bx = B.x + B.w / 2, by = B.y + B.h;
-        ctx.save(); ctx.translate(snap(bx), 0); if (B.dir > 0) ctx.scale(-1, 1); if (B.state === "gone") ctx.globalAlpha = Math.max(0, 1 - (clock - B.goneAt) / 900);
-        blit(pose, -110 + (B.state === "windup" ? Math.sin(clock / 30) * 6 : 0), by - 260); ctx.restore();
-        if (B.state === "stunned") for (let i = 0; i < 3; i++) { const a = clock / 260 + i * 2.1; drawText("✦", bx + Math.cos(a) * 70, by - 250 + Math.sin(a) * 18, 40, "center", "#ffe27a"); }
+      if (B?.arena?.locked) for (const wx of [B.arena.x0, B.arena.x1]) { ctx.globalAlpha = 0.8; blit(thing["staticWall" + (Math.floor(clock / 70) % 3)], wx - 150, cy - 48); ctx.globalAlpha = 1; } // the arena walls under him: crashed into one, he sits in front of it
+      if (B && (B.state !== "gone" || clock - (B.goneAt ??= clock) < 1800) && vis(B, 200)) { // the Matón, drawn from his pixel frames; art faces right
+        if (matonSeen.boss !== B || matonSeen.state !== B.state) Object.assign(matonSeen, { boss: B, state: B.state, at: clock });
+        const f = matonFrame(matonPose(B.state, clock - matonSeen.at)), k = 1 / view.art, shake = B.state === "windup" ? Math.sin(clock / 30) * 6 : 0;
+        ctx.save(); ctx.translate(snap(B.x + B.w / 2 + shake), 0); if (B.dir < 0) ctx.scale(-1, 1); if (B.state === "gone") ctx.globalAlpha = Math.min(1, Math.max(0, (1800 - (clock - B.goneAt)) / 900));
+        ctx.drawImage(f, -f.width / 2 * k, snap(B.y + B.h) - (MATON_CELL.feet + 1) * k, f.width * k, f.height * k); ctx.restore();
       }
-      if (B?.arena?.locked) for (const wx of [B.arena.x0, B.arena.x1]) { ctx.globalAlpha = 0.8; blit(thing["staticWall" + (Math.floor(clock / 70) % 3)], wx - 150, cy - 48); ctx.globalAlpha = 1; }
       const C = sim.climb;
       if (C?.active) for (let x = Math.floor(cx / 600) * 600; x < cx + W; x += 600) blit(thing["staticFlood" + ((Math.floor(clock / 70) + x / 600) % 3)], x, C.y - 40); // the static flooding up the tower
       for (const c of sim.checkpoints ?? []) if (vis(c)) blit(c.on ? thing.checkpoint_on : thing.checkpoint, c.x + c.w / 2 - 45, c.y + c.h - 150);
@@ -1171,17 +1198,16 @@ const play = (() => {
           if (z.active) blit(thing.bolt, z.x + z.w / 2 - 60, z.y + z.h - 700);
         }
       }
-      const F = sim.finalBoss; // La Estática, the final boss over the rooftop: her body, her erasure waves, dizzy stars when down
+      const F = sim.finalBoss; // La Estática, the final boss over the rooftop: her body and her erasure waves
       if (F && F.state !== "intro" && (F.state !== "gone" || finale)) {
         for (const w of F.waves || []) { ctx.fillStyle = "#bfefff"; // sheets of static crawling along the ledge; jump them
           for (let i = 0; i < 6; i++) { let x = w.x + 12 + Math.random() * 48, y = F.ledge.y - 4; for (let k = 0; k < 7; k++) { ctx.fillRect(snap(x), snap(y), 3 / view.art, 3 / view.art); x += (Math.random() - 0.5) * 20; y -= 10 + Math.random() * 14; } }
         }
-        const down = F.state === "dip" || F.state === "stunned";
-        const fr = finale ? (finale.t < 1200 ? "estatica_hit" : "estatica_angry") : down ? "estatica_hit" : F.state === "charge" || F.state === "windup" ? "estatica_angry" : F.state === "ready" ? "estatica_idle0" : (Math.floor(clock / 300) % 2 ? "estatica_angry" : "estatica_idle1");
         ctx.globalAlpha = finale ? Math.max(0, 1 - Math.max(0, finale.t - 1200) / 1500) : 0.96; // the bolt scatters her
-        const shake = F.state === "windup" ? Math.sin(clock / 28) * 8 : Math.sin(clock / 260) * 10;
-        blit(thing[fr], F.x + F.w / 2 - 280 + shake, F.y + F.h / 2 - 210); ctx.globalAlpha = 1;
-        if (F.state === "stunned" && !finale) for (let i = 0; i < 3; i++) { const a = clock / 260 + i * 2.1; drawText("✦", F.x + F.w / 2 + Math.cos(a) * 80, F.y - 20 + Math.sin(a) * 18, 42, "center", "#ffe27a"); }
+        const shake = F.state === "windup" ? Math.sin(clock / 28) * 8 : Math.sin(clock / 260) * 10, c = NPC.ESTATICA.cell, k = 1 / view.art;
+        // The old art was 560 x 420 around her middle: the new cell's bottom-centre goes where that box's was.
+        drawNpc(NPC.ESTATICA, estaticaPose(F.state, F.t, finale ? finale.t : null), F.x + F.w / 2 + shake, F.y + F.h / 2 + 210 - (c.h - 1 - c.feet) * k, F.state === "charge" && F.dir < 0); // the beam goes the way she charges
+        ctx.globalAlpha = 1;
       }
       if (sim.goal) blit(thing.goal, sim.goal.x + sim.goal.w / 2 - 72, sim.goal.y + sim.goal.h - 384);
       ctx.restore();
@@ -1196,7 +1222,7 @@ const play = (() => {
       for (const k of sim.coinList) if (!k.got && vis(k)) blit(reel, k.x, k.y);
       for (const f of sim.frameList) if (!f.got && vis(f)) blit(thing.frame, f.x, f.y + Math.round(Math.sin(clock / 300 + f.x) * 6));
       for (const o of pops) { ctx.globalAlpha = 1 - o.t / 450; blit(reel, o.x - 32, o.y - 40 - o.t * 0.35); ctx.globalAlpha = 1; }
-      blit(thing.rollo, rollo.x, rollo.y);
+      drawRollo(rollo.x, rollo.y, P0.facing < 0, bubbles.some((b) => b.rollo) || (box.open && box.speaker === ROLLO), clock);
       if (P0.skating) blit(thing.skateboard, P0.x + P0.w / 2 - 45, P0.y + P0.h - 8);
       if (!(P0.safe > 0 && Math.floor(clock / 80) % 2)) drawHero(sim);
       if (finale && finale.t < 1500) { ctx.globalAlpha = finale.t < 1100 ? 1 : 0.5; blit(thing.bolt, P0.x + P0.w / 2 - 60, P0.y - 700 + 40); ctx.globalAlpha = 1; }
