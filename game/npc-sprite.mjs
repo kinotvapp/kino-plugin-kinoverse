@@ -57,4 +57,7 @@ export const NPC_LOOKS = {
   PED0: looks({ h: [350, 10], minS: 0.5, l: [0.3, 0.6] }, { hue: 175, sat: 0.6 }, { hue: 45, sat: 0.8 }, { hue: 270, sat: 0.4 }),
   PED1: looks({ h: [11, 17], minS: 0.4, l: [0.2, 0.45] }, { hue: 140, sat: 0.55 }, { hue: 215, sat: 0.4 }, { hue: 0, sat: 0.1, lum: 1.1 }),
   PED3: looks({ h: [225, 250], minS: 0.15, l: [0.15, 0.4] }, { hue: 0, sat: 0.05, lum: 1.05 }, { hue: 140, sat: 1.5 }, { hue: 20, sat: 1.6 }),
+  PED2: looks({ h: [350, 12], minS: 0.5, l: [0.28, 0.5] }, { hue: 140, sat: 0.75 }, { hue: 45, sat: 0.85 }, { hue: 215, sat: 0.6 }), // cap + shorts; his hair and skin are warmer than hue 12
+  PED4: looks({ h: [350, 6], minS: 0.55, l: [0.3, 0.5] }, { hue: 205, sat: 0.6 }, { hue: 150, sat: 0.6 }, { hue: 45, sat: 0.85, lum: 1.05 }), // dress (and heels); hair, skin, bag are warmer
+  PED5: looks({ h: [225, 275], minS: 0.08, l: [0.2, 0.5] }, { hue: 215, sat: 3.5 }, { hue: 40, sat: 2.5 }, { hue: 175, sat: 3 }), // the jeans, which are a greyish blue
 };

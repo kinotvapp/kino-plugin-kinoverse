@@ -125,6 +125,13 @@ line(13000 + D, 3, 80, ST);
 line(14795 + E, 1, 0, 560); line(14795 + E, 1, 0, 440); line(14795 + E, 1, 0, 320);
 line(15110 + E, 2, 70, 34); line(15350 + E, 1, 0, 34);
 
+// extra lives (+1 each, cap 9): a high rooftop, over the last trench of the skate ride (a jump timed at its apex), and a balcony of the clock tower climb
+const lastRideTrench = CHASE_TRENCHES.filter(([c, n]) => (c + n) * T < TO_X).pop();
+check(lastRideTrench, "no trench on the skate ride for a life");
+small("life", part("hotelA", 0).x + 120, roofTop("hotelA") - 130);
+small("life", lastRideTrench[0] * T + lastRideTrench[1] * T / 2, FLOOR - 330);
+small("life", part("towerClock", 3).x + part("towerClock", 3).w / 2, part("towerClock", 3).y - 70);
+
 // the five frames
 const F = {
   street: small("frame", 1960, 572), // on the street
@@ -197,6 +204,8 @@ const swept = (o) => {
   return r;
 };
 for (const t of ["lift", "swing", "slide", "sag", "crumble", "truck"]) for (const o of of(t)) for (const q of all) check(!ov(swept(o), q), `${t} at ${o.x},${o.y} overlaps a part of ${q.b}`);
+check(of("life").length === 3, "life count");
+for (const o of of("life")) for (const q of all) check(!ov(rect(o), q), `life at ${o.x},${o.y} overlaps a part of ${q.b}`);
 for (const t of ["enemy", "gate", "poster"]) for (const o of of(t)) for (const q of all) check(!ov(rect(o), q), `${t} at ${o.x},${o.y} overlaps a part of ${q.b} (${q.type})`);
 for (const t of ["npc", "decor"]) for (const o of of(t)) for (const q of solid) check(!ov(rect(o), q), `${t} at ${o.x},${o.y} overlaps the solid part of ${q.b}`);
 for (const p of of("poster")) {
@@ -249,7 +258,7 @@ for (let ms = 0; ms < 4200; ms += 50) check(bolts.filter((o) => (ms + P(o, "offs
 // every reel and frame is within reach of something he can stand on (bottom at most 300 above it, within 250 sideways)
 const surfaces = [{ x: 0, y: FLOOR, w: W, h: 0 }, ...all];
 for (const o of objs) if (["lift", "swing", "slide", "sag", "crumble", "truck"].includes(o.type)) { const s = swept(o), n = Math.max(1, Math.round(s.h / 60)); for (let i = 0; i <= n; i++) surfaces.push({ x: s.x, y: s.y + (s.h - rect(o).h) * (i / n), w: s.w, h: 0 }); }
-for (const o of [...of("reel"), ...of("frame")]) {
+for (const o of [...of("reel"), ...of("frame"), ...of("life")]) {
   const cx = o.x + 32, bottom = o.y + o.height;
   check(surfaces.some((s) => Math.max(s.x - cx, cx - (s.x + s.w), 0) <= 250 && s.y - bottom <= 300), `${o.type} out of reach at ${o.x},${o.y}`);
 }

@@ -3,7 +3,6 @@ import { t } from "./kit/index.mjs";
 import { INK, shade } from "./pixel-pen.mjs";
 import { rng } from "./street.mjs";
 import { awn } from "./martes-art.mjs";
-import { PEDS_ART } from "./peds-art.mjs";
 
 const GLOW = "#ffd98a", RED = "#ef4444", GOLD = "#ffc53d", CREAM = "#f3e9dc", STEEL = "#b9c0cc", IRON = "#3a3f4d", CHROME = "#cfd8e3";
 const block = (p, color) => {
@@ -39,7 +38,6 @@ const rope = (p, x, y0, y1) => { p.line([[x, y0], [x, y1]], INK, 7); p.line([[x,
 const laundry = (p, x, c) => { p.box(x, 8, 60, 62, c, 3); p.box(x + 6, 14, 48, 6, shade(c, 1.2), 0, 0); for (const d of [8, 44]) p.box(x + d, 2, 8, 12, "#b87442", 2, 3); };
 
 export const LEVEL_ART = {
-  ...PEDS_ART,
   blockItem: { w: 96, h: 96, paint(p) { block(p, "#ffb52e"); p.poly([[36, 24], [36, 72], [70, 48]], "#ffffff", 4); } },
   blockUsed: { w: 96, h: 96, paint(p) { block(p, "#8d8791"); } },
   brick: { w: 96, h: 96, paint(p) { p.bricks(p.box(0, 0, 96, 96, "#c9483f"), "#c9483f"); for (const y of [0, 78]) { p.box(0, y, 96, 18, "#2c2430"); for (let i = 0; i < 5; i++) p.box(9 + i * 17, y + 6, 8, 7, CREAM, 0, 0); } } },

@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/level1.tmj",
-      "bytes": 102639,
-      "sha256": "35e9d4d8158f6b9ffe2ecc4883ce5a5d2666ad55bebc4208b6f0a60fa92ef7ce"
+      "bytes": 103169,
+      "sha256": "f4d410fc90c2f71b300449dae2fc8c7015171045c56f0dfcb4e7a659529a50b5"
     },
     {
       "path": "game/assets/tiles.tsj",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/level-art.mjs",
-      "bytes": 17328,
-      "sha256": "a818864445736b54611a053797484a252893c4b94dbd2fe174984c74bae8db64"
+      "bytes": 17268,
+      "sha256": "96c9d74fa83df106408676f92d0a75470c9dfb2076faf7a1655e275cd3b27225"
     },
     {
       "path": "game/levels.mjs",
@@ -217,8 +217,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 110320,
-      "sha256": "d8c38670e68f4e7776cfb202e784ffd3e21a4204e06f93707d7bfd5e60535048"
+      "bytes": 110529,
+      "sha256": "96c931a96aa2c3654f40b366c70a3b86c03e1025ff87802b83c5eb9fd2ac9736"
     },
     {
       "path": "game/martes-art.mjs",
@@ -247,18 +247,23 @@
     },
     {
       "path": "game/npc-sprite.mjs",
-      "bytes": 4546,
-      "sha256": "ce718109b0ee889c70e8578a27fa9a629d7dc6102c3f64b3db288be8f0a83a58"
+      "bytes": 5097,
+      "sha256": "353e470b1dd38f8f76a22905bd7eac5f829effd251b7ec98c5d1d7b3f3990327"
     },
     {
       "path": "game/npcs-art.mjs",
-      "bytes": 148309,
-      "sha256": "e999960a69107b59668f4b8a2ff30130dcb2a6da72d62cdf3e168616207b8fe6"
+      "bytes": 160238,
+      "sha256": "786544613dfff27a1644ea16af16f9d2500324854386d06cee68fde4ed8900fd"
+    },
+    {
+      "path": "game/ped-walk.mjs",
+      "bytes": 1527,
+      "sha256": "b26653b8ae7c5469f1a5200c234e9f34d361466bc785a051669c2969035401db"
     },
     {
       "path": "game/peds-art.mjs",
-      "bytes": 6654,
-      "sha256": "5955016377a86d8188843f7f88710f2b2d2bbd4c57fa7388eb820f44263ac650"
+      "bytes": 666,
+      "sha256": "b9ab2e306413b1162fabe76581fbda15c20c2623dbf5d997a64d4698458129de"
     },
     {
       "path": "game/pixel-pen.mjs",
@@ -272,8 +277,8 @@
     },
     {
       "path": "game/sim.mjs",
-      "bytes": 38718,
-      "sha256": "2017d6a0d8588164cc8deace31225f66fdfc65dd67c3b84c1d11cfd257b362fc"
+      "bytes": 40087,
+      "sha256": "bae574ab6249bb15507a59886916e9a91ecf27e929f45c27bcd25acef9590a1b"
     },
     {
       "path": "game/smoke.mjs",

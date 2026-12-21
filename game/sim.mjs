@@ -21,6 +21,8 @@
 // sim.boss = { x, y, w, h (hitbox), hp, maxHp, state, dir, arena: { x0, x1, locked } } (null when the map has none); sim.bossStart().
 // v7 The tower is a race. A `climb` object (trigger at the tower base): once the gate is open, entering it fires { type: climbStart }; the static starts at the street level (the trigger's bottom), waits CLIMB_LEAD_MS, then rises CLIMB_SPEED units/s. If it reaches his feet: { type: climbFail }, he is put back standing in the trigger (safe window), no life lost; it starts again when he leaves and re-enters the trigger, or after CLIMB_RESTART_MS standing in it. Reaching the goal ends it.
 // sim.climb = { active, y (top edge of the static), speed (0 until it rises), done } (null when the map has none).
+// v9 Skate ride rules: while skating a fall into a hole is fatal (die(), no auto-rewind; he respawns at the checkpoint and the ride starts again), he cannot move backwards, and on foot inside the ride (past a skate trigger, truck still driving) he cannot walk left.
+// `life` objects (64 x 64): touching one gives +1 life (cap 9) and emits { type: life, x, y }; one-time pickups: a death does not bring them back (only a new sim, i.e. a restarted level, does). sim.lifeList = [{ x, y, w, h, got }].
 // input: { left, right, run, jumpPressed, jumpHeld }. Events: { type: jump|coin|stomp|bump|break|hurt|win|over, x, y }.
 
 export const CHASE_DELAY_MS = 1200, CHASE_GAP = 700, CHASE_RAMP_MS = 6000, CHASE_MIN = 0.7;
@@ -75,8 +77,9 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   const rw = sim.rewind = { enabled: !!powers.rewind, charges: powers.rewindCharges ?? 1, max: 3, reelsPerCharge: 10, active: false, progress: 0, t: 0, onlyPlayer: true };
   const ring = new Float64Array(RING * 8); // per sample: ts x y vx vy facing grounded skating
   let head = 0, count = 0, given = 0, fromIdx = [], autoFall = false;
+  const lifeGot = new Set(); // life objects taken this run (survives deaths)
   const said = new Set(); // talk / npc objects already announced this run (survives deaths)
-  let blocks, enemies, coins, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {}, stand = 0, lastCp = null, chaseT = 0, armT = 0, bossT = 0, bossBounceT = 0, walls = [], climbIn = false, climbStand = 0, climbT = 0, surgedK = -1;
+  let blocks, enemies, coins, lifeUps, extras = [], movers = [], t = 0, trucks = [], frames, gate, p, goal, ctl, deathT, jumping, prevBottom, inp0 = {}, stand = 0, lastCp = null, chaseT = 0, armT = 0, bossT = 0, bossBounceT = 0, walls = [], climbIn = false, climbStand = 0, climbT = 0, surgedK = -1;
 
   const emit = (type, x, y) => sim.events.push({ type, x, y });
   const solidAt = (x, y) => world.at(x, y).some((o) => o.solid && !o.trigger && o.group === "solid");
@@ -113,6 +116,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       dir: -1, active: false, grounded: false, flat: 0, dead: false }));
     sim.stumbles = objs("stumble").map((o) => ({ obj: o, x: o.x, y: o.y, w: o.w, h: o.h, down: false }));
     coins = [...objs("coin"), ...objs("reel")].map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: false }));
+    sim.lifeList = lifeUps = objs("life").map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: lifeGot.has(o), src: o }));
     frames = objs("frame").map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, got: false }));
     const gt = objs("gate")[0];
     gate = gt ? world.add({ x: gt.x, y: gt.y, w: gt.w, h: gt.h, collider: box({ w: gt.w, h: gt.h }), solid: true, group: "solid", collidesWith: ["player", "enemy"] }) : null;
@@ -167,7 +171,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     startRewind(false, false); return true;
   };
   // A fatal hit or fall: rewind if a charge is left, else lose the life.
-  function hurt(hop, fall) { if (rw.enabled && rw.charges > 0 && !rw.active && sim.state === "play") startRewind(true, fall); else die(hop, fall); }
+  function hurt(hop, fall) { if (fall && p.skating) die(hop, fall); else if (rw.enabled && rw.charges > 0 && !rw.active && sim.state === "play") startRewind(true, fall); else die(hop, fall); }
 
   function rewindStep(dtMs) {
     rw.t += dtMs;
@@ -216,9 +220,15 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
 
   // Horizontal motion is the game's own feel; gravity, jump timing and every collision belong to the kit.
   function prePlayer(inp, dt) {
-    const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), max = inp.run ? T.runMax : T.walkMax, g = p.grounded;
+    let dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); const max = inp.run ? T.runMax : T.walkMax, g = p.grounded;
     p.skid = false;
-    if (p.skating) { const m = sim.skating, e = m.ent; p.facing = m.dir; p.vx = 0; p.x = m.dir > 0 ? e.x + e.vx * dt - p.w - 10 : e.x + e.vx * dt + e.w + 10; }
+    if (!p.skating && dir < 0 && sim.skates.some((k) => k.truck?.moving && p.x > k.x)) dir = 0; // on foot inside the ride: never back against it
+    if (p.skating) {
+      const m = sim.skating, e = m.ent, tx = m.dir > 0 ? e.x + e.vx * dt - p.w - 10 : e.x + e.vx * dt + e.w + 10;
+      p.facing = m.dir;
+      // Over a hole he is carried by the physics (vx), not teleported: a teleport into the far lip is resolved upwards whatever the sink, which saved him from short holes.
+      if (g) { p.vx = 0; p.x = tx; } else p.vx = Math.max(-1500, Math.min(1500, (tx - p.x) / dt));
+    }
     else if (dir === 0) {
       const f = (g ? T.friction : T.airFriction) * dt;
       p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f;
@@ -458,6 +468,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
         for (const k of sim.checkpoints) if (!k.on && ov(p, k)) { k.on = true; lastCp = k; emit("checkpoint", k.x + k.w / 2, k.y); }
         if (!p.skating) for (const q of sim.stumbles) if (!q.down && ov(p, q)) { q.down = true; p.stumbleT = STUMBLE.ms; emit("stumble", q.x + q.w / 2, q.y); }
         for (const c of coins) if (!c.got && ov(p, c)) { c.got = true; sim.coins++; emit("coin", c.x + c.w / 2, c.y + c.h / 2); }
+        for (const l of lifeUps) if (!l.got && ov(p, l)) { l.got = true; lifeGot.add(l.src); sim.lives = Math.min(9, sim.lives + 1); emit("life", l.x + l.w / 2, l.y + l.h / 2); }
         for (const f of frames) if (!f.got && ov(p, f)) {
           f.got = true; sim.frames++; sim.events.push({ type: "frame", x: f.x + f.w / 2, y: f.y + f.h / 2, count: sim.frames });
           if (gate && sim.frames >= sim.framesTotal) { world.remove(gate); gate = sim.gate = null; sim.events.push({ type: "gateOpen" }); }

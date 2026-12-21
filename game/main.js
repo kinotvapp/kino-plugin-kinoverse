@@ -3,7 +3,8 @@
 import { box, box as box_, dialogue, imageUrl, input, loadAssets, loadTiled, loop, particles, pointers, menu, button, label, panel, records, scenes, skin, t, kinoTheme, world } from "./kit/index.mjs";
 import { INK, pen } from "./pixel-pen.mjs";
 import { LEVEL_ART } from "./level-art.mjs";
-import { PEDS, PED_FRAMES } from "./peds-art.mjs";
+import { PEDS } from "./peds-art.mjs";
+import { groundRuns, pedPatches, pedX } from "./ped-walk.mjs";
 import * as NPCS from "./npcs-art.mjs";
 import { claudiaPose, enemyPose, estaticaPose, npcPose, pedPose, rolloPose, recolor, NPC_LOOKS } from "./npc-sprite.mjs";
 import { BOOTH, CINE, POSTER, SLOTS } from "./cine-art.mjs";
@@ -291,11 +292,11 @@ function artFrame(art, name) {
 }
 const matonFrame = (name) => artFrame(MATON, name);
 const npcArt = (P) => ({ cell: NPCS[P + "_CELL"], codes: NPCS[P + "_CODES"], palette: NPCS[P + "_PALETTE"], frames: NPCS[P + "_FRAMES"], cache: new Map() });
-const NPC = Object.fromEntries(["VENDOR", "MAILMAN", "FLYER", "CLAUDIA", "ROLLO", "ENEMY", "ESTATICA", "PED0", "PED1", "PED3"].map((P) => [P, npcArt(P)]));
+const NPC = Object.fromEntries(["VENDOR", "MAILMAN", "FLYER", "CLAUDIA", "ROLLO", "ENEMY", "ESTATICA", "PED0", "PED1", "PED2", "PED3", "PED4", "PED5"].map((P) => [P, npcArt(P)]));
 // Clothing variants: same cell/codes/frames, recoloured palette, own frame cache. Look 0 is the original art.
 const LOOK_ARTS = Object.fromEntries(Object.entries(NPC_LOOKS).map(([P, rules]) => [P, rules.map((r) => (r ? { ...NPC[P], palette: recolor(NPC[P].palette, r), cache: new Map() } : NPC[P]))]));
 const lookOf = (P, n) => LOOK_ARTS[P][n % LOOK_ARTS[P].length];
-const PED_ART = { 0: NPC.PED0, 1: NPC.PED1, 3: NPC.PED3 }; // the persons drawn as pixel art; the others stay in peds-art.mjs
+const PED_PATCHES = pedPatches(groundRuns((x) => map.world.at(x, 680).some((o) => o.solid && o.group === "solid"), 0, map.width), 0, map.width); // where the townsfolk may walk: street ground between the holes
 /** Rollo, centred on the middle of the 90 x 90 box that starts at (x, y). */
 function drawRollo(x, y, flip, talking, clock) {
   const k = 1 / view.art, c = NPC.ROLLO.cell;
@@ -943,6 +944,7 @@ const play = (() => {
     const SFX = { frame: "coin", charge: "coin", bounce: "jump", rewindStart: "bump", jump: "jump", coin: "coin", stomp: "stomp", bump: "bump", break: "break", hurt: "hurt", win: "win", over: "over" };
     if (SFX[e.type]) sound.play(SFX[e.type]); // events with their own sound below (checkpoint, chase, hazards) play it there
     if (e.type === "coin") pops.push({ x: e.x, y: e.y, t: 0 });
+    else if (e.type === "life") { sound.play("coin"); pops.push({ x: e.x, y: e.y, t: 0 }); fx.burst(e.x, e.y, { count: 14, speed: [100, 300], life: [300, 700], size: [8, 14], colors: ["#ffffff", "#ffc53d", "#9fd3c7"], gravity: 200 }); }
     else if (e.type === "frame") { fx.burst(e.x, e.y, { count: 16, speed: [120, 420], life: [400, 800], size: [10, 18], colors: ["#ffd23f", "#ffffff", "#ef4444"], gravity: 300 }); healTarget = Math.max(healTarget, e.x + 700); if (e.count === 1) tell("frame1"); if (e.count === 4) tell("frame4"); } // each frame heals the town up to where it was found
     else if (e.type === "gateOpen") tell("gateOpen");
     else if (e.type === "talk") { tell(e.line); if (e.line === "gate" && sim.frames < sim.framesTotal) tell("gateShut"); }
@@ -1121,17 +1123,12 @@ const play = (() => {
       }
       ctx.filter = "none";
       { // Townsfolk on the street behind Kino (in front of the facades), each stuck in the same Tuesday walk; grey until their stretch heals
-        const PBAND = W + 700, py = 674 - cy;
-        for (const [qi, q] of PEDS.entries()) {
-          const px = PED_ART[q.v] && lookOf("PED" + q.v, qi), a = px ? null : thing[`ped${q.v}_${Math.floor(clock / 180 + q.ph * 7) % PED_FRAMES}`]; if (a) ensure(a);
-          const pw = px ? px.cell.w / view.art : a.img.width / view.art, ph = a ? a.img.height / view.art : 0;
-          const sx = ((q.ph * PBAND + q.dir * clock * 0.03 - cx) % PBAND + PBAND) % PBAND - 350;
-          const c = Math.min(1, Math.max(0, (healX - (sx + cx)) / 600 + 0.5)); ctx.filter = c > 0.98 ? "none" : `grayscale(${(0.6 * (1 - c)).toFixed(2)})`;
-          if (px) { drawNpc(px, pedPose(clock + q.ph * 1000), sx + pw / 2, py, q.dir < 0); continue; }
-          ctx.save();
-          if (q.dir < 0) { ctx.translate(snap(sx + pw), snap(py - ph)); ctx.scale(-1, 1); ctx.drawImage(a.img, 0, 0, pw, ph); }
-          else ctx.drawImage(a.img, snap(sx), snap(py - ph), pw, ph);
-          ctx.restore();
+        const py = 674 - cy;
+        for (const s of PED_PATCHES) if (s.b > cx - 150 && s.a < cx + W + 150) {
+          const qi = s.k % PEDS.length, q = PEDS[qi], px = lookOf("PED" + q.v, qi), pw = px.cell.w / view.art;
+          const { x: wx, dir } = pedX(s, (q.ph + s.k * 0.618) % 1, clock, pw), sx = wx - cx;
+          const c = Math.min(1, Math.max(0, (healX - wx) / 600 + 0.5)); ctx.filter = c > 0.98 ? "none" : `grayscale(${(0.6 * (1 - c)).toFixed(2)})`;
+          drawNpc(px, pedPose(clock + q.ph * 1000), sx + pw / 2, py, dir < 0);
         }
         ctx.filter = "none";
       }
@@ -1220,6 +1217,7 @@ const play = (() => {
       ctx.save(); ctx.translate(-cx, -cy);
       const reel = REELS[Math.floor(clock / 110) % REELS.length];
       for (const k of sim.coinList) if (!k.got && vis(k)) blit(reel, k.x, k.y);
+      for (const l of sim.lifeList) if (!l.got && vis(l)) { ensure(thing.photo); ctx.drawImage(thing.photo.img, snap(l.x), snap(l.y - 6 + Math.sin(clock / 260 + l.x) * 6), 56, 67); } // the HUD's photo of Kino, small and bobbing: an extra life
       for (const f of sim.frameList) if (!f.got && vis(f)) blit(thing.frame, f.x, f.y + Math.round(Math.sin(clock / 300 + f.x) * 6));
       for (const o of pops) { ctx.globalAlpha = 1 - o.t / 450; blit(reel, o.x - 32, o.y - 40 - o.t * 0.35); ctx.globalAlpha = 1; }
       drawRollo(rollo.x, rollo.y, P0.facing < 0, bubbles.some((b) => b.rollo) || (box.open && box.speaker === ROLLO), clock);

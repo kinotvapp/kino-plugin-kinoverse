@@ -39,6 +39,10 @@ test("recolor only re-hues the selected entries and keeps their lightness", () =
   }
 });
 
+test("all six pedestrians have the original plus three looks", () => {
+  for (const P of ["PED0", "PED1", "PED2", "PED3", "PED4", "PED5"]) assert.equal(NPC_LOOKS[P].length, 4, P);
+});
+
 test("a hue range may wrap past red", () => {
   assert.ok(selects("#d11f16", { h: [350, 12], minS: 0.5, l: [0, 1] })); assert.ok(!selects("#41418d", { h: [350, 12], minS: 0.5, l: [0, 1] }));
 });

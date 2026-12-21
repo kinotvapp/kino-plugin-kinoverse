@@ -23,6 +23,9 @@ JOBS = {
     "ped0": ("fc194d76", 100, {"walk": (6, .1)}, None),
     "ped1": ("4355eb37", 100, {"walk": (6, .1)}, None),
     "ped3": ("79ae16ed", 100, {"walk": (6, .1)}, "shadow"),
+    "ped2": ("93d58fc1", 100, {"walk": (6, .1)}, None),
+    "ped4": ("bd30b610", 100, {"walk": (6, .1)}, None),
+    "ped5": ("194f4af7", 100, {"walk": (6, .1)}, None),
 }
 
 

@@ -55,8 +55,9 @@ SETS = {
         "sizes": [
             *[dict(prefix=p, who=f"npcs/{d}", w=52, h=58, feet=56, height=50, colors=24, strips={"idle": (6, s, list(range(6)), "own", "even")})
               for p, d, s in [("VENDOR", "vendor", 675), ("MAILMAN", "mailman", 667), ("FLYER", "flyer", 671)]],
-            *[dict(prefix=p, who=f"npcs/{d}", w=44, h=50, feet=48, height=43, colors=24, strips={"walk": (6, s, list(range(6)), "own", "even")})
-              for p, d, s in [("PED0", "ped0", 644), ("PED1", "ped1", 560), ("PED3", "ped3", 662)]],  # PED1: the old man's height straightened up, not hunched
+            *[dict(prefix=p, who=f"npcs/{d}", w=44, h=50, feet=48, height=hh, colors=24, strips={"walk": (6, s, list(range(6)), "own", "even")})
+              for p, d, s, hh in [("PED0", "ped0", 644, 43), ("PED1", "ped1", 560, 43), ("PED3", "ped3", 662, 43),
+                                  ("PED2", "ped2", 468, 36), ("PED4", "ped4", 512, 43), ("PED5", "ped5", 507, 43)]],  # PED2 is a child  # PED1: the old man's height straightened up, not hunched
             dict(prefix="CLAUDIA", who="npcs/claudia", w=38, h=41, feet=40, height=41, colors=24, strips={"idle": (6, 328, list(range(6)), "own", "even")}),
             dict(prefix="ROLLO", who="npcs/rollo", w=46,  # the reel plus its tail is 40-44 wide at 26 tall
                   h=32, feet=30, height=26, colors=16,

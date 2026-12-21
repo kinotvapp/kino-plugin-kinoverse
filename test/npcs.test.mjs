@@ -8,9 +8,9 @@ const NAMES = {
   VENDOR: seq("idle", 6), MAILMAN: seq("idle", 6), FLYER: seq("idle", 6), CLAUDIA: seq("idle", 6),
   ROLLO: [...seq("float", 6), ...seq("talk", 4)], ENEMY: [...seq("walk", 6), ...seq("flat", 3)],
   ESTATICA: [...seq("idle", 4), ...seq("angry", 6), ...seq("hit", 4), ...seq("gone", 6)],
-  PED0: seq("walk", 6), PED1: seq("walk", 6), PED3: seq("walk", 6),
+  PED0: seq("walk", 6), PED1: seq("walk", 6), PED2: seq("walk", 6), PED3: seq("walk", 6), PED4: seq("walk", 6), PED5: seq("walk", 6),
 };
-const SIZES = { VENDOR: [52, 58, 56], MAILMAN: [52, 58, 56], FLYER: [52, 58, 56], PED0: [44, 50, 48], PED1: [44, 50, 48], PED3: [44, 50, 48], CLAUDIA: [38, 41, 40] };
+const SIZES = { VENDOR: [52, 58, 56], MAILMAN: [52, 58, 56], FLYER: [52, 58, 56], PED0: [44, 50, 48], PED1: [44, 50, 48], PED2: [44, 50, 48], PED3: [44, 50, 48], PED4: [44, 50, 48], PED5: [44, 50, 48], CLAUDIA: [38, 41, 40] };
 
 for (const [P, names] of Object.entries(NAMES)) {
   test(`${P}: the frames are there and decode inside the cell`, () => {

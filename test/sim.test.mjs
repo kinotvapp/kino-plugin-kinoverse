@@ -818,3 +818,41 @@ test("reaching the goal ends the climb: done, the static stops", async () => {
   untilEvent(sim, "climbStart", { right: true }, all, 600); toLedge(sim); collect(sim, 30, {}, all);
   assert.equal(sim.state, "won"); assert.ok(sim.climb.done && !sim.climb.active); assert.equal(count(all, "climbFail"), 0);
 });
+
+// ---- v9: the skate ride is strict (falls are fatal, no going back), extra lives ----
+const HOLEY = (n, c0, w) => FLOOR(n).map((r, i) => (i < 7 ? r : r.slice(0, c0) + ".".repeat(w) + r.slice(c0 + w)));
+const rideSim = async (holeCols, extra = [], powers = { rewind: true }) => createSim(await build(HOLEY(60, 25, holeCols), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "truck", col: 10, row: 6, w: 288, h: 96, props: { toX: 5000, speed: 560, trigger: 900 } },
+  { type: "skate", col: 8, row: 6, props: { truck: 2 } }, ...extra]), { viewW: 5000, powers });
+for (const w of [2, 3]) test(`skating over a ${w}-tile hole without jumping: he falls, it costs a life (no auto-rewind even with charges)`, async () => {
+  const sim = await rideSim(w); sim.rewind.charges = 3; const all = []; let n = 0;
+  while (!sim.player.skating && n++ < 400) sim.step({ right: true }, STEP);
+  assert.ok(sim.player.skating, "riding");
+  for (let i = 0; i < 400 && sim.lives === 3; i++) { sim.step({}, STEP); all.push(...types(sim)); }
+  assert.equal(sim.lives, 2); assert.ok(!all.includes("rewindStart") && all.includes("hurt") && sim.rewind.charges === 3, all.join(","));
+  run(sim, 120, {}); assert.equal(sim.state, "play"); assert.ok(!sim.player.skating && sim.movers[0].x === 960, "respawned, the truck is back at its start");
+  let again = 0; while (!sim.player.skating && again++ < 600) sim.step({ right: true }, STEP); assert.ok(sim.player.skating, "he can board again");
+});
+test("skating over a 2-tile hole while jumping it still works", async () => {
+  const sim = await rideSim(2); let n = 0;
+  while (!sim.player.skating && n++ < 400) sim.step({ right: true }, STEP);
+  for (let i = 0; i < 400 && sim.player.x < 2250; i++) sim.step({}, STEP); // a few steps before the hole (it starts at 2400)
+  for (let i = 0; i < 80; i++) sim.step({ jumpPressed: i === 0, jumpHeld: true }, STEP);
+  assert.equal(sim.lives, 3); assert.ok(sim.player.skating && sim.player.grounded);
+});
+test("skating: holding left changes nothing, and on foot inside the ride left is ignored while the truck drives", async () => {
+  const a = await rideSim(2), b = await rideSim(2); let n = 0;
+  while (!a.player.skating && n++ < 400) { a.step({ right: true }, STEP); b.step({ right: true }, STEP); }
+  for (let i = 0; i < 60; i++) { a.step({ left: true }, STEP); b.step({}, STEP); }
+  assert.equal(a.player.x, b.player.x);
+  a.player.skating = false; a.skating = null; run(a, 5, {}); const x = a.player.x; run(a, 20, { left: true }); assert.ok(a.player.x >= x - 0.5, "no walking back");
+});
+const lifeSim = async (lives) => { const sim = createSim(await build(FLOOR(30), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "life", col: 6, row: 6.5, w: 64, h: 64 }]), { viewW: 5000 }); sim.lives = lives; return sim; };
+test("a life object gives +1 life once (event), does not come back after a death, comes back on a full restart, and the cap is 9", async () => {
+  let sim = await lifeSim(3); const all = []; for (let i = 0; i < 200; i++) { sim.step({ right: true }, STEP); all.push(...sim.events); }
+  assert.equal(sim.lives, 4); assert.equal(all.filter((e) => e.type === "life").length, 1); assert.ok(sim.lifeList[0].got);
+  sim.player.x = 300; run(sim, 120, { right: true }); assert.equal(sim.lives, 4, "collected only once");
+  sim.player.y = 5000; run(sim, 120, {}); assert.equal(sim.lives, 3); assert.ok(sim.lifeList[0].got, "not back after the death");
+  sim.player.x = 300; run(sim, 120, { right: true }); assert.equal(sim.lives, 3, "no refund");
+  assert.ok(!(await lifeSim(3)).lifeList[0].got, "a new sim has it again");
+  sim = await lifeSim(9); run(sim, 200, { right: true }); assert.equal(sim.lives, 9);
+});

@@ -9600,6 +9600,39 @@
     {
      "id": 201,
      "name": "",
+     "type": "life",
+     "x": 5261,
+     "y": -91,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 202,
+     "name": "",
+     "type": "life",
+     "x": 43504,
+     "y": 310,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 203,
+     "name": "",
+     "type": "life",
+     "x": 67907,
+     "y": -22,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 204,
+     "name": "",
      "type": "frame",
      "x": 1928,
      "y": 540,
@@ -9609,7 +9642,7 @@
      "visible": true
     },
     {
-     "id": 202,
+     "id": 205,
      "name": "",
      "type": "frame",
      "x": 4618,
@@ -9620,7 +9653,7 @@
      "visible": true
     },
     {
-     "id": 203,
+     "id": 206,
      "name": "",
      "type": "frame",
      "x": 5006,
@@ -9631,7 +9664,7 @@
      "visible": true
     },
     {
-     "id": 204,
+     "id": 207,
      "name": "",
      "type": "frame",
      "x": 6909,
@@ -9642,7 +9675,7 @@
      "visible": true
     },
     {
-     "id": 205,
+     "id": 208,
      "name": "",
      "type": "frame",
      "x": 9018,
@@ -9653,7 +9686,7 @@
      "visible": true
     },
     {
-     "id": 206,
+     "id": 209,
      "name": "",
      "type": "enemy",
      "x": 2100,
@@ -9664,7 +9697,7 @@
      "visible": true
     },
     {
-     "id": 207,
+     "id": 210,
      "name": "",
      "type": "enemy",
      "x": 7700,
@@ -9675,7 +9708,7 @@
      "visible": true
     },
     {
-     "id": 208,
+     "id": 211,
      "name": "",
      "type": "enemy",
      "x": 8750,
@@ -9686,7 +9719,7 @@
      "visible": true
     },
     {
-     "id": 209,
+     "id": 212,
      "name": "",
      "type": "enemy",
      "x": 10100,
@@ -9697,7 +9730,7 @@
      "visible": true
     },
     {
-     "id": 210,
+     "id": 213,
      "name": "",
      "type": "enemy",
      "x": 66054,
@@ -9708,7 +9741,7 @@
      "visible": true
     },
     {
-     "id": 211,
+     "id": 214,
      "name": "",
      "type": "enemy",
      "x": 1000,
@@ -9719,7 +9752,7 @@
      "visible": true
     },
     {
-     "id": 212,
+     "id": 215,
      "name": "",
      "type": "enemy",
      "x": 6100,
@@ -9730,7 +9763,7 @@
      "visible": true
     },
     {
-     "id": 213,
+     "id": 216,
      "name": "",
      "type": "poster",
      "x": 3012,
@@ -9748,7 +9781,7 @@
      ]
     },
     {
-     "id": 214,
+     "id": 217,
      "name": "",
      "type": "poster",
      "x": 4580,
@@ -9766,7 +9799,7 @@
      ]
     },
     {
-     "id": 215,
+     "id": 218,
      "name": "",
      "type": "poster",
      "x": 7053,
@@ -9784,7 +9817,7 @@
      ]
     },
     {
-     "id": 216,
+     "id": 219,
      "name": "",
      "type": "poster",
      "x": 60712,
@@ -9802,7 +9835,7 @@
      ]
     },
     {
-     "id": 217,
+     "id": 220,
      "name": "",
      "type": "poster",
      "x": 62712,
@@ -9820,7 +9853,7 @@
      ]
     },
     {
-     "id": 218,
+     "id": 221,
      "name": "",
      "type": "talk",
      "x": 66334,
@@ -9838,7 +9871,7 @@
      ]
     },
     {
-     "id": 219,
+     "id": 222,
      "name": "",
      "type": "gate",
      "x": 66734,
@@ -9849,7 +9882,7 @@
      "visible": true
     },
     {
-     "id": 220,
+     "id": 223,
      "name": "",
      "type": "talk",
      "x": 67104,
@@ -9867,7 +9900,7 @@
      ]
     },
     {
-     "id": 221,
+     "id": 224,
      "name": "",
      "type": "goal",
      "x": 67944,
@@ -9878,7 +9911,7 @@
      "visible": true
     },
     {
-     "id": 222,
+     "id": 225,
      "name": "",
      "type": "final",
      "x": 67714,
@@ -9916,7 +9949,7 @@
      ]
     },
     {
-     "id": 223,
+     "id": 226,
      "name": "",
      "type": "boss",
      "x": 64934,
@@ -9944,7 +9977,7 @@
      ]
     },
     {
-     "id": 224,
+     "id": 227,
      "name": "",
      "type": "climb",
      "x": 67444,
@@ -9958,7 +9991,7 @@
   }
  ],
  "nextlayerid": 3,
- "nextobjectid": 225,
+ "nextobjectid": 228,
  "orientation": "orthogonal",
  "renderorder": "right-down",
  "tiledversion": "1.10.2",

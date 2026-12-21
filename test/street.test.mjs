@@ -151,21 +151,6 @@ test("the trash can and the fallen one exist, with a size, and paint on whole pi
   assert.deepEqual([TRAPS_ART.trashcan.w, TRAPS_ART.trashcan.h], [80, 70]);
 });
 
-test("three passers-by still drawn with the pen (the other three are pixel art), four walk frames each", async () => {
-  const { PEDS_ART, PED_KINDS, PED_FRAMES } = await import("../game/peds-art.mjs");
-  assert.equal(PED_KINDS, 6); assert.equal(PED_FRAMES, 4);
-  const shot = (o) => { const px = new Set(); const c = { fillRect(x, y, w, h) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) px.add(`${i},${j},${this.fillStyle}`); } }; o.paint(pen(c, 0.3125), o); return [...px].sort().join("|"); };
-  const firsts = new Set();
-  for (const v of [2, 4, 5]) {
-    const frames = new Set();
-    for (let f = 0; f < 4; f++) { const o = PEDS_ART[`ped${v}_${f}`]; assert.ok(o, `ped${v}_${f}`); assert.equal(o.w, 90); assert.equal(o.h, 150); frames.add(shot(o)); }
-    assert.equal(frames.size, 4, `person ${v} has four different frames`);
-    firsts.add(shot(PEDS_ART[`ped${v}_0`]));
-  }
-  assert.equal(firsts.size, 3, "three different people");
-  assert.equal(LEVEL_ART.ped5_3, PEDS_ART.ped5_3, "the level art still carries them");
-});
-
 test("one walker per person: the sidewalk band is barely wider than the screen, so a repeat would show twice at once", async () => {
   const { PEDS, PED_KINDS } = await import("../game/peds-art.mjs");
   assert.deepEqual(PEDS.map((q) => q.v).sort(), [...Array(PED_KINDS).keys()]);
