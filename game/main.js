@@ -16,7 +16,7 @@ import { kinoPose } from "./kino-sprite.mjs";
 import { POSTERS } from "./posters-art.mjs";
 import { TRAPS_ART } from "./traps-art.mjs";
 import { DOOR_SIGN, DVD_COVER, POSTER_TEXT, SHELF_BAND, SHELF_SLOTS, TITLE_ART, TV_KNOBS, TV_SCREEN } from "./title-art.mjs";
-import { LEVELS, checkLevel, introCard, levelStates, loadProgress, saveProgress, say } from "./levels.mjs";
+import { LEVELS, checkLevel, introCard, levelStates, loadProgress, recordLines, saveProgress, say } from "./levels.mjs";
 import { heardLines, loadCharlas, OWN, rememberHeard, speaker } from "./charlas.mjs";
 import { loadHomage } from "./homage.mjs";
 import { comments, loadCartelera, recommend } from "./cartelera.mjs";
@@ -663,6 +663,14 @@ const films = (() => {
     lines.forEach((ln, i) => drawText(ln, x, py + 322 - (lines.length - 1) * 16 + i * 32, 26, "center", l.state === "soon" ? "#9a96a8" : "#ffe9b8"));
     if (l.state === "soon") drawText(t({ es: "PRÓXIMAMENTE", en: "COMING SOON" }), x, py + 160, 34, "center", "#ffffff");
     if (l.state === "saved" && thing.stampSaved) blitAt(thing.stampSaved, fx + FW - 190, fy + 40);
+    if (l.state === "saved" && l.record?.bestRank) { // the rank seal: dark disc, gold ring, a little tilted
+      const r = focused ? 35 : 28;
+      ctx.save(); ctx.translate(snap(fx + FW - 46), snap(fy + 250)); ctx.rotate(0.21); // under the "¡SALVADA!" stamp, not on it
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = "#17101f"; ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = "#ffc53d"; ctx.stroke();
+      drawText(l.record.bestRank, 0, r * 0.38, r * 1.15, "center", RANK_COLOR[l.record.bestRank] ?? "#fff");
+      ctx.restore();
+    }
     if (!focused) { ctx.fillStyle = "rgba(10,6,16,0.45)"; ctx.fillRect(snap(fx), snap(fy), FW, FH); }
   }
   return {
@@ -689,8 +697,15 @@ const films = (() => {
       const got = l.state === "saved", icon = thing[l.power];
       if (icon) blitAt(icon, cx - 300, y0 + 28);
       drawText(`${got ? t({ es: "Poder ganado", en: "Power earned" }) : t({ es: "Te enseñará", en: "Teaches you" })}: ${say(l.powerName)}`, cx - 210, y0 + 76, 32, "left", got ? "#ffc53d" : "#cfc8e0");
-      if (l.record) drawText(`${t({ es: "Cintas", en: "Tapes" })} ${l.record.frames ?? 0}/${l.frames} · ${t({ es: "Latas", en: "Reels" })} ${l.record.reels ?? 0}${l.record.bestMs ? ` · ${t({ es: "Mejor", en: "Best" })} ${fmtTime(l.record.bestMs)}` : ""}`, cx, y0 + 126, 28, "center", "#ffe9b8");
-      if (l.record?.bestRank) { ctx.font = "bold 28px sans-serif"; const rw = ctx.measureText(`${t({ es: "Cintas", en: "Tapes" })} ${l.record.frames ?? 0}/${l.frames} · ${t({ es: "Latas", en: "Reels" })} ${l.record.reels ?? 0}${l.record.bestMs ? ` · ${t({ es: "Mejor", en: "Best" })} ${fmtTime(l.record.bestMs)}` : ""}`).width; drawText(l.record.bestRank, cx + rw / 2 + 36, y0 + 128, 44, "center", RANK_COLOR[l.record.bestRank] ?? "#fff"); }
+      if (l.record) {
+        const rl = recordLines(l.record, l.frames, fmtTime);
+        if (got) { // finished: "Completada ✓" in gold, then grade and time on the same row, tapes and reels below
+          const a = t({ es: "Completada ✓", en: "Completed ✓" }), b = rl.top ? `  ·  ${t(rl.top)}` : "";
+          ctx.font = "bold 26px sans-serif"; const wa = ctx.measureText(a).width; ctx.font = "26px sans-serif"; const wb = ctx.measureText(b).width, x0 = cx - (wa + wb) / 2;
+          drawText(a, x0, y0 + 112, 26, "left", "#ffc53d"); drawText(b, x0 + wa, y0 + 112, 26, "left", "#ffe9b8");
+          drawText(t(rl.bottom), cx, y0 + 142, 24, "center", "#ffe9b8");
+        } else drawText(t(rl.bottom), cx, y0 + 126, 28, "center", "#ffe9b8");
+      }
       const label = { ready: t({ es: "▶  Jugar", en: "▶  Play" }), saved: t({ es: "▶  Jugar otra vez", en: "▶  Play again" }),
         download: `${t({ es: "Descargar", en: "Download" })}${l.bytes ? ` · ${Math.max(1, Math.round(l.bytes / 1e6))} MB` : ""}`,
         downloading: `${t({ es: "Descargando", en: "Downloading" })} ${Math.round(l.progress * 100)} % · ${t({ es: "toca para cancelar", en: "tap to cancel" })}`,
@@ -1033,7 +1048,7 @@ const play = (() => {
     const stats = { ...sim.stats, reelsBest: Math.max(sim.stats.reelsBest, sim.coins) }, res = rate(stats, { parMs: lvl.parMs });
     const was = (await loadProgress(kino.storage).catch(() => ({})))[lvl.id] || {};
     const beaten = !was.saved || betterRank(res.rank, was.bestRank ?? "D") !== (was.bestRank ?? "D") || sim.timeMs < (was.bestMs ?? Infinity);
-    await saveProgress(kino.storage, lvl.id, { saved: true, frames: sim.frames, reels: sim.coins, bestMs: sim.timeMs, bestRank: res.rank, bestScore: res.score }).catch(() => {});
+    await saveProgress(kino.storage, lvl.id, { saved: true, frames: sim.frames, reels: sim.coins, reelsTotal: sim.stats.reelsTotal, bestMs: sim.timeMs, bestRank: res.rank, bestScore: res.score }).catch(() => {});
     const place = await best.add(encodeScore(sim.coins, sim.timeMs));
     manager.switch("win", { stats, res, record: place === 1 || beaten }, { type: "fade", duration: 500 });
   }

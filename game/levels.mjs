@@ -50,13 +50,23 @@ export async function loadProgress(storage) {
 export async function saveProgress(storage, id, patch) {
   const all = await loadProgress(storage), was = all[id] || {};
   all[id] = { ...was, ...patch,
-    frames: Math.max(was.frames ?? 0, patch.frames ?? 0), reels: Math.max(was.reels ?? 0, patch.reels ?? 0),
+    frames: Math.max(was.frames ?? 0, patch.frames ?? 0), ...(patch.reelsTotal || was.reelsTotal ? { reelsTotal: patch.reelsTotal || was.reelsTotal } : {}), reels: Math.max(was.reels ?? 0, patch.reels ?? 0),
     bestMs: patch.bestMs != null ? Math.min(was.bestMs ?? Infinity, patch.bestMs) : was.bestMs, saved: !!(was.saved || patch.saved) };
   if (patch.bestRank || was.bestRank) all[id].bestRank = betterRank(patch.bestRank ?? "D", was.bestRank ?? "D");
   if (patch.bestScore != null || was.bestScore != null) all[id].bestScore = Math.max(was.bestScore ?? 0, patch.bestScore ?? 0);
   if (all[id].bestMs === undefined) delete all[id].bestMs;
   await storage.set(KEY, JSON.stringify(all));
   return all;
+}
+
+/** The two record lines of a film in the selector, as {es, en}: grade/time and tapes/reels (the "/total" of reels only if it was stored). `fmt` formats ms. */
+export function recordLines(rec, frames, fmt) {
+  const grade = rec?.bestRank ? { es: `Nota: ${rec.bestRank}${rec.bestScore != null ? ` · ${rec.bestScore}/100` : ""}`, en: `Grade: ${rec.bestRank}${rec.bestScore != null ? ` · ${rec.bestScore}/100` : ""}` } : null;
+  const tm = rec?.bestMs ? { es: `Mejor tiempo ${fmt(rec.bestMs)}`, en: `Best time ${fmt(rec.bestMs)}` } : null;
+  const a = [grade, tm].filter(Boolean);
+  const top = a.length ? { es: a.map((x) => x.es).join("  ·  "), en: a.map((x) => x.en).join("  ·  ") } : null;
+  const n = `${rec?.reels ?? 0}${rec?.reelsTotal ? `/${rec.reelsTotal}` : ""}`, c = `${rec?.frames ?? 0}/${frames}`;
+  return { top, bottom: { es: `Cintas ${c} · Latas ${n}`, en: `Tapes ${c} · Reels ${n}` } };
 }
 
 /** The card shown the first time a collectible is picked up (count 1), or null: { title, body, ok } as {es, en} texts, the title with its count. */

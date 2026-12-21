@@ -1,7 +1,7 @@
 {
   "id": "kino-salta",
   "name": "Kinoverse",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "apiVersion": 41,
   "entry": "plugin.js",
   "description": "Plataformas de aventura para el celular: corre, salta, pisa enemigos y llega a la meta.",
@@ -27,7 +27,7 @@
       "index": {
         "path": "kino-files.json",
         "bytes": 10232,
-        "sha256": "2c0df27476d75ec906d188d163f1882d1d2bc9707f230b90604ad2fcc928667d"
+        "sha256": "13d08e8ac7b396dcd812f8cbb3383ed7e2af02827bc0e32a437927f697249e06"
       }
     }
   },
@@ -71,6 +71,6 @@
   ],
   "signature": {
     "authorKey": "82b87b938e0a95b142467c815a8823cb54310a13a828c3c4c77b1eda43294ae6",
-    "value": "772773ae92d3c1a709f9bbd96264f55606ce505c01c8fe239b7816f2df581dd8a8f486a9eedaa449d332fa49de517353a95f8301989903db5e775bb84e2d6003"
+    "value": "dbc30fda1a9cccdb3afaad6dc7c3fb969abcf79dc7f769e7ca315f3f445241c20824d0bc4eb9980ab7c7e829747ec39f26d07635bb2f60f02efbd0150385fc05"
   }
 }
