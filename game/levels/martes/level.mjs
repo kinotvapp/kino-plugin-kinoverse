@@ -18,9 +18,9 @@ export default function level(engine) {
     chat: {
       intro: [[ROLLO, "Bienvenido a «Regreso al Martes». El héroe iba a volver a su época, pero la Estática borró el final.", "Welcome to «Back to Tuesday». The hero was about to go back to his time, but the Static erased the ending."],
         [KINO, "¿Y sin final qué pasa?", "And with no ending, what happens?"], [ROLLO, "Que el martes no se acaba nunca. Imagínate: ni viernes.", "Tuesday never ends. Imagine: no Friday, ever."],
-        [ROLLO, "Aquí se sube por los edificios: toldos, balcones, escaleras de incendio. Busca los 5 fotogramas y ve a la torre del reloj.", "Here you climb the buildings: awnings, balconies, fire escapes. Find the 5 frames and head for the clock tower."]],
+        [ROLLO, "Aquí se sube por los edificios: toldos, balcones, escaleras de incendio. Busca las 5 cintas y ve a la torre del reloj.", "Here you climb the buildings: awnings, balconies, fire escapes. Find the 5 tapes and head for the clock tower."]],
       frame1: [[ROLLO, "¡Eso! Mira, volvió el color.", "That's it! Look, the colour is back."],
-        [ROLLO, "Lleva la cuenta arriba: hacen falta los 5 fotogramas para abrir el camino a la torre.", "Keep count up there: all 5 frames are needed to open the way to the tower."]],
+        [ROLLO, "Lleva la cuenta arriba: hacen falta las 5 cintas para abrir el camino a la torre.", "Keep count up there: all 5 tapes are needed to open the way to the tower."]],
       frame4: [[ROLLO, "Falta uno. Está arriba. Siempre está arriba.", "One to go. It's up there. It's always up there."]],
       gateOpen: [[ROLLO, "¡Los cinco! La Estática ya no puede tapar el camino.", "All five! The Static can't block the way any more."],
         [ROLLO, "La torre del reloj está al final de la calle. Hay que subir hasta el techo, donde brilla el pararrayos.", "The clock tower is at the end of the street. We must climb to the roof, where the lightning rod shines."]],
@@ -34,7 +34,7 @@ export default function level(engine) {
         [ROLLO, "Si nos alcanza, volvemos al pie de la torre.", "If it catches us, we go back to the foot of the tower."]],
       gateShut: (S) => {
         const got = S.sim.frames, total = S.sim.framesTotal, need = total - got;
-        return [[ROLLO, `Esta pared solo se abre con los ${total} fotogramas. Tienes ${got}: ${need === 1 ? "te falta 1" : `te faltan ${need}`}.`, `This wall only opens with all ${total} frames. You have ${got}: ${need} to go.`],
+        return [[ROLLO, `Esta pared solo se abre con las ${total} cintas. Tienes ${got}: ${need === 1 ? "te falta 1" : `te faltan ${need}`}.`, `This wall only opens with all ${total} tapes. You have ${got}: ${need} to go.`],
           [ROLLO, "Brillan en dorado. Sigue la flecha del borde de la pantalla: te lleva al más cercano.", "They shine gold. Follow the arrow at the edge of the screen: it leads to the nearest one."]];
       },
       tower: [[ROLLO, "¡El rayo necesita un pararrayos! ¡Algo alto, de metal, con puntas!", "The lightning needs a lightning rod! Something tall, metal, with spikes!"], [KINO, "Ay, no.", "Oh, no."],
@@ -54,6 +54,8 @@ export default function level(engine) {
       skateAgain: { es: "¡Otra vez a la patineta! ¡Rápido!", en: "Back on the board! Quick!" },
       climbAgain: { es: "¡Otra vez! ¡Arriba, arriba!", en: "Again! Up, up!" },
       climbFail: { es: "¡Nos alcanzó! De vuelta abajo…", en: "It caught us! Back down…" },
+      tradeHint: { es: "Aquí no rebobino. Toca +1: cada carga vale una vida.", en: "No rewinding here. Tap +1: each charge is a life." },
+      lastLife: { es: "¡Última vida! Toca +1: una carga, una vida.", en: "Last life! Tap +1: a charge for a life." },
       chaseStart: { es: "¡La estática nos persigue! ¡Corre y no pares!", en: "The static is after us! Run and don't stop!" },
       chaseSurge: { es: "¡Se acelera! ¡Corre!", en: "It's speeding up! Run!" },
       stumble: { es: "¡Cuidado, Kino! Si tropiezas, la estática te alcanza.", en: "Careful, Kino! Trip and the static catches you." },
@@ -61,7 +63,7 @@ export default function level(engine) {
       saved: { es: "¡Uf! Te rebobiné justo a tiempo.", en: "Phew! I rewound you just in time." },
       fell: { es: "¡Cuidado con las caídas: una pantalla no rebota!", en: "Mind the falls: a screen doesn't bounce!" },
       charge: (e) => ({ es: `¡Una carga más para rebobinar! (${e.charges})`, en: `One more rewind charge! (${e.charges})` }),
-      gateNag: (need) => ({ es: need === 1 ? "Falta 1 fotograma. ¡Sigue la flecha!" : `Faltan ${need} fotogramas. ¡Sigue la flecha!`, en: `${need} frame${need === 1 ? "" : "s"} to go. Follow the arrow!` }),
+      gateNag: (need) => ({ es: need === 1 ? "Falta 1 cinta. ¡Sigue la flecha!" : `Faltan ${need} cintas. ¡Sigue la flecha!`, en: `${need} tape${need === 1 ? "" : "s"} to go. Follow the arrow!` }),
       bossAgain: { es: "¿Otra vez tú? Ven, ven.", en: "You again? Come on, then." },
       bossHit2: { es: "¡Eso no me dolió!", en: "That didn't hurt!" },
       bossHit1: { es: "¡Ahora sí me enojaste!", en: "Now you've made me mad!" },
@@ -98,7 +100,9 @@ export default function level(engine) {
   };
 
   return {
-    id: "martes", name: "Regreso al Martes", map: new URL("level1.tmj", import.meta.url).href, song, power: "rewind",
+    collectible: { name: { es: "cinta", en: "tape" }, plural: { es: "cintas", en: "tapes" }, total: 5, // the five `frame` objects of the map, drawn as VHS tapes; the first pickup opens a card
+      intro: { title: { es: "¡Encontraste una cinta!", en: "You found a tape!" }, body: { es: "Junta las 5 cintas para abrir el camino a la torre del reloj.", en: "Collect all 5 tapes to open the way to the clock tower." }, ok: { es: "¡Vamos!", en: "Let's go!" } } },
+    id: "martes", name: "Regreso al Martes", map: new URL("level1.tmj", import.meta.url).href, song, power: "rewind", parMs: 360000, // par for the rank: 6 min (about 282 s on foot)
     seed: 1955, lanes: MARTES_LANES, kinds: MARTES, parts: partsOf,
     homage: { q: "Back to the Future", year: 1985, tmdb: 105 }, // what the level winks at: only to fetch its pictures and facts
     // Our own blurb for the parody, by archetype only (no name, line or image of the original): what the reading signs tell about the film.
@@ -127,6 +131,8 @@ export default function level(engine) {
       if (ch?.active || ch?.done || sim.state !== "play") buzz = false;
       S.hiss = ch?.active ? 0.06 + 0.22 * near : buzz ? 0.28 : 0;
       S.duck = buzz && !ch?.active ? 0.3 : ch?.active ? 0.75 : 1;
+      if (!sim.rewind.allowed && sim.rewind.charges > 0 && sim.state === "play" && S.rollo && !S.said.has("tradeHint")) { S.said.add("tradeHint"); S.pass(t(say.tradeHint), S.rollo.x + 45, S.rollo.y, 6000); } // Rollo explains the trade once, the first time he crosses the line with a charge
+      if (!sim.rewind.allowed && sim.rewind.charges > 0 && sim.lives === 1 && sim.state === "play" && S.rollo && !S.said.has("lastLife")) { S.said.add("lastLife"); S.pass(t(say.lastLife), S.rollo.x + 45, S.rollo.y, 5000); S.pulse = 2000; } // last life with a charge to trade: say it once and pulse the +1 button
       const want = sim.framesTotal ? sim.frames / sim.framesTotal : 1;
       color += (want - color) * Math.min(1, dt / 400);
       healX += (healTarget - healX) * Math.min(1, dt / 600); // the colour sweeps up to the newest frame

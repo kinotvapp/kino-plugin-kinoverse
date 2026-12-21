@@ -33,6 +33,37 @@ const reel = (k) => ({
     p.oval(27, 27, 10, 10, "#8a5a12", 3); p.box(13 + k * 3, 13, 8, 3, "#fff4c4", 0, 0);
   },
 });
+/** A VHS cassette seen from the front, drawn in a 96 x 56 box scaled to w x h: black case with a grey bevel, a cream label across the top
+ *  (number n as pixel blocks, a red stripe), a dark window with two white hubs and brown wound tape, two screws. n = 0: no number. */
+const cassette = (w, h, n) => ({
+  w, h,
+  paint(p) {
+    const k = w / 96, art = p.P(1000) / 1000, X = (v) => v * k, RED_ = "#c0392b";
+    p.box(0, 0, X(96), X(56), "#8a8794", X(4), 0); p.box(X(1.6), X(1.6), X(92.8), X(52.8), "#17151b", X(3), 0);
+    p.box(X(6), X(4), X(84), X(26), CREAM, X(1), 0); p.box(X(6), X(27), X(84), X(3), RED_, 0, 0);
+    if (n) { // a 3 x 5 digit, each block a whole number of pixels, centred in the label above the stripe
+      const D = { 1: "010 110 010 010 111", 2: "111 001 111 100 111", 3: "111 001 111 001 111", 4: "101 101 111 001 001", 5: "111 100 111 001 111" }[n].split(" "), c = Math.max(1, Math.floor((19 * k * art) / 5));
+      const x0 = p.P(X(48)) - Math.floor((3 * c) / 2), y0 = p.P(X(7));
+      D.forEach((row, j) => [...row].forEach((on, i) => { if (on === "1") p.rect(x0 + i * c, y0 + j * c, c, c, "#1a1520"); }));
+    }
+    p.box(X(19), X(33), X(58), X(17), "#26232d", X(3), 0);
+    const CY = 41.5, L = [34, 8.4], R = [62, 7];
+    for (const [cx, r] of [L, R]) {
+      p.oval(X(cx - r), X(CY - r), X(2 * r), X(2 * r), "#6b4426", 0);
+      const big = k * art >= 0.6, h = big ? 4.4 : 3.4; p.oval(X(cx - h), X(CY - h), X(2 * h), X(2 * h), "#ffffff", 0); if (big) p.oval(X(cx - 2.6), X(CY - 2.6), X(5.2), X(5.2), "#0b0a0e", 0); if (big) for (const a of [0, 2.1, 4.2]) p.box(X(cx + Math.sin(a) * 2.2 - 0.8), X(CY - Math.cos(a) * 2.2 - 0.8), X(1.6), X(1.6), "#ffffff", 0, 0); else p.box(X(cx - 0.8), X(CY - 0.8), X(1.6), X(1.6), "#b9a27a", 0, 0); // the hub: a white ring round a dark hole
+    }
+    for (const x of [6, 90]) p.oval(X(x - 1.5), X(51.6), X(3), X(3), "#5d5a68", 0);
+  },
+});
+/** The pulsing gold outline and sparkles around a cassette (drawn behind it with a changing alpha), 104 x 64. */
+const tapeGlow = {
+  w: 104, h: 64,
+  paint(p) {
+    const s = p.box(0, 0, 104, 64, GOLD, 6, 0), n = s.rows.length;
+    p.rows(s, (a, b, y, j) => { if (j < 1 || j >= n - 1) p.rect(a, y, b - a, 1, GOLD); else { p.rect(a, y, 1, 1, GOLD); p.rect(b - 1, y, 1, 1, GOLD); } });
+    for (const [x, y] of [[97, 6], [7, 58]]) { p.box(x - 1.5, y - 6, 3, 12, "#fff4c4", 0, 0); p.box(x - 6, y - 1.5, 12, 3, "#fff4c4", 0, 0); }
+  },
+};
 const rope = (p, x, y0, y1) => { p.line([[x, y0], [x, y1]], INK, 7); p.line([[x, y0], [x, y1]], "#d9bf84", 3); };
 /** A shirt, a sheet or a towel for the line. */
 const laundry = (p, x, c) => { p.box(x, 8, 60, 62, c, 3); p.box(x + 6, 14, 48, 6, shade(c, 1.2), 0, 0); for (const d of [8, 44]) p.box(x + d, 2, 8, 12, "#b87442", 2, 3); };
@@ -70,18 +101,11 @@ export const LEVEL_ART = {
       for (let i = 0; i < 6; i++) p.box(288 + i * 16 + 3, 27, 10, 9, stone, 0, 3);
     },
   },
-  // A glowing film frame to pick up.
-  frame: {
-    w: 64, h: 64,
-    paint(p) {
-      p.glow(32, 32, 31, "255,205,90", 0.65);
-      p.box(9, 6, 46, 52, GOLD, 4);
-      for (const x of [12, 46]) for (const y of [11, 23, 35, 47]) p.box(x, y, 6, 6, INK, 0, 0);
-      const s = p.box(21, 12, 22, 40, "#fff4d8", 0, 3);
-      p.rows(s, (a, b, y, j) => { if (j > 22) p.rect(a, y, b - a, 1, "#c9a96a"); });
-      p.oval(26, 18, 8, 8, "#f59e0b", 0); p.poly([[21, 40], [30, 30], [38, 40]], "#8a7a5a", 0);
-    },
-  },
+  // The collectible: a VHS cassette, 96 x 56 centred on its 64 x 64 object. frame1..frame5 carry their number; frame has none (the lock, the arrow);
+  // tapeHud is the small icon; tapeBig1..5 the card's, drawn natively at 256 x 149; tapeGlow pulses behind the ones in the world.
+  frame: cassette(96, 56, 0), frame1: cassette(96, 56, 1), frame2: cassette(96, 56, 2), frame3: cassette(96, 56, 3), frame4: cassette(96, 56, 4), frame5: cassette(96, 56, 5),
+  tapeHud: cassette(44, 26, 0), tapeGlow,
+  tapeBig1: cassette(256, 149, 1), tapeBig2: cassette(256, 149, 2), tapeBig3: cassette(256, 149, 3), tapeBig4: cassette(256, 149, 4), tapeBig5: cassette(256, 149, 5),
   // The wall of TV static. The page repaints it with a new o.seed to make it crawl.
   gate: {
     w: 96, h: 288,

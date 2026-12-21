@@ -935,3 +935,72 @@ test("a map without a rewindStop always allows rewind", async () => {
   const sim = createSim(await build(FLOOR(40), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }]), { viewW: 5000, powers: { rewind: true } });
   run(sim, 300, { right: true }); assert.ok(sim.rewind.allowed); assert.equal(sim.useRewind(), true);
 });
+
+// ---- v11: climb from the side, bolt warning, charge-to-life ----
+test("the climb starts when he lands on the tower from the side (no base overlap); the static starts at most 600 below his feet", async () => {
+  const sim = await climbMap([], undefined), all = [];
+  sim.player.x = 500; sim.player.y = 100; sim.player.vx = 0; sim.player.vy = 0; // above the trigger's x-range, far from the base box
+  collect(sim, 2, {}, all); assert.equal(count(all, "climbStart"), 1); assert.ok(sim.climb.active);
+  assert.ok(sim.climb.y <= sim.player.y + sim.player.h + 600 && sim.climb.y <= 672);
+  const hi = await climbMap([], undefined), a2 = [];
+  hi.player.x = 500; hi.player.y = -300; hi.player.vx = 0; hi.player.vy = 0; collect(hi, 1, {}, a2);
+  assert.ok(hi.climb.active && hi.climb.y < 672 && hi.climb.y <= -300 + 88 + 600 + 20, "static at " + hi.climb.y);
+  const far = await climbMap([], undefined); far.player.x = 1500; far.player.y = 100; const a3 = []; collect(far, 2, {}, a3); assert.equal(count(a3, "climbStart"), 0);
+});
+test("the bolts warn 1800 ms and strike 600 ms (period 4200)", { skip: existsSync(LEVEL) ? false : "no level1.tmj" }, () => {
+  const j = JSON.parse(readFileSync(LEVEL, "utf8")), hs = j.layers.flatMap((l) => l.objects ?? []).filter((o) => (o.properties ?? []).some((p) => p.name === "kind" && p.value === "bolt"));
+  assert.equal(hs.length, 3);
+  for (const o of hs) { const g = (n) => o.properties.find((p) => p.name === n).value; assert.equal(g("warn"), 1800); assert.equal(g("on"), 600); assert.equal(g("period"), 4200); }
+});
+test("chargeToLife: past the rewindStop a charge becomes a life; refused before the line, at 9 lives, with no charges", async () => {
+  const mk = async (opts = {}) => createSim(await stopMap(), { viewW: 5000, powers: { rewind: true, rewindCharges: 2, ...opts } });
+  let sim = await mk(); assert.equal(sim.chargeToLife(), false); assert.equal(sim.lives, 3); assert.equal(sim.rewind.charges, 2); // before the line
+  run(sim, 300, { right: true }); assert.equal(sim.rewind.allowed, false);
+  sim.events.length = 0; assert.equal(sim.chargeToLife(), true); assert.equal(sim.lives, 4); assert.equal(sim.rewind.charges, 1);
+  assert.equal(sim.events.filter((e) => e.type === "lifeTrade").length, 1);
+  assert.equal(sim.step({}, 16).filter((e) => e.type === "lifeTrade").length, 1, "the page sees the trade on the next step (it is called between steps)");
+  sim.lives = 9; assert.equal(sim.chargeToLife(), false); assert.equal(sim.rewind.charges, 1);
+  sim = await mk({ rewindCharges: 0 }); run(sim, 300, { right: true }); assert.equal(sim.chargeToLife(), false); assert.equal(sim.lives, 3);
+});
+
+// ---- v13: reviveWithCharge ----
+test("reviveWithCharge: refused while playing and with no charges; after a game over a charge gives 1 life at the last checkpoint, progress kept", async () => {
+  const mk = async (c) => createSim(await build(Array(9).fill(".".repeat(10)), [{ type: "spawn", col: 1, row: 2, w: 0, h: 0 }, { type: "checkpoint", col: 1, row: 2, w: 64, h: 128 }, { type: "frame", col: 1, row: 2, w: 64, h: 64 }]), { viewW: 5000, powers: { rewind: true, rewindCharges: c } });
+  let sim = await mk(2); assert.equal(sim.reviveWithCharge(), false, "while playing"); assert.equal(sim.rewind.charges, 2);
+  sim.rewind.enabled = false; run(sim, 3000, {}); // no auto-rewind: the falls just cost lives
+  assert.equal(sim.state, "over"); assert.equal(sim.frames, 1); const cx = sim.checkpoints[0].x + (sim.checkpoints[0].w - sim.player.w) / 2;
+  sim.rewind.enabled = true; sim.events.length = 0;
+  assert.equal(sim.reviveWithCharge(), true); assert.equal(sim.lives, 1); assert.equal(sim.rewind.charges, 1); assert.equal(sim.state, "play");
+  assert.equal(sim.frames, 1); assert.equal(sim.stats.revives, 1); assert.equal(sim.stats.livesLost, 3); assert.ok(Math.abs(sim.player.x - cx) < 1);
+  assert.equal(sim.step({}, 16).filter((e) => e.type === "revive").length, 1, "the page sees it on the next step");
+  sim = await mk(0); sim.rewind.enabled = false; run(sim, 3000, {}); assert.equal(sim.state, "over"); assert.equal(sim.reviveWithCharge(), false); assert.equal(sim.state, "over");
+});
+
+// ---- v12: sim.stats ----
+test("stats: totals, a stomp, a hit, a fall, a death, a rewind and a life pickup are counted, and survive a death", async () => {
+  const sim = createSim(await build(FLOOR(30), [{ type: "spawn", col: 4, row: 3, w: 0, h: 0 }, { type: "enemy", col: 4, row: 6 },
+    { type: "reel", col: 12, row: 6, w: 64, h: 64 }, { type: "coin", col: 13, row: 6, w: 64, h: 64 }, { type: "life", col: 16, row: 6.5, w: 64, h: 64 }]), { viewW: 5000, powers: { rewind: true } });
+  const st = sim.stats;
+  assert.deepEqual([st.enemiesTotal, st.reelsTotal, st.livesTotal, st.stomps, st.livesLost], [1, 2, 1, 0, 0]);
+  for (let i = 0; i < 90 && !st.stomps; i++) sim.step({ jumpHeld: true }, STEP);
+  assert.equal(st.stomps, 1);
+  sim.player.x = 11 * TS; sim.player.y = 6 * TS; run(sim, 120, { right: true });
+  assert.equal(st.reelsBest, 2); assert.equal(st.livesFound, 1);
+  sim.useRewind(); assert.equal(st.rewinds, 1);
+  run(sim, 60, {}); // let it finish
+  sim.rewind.charges = 0; sim.player.y = 5000; run(sim, 200, {}); // fall with no charge: a life is lost
+  assert.deepEqual([st.falls, st.livesLost, st.hits], [1, 1, 0]);
+  assert.equal(sim.coins, 0); assert.equal(st.reelsBest, 2, "kept after the death"); assert.ok(st.stomps >= 1, "kept (the respawn may stomp again)");
+  assert.ok(st.timeMs > 0 && st.timeMs === sim.timeMs);
+});
+
+test("stats: a fall that is auto-rewound counts as a fall and a rewind, not a life; an enemy touch is a hit", async () => {
+  const m = await build(TALL(3), [{ type: "spawn", col: 2, row: 2, w: 0, h: 0 }]);
+  const sim = createSim(m, { viewW: 5000, powers: { rewind: true, rewindCharges: 3 } });
+  for (let i = 0; i < 400 && !sim.stats.rewinds; i++) sim.step({ right: i > 30 }, STEP);
+  assert.deepEqual([sim.stats.falls, sim.stats.rewinds, sim.stats.livesLost], [1, 1, 0]);
+  const m3 = await build(FLOOR(20), [{ type: "spawn", col: 1, row: 7, w: 0, h: 0 }, { type: "enemy", col: 6, row: 6 }]);
+  const s3 = createSim(m3, { viewW: 5000 });
+  for (let i = 0; i < 300 && !s3.stats.hits; i++) s3.step({ right: true }, STEP);
+  assert.deepEqual([s3.stats.hits, s3.stats.livesLost, s3.stats.falls], [1, 1, 0]);
+});

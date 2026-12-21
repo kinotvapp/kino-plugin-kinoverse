@@ -24,6 +24,10 @@
 // v9 Skate ride rules: while skating a fall into a hole is fatal (die(), no auto-rewind; he respawns at the checkpoint and the ride starts again), he cannot move backwards, and on foot inside the ride (past a skate trigger, truck still driving) he cannot walk left.
 // v10 Rewind only in the first part: a `rewindStop` object (a vertical line: its x). At or past it (p.x + p.w/2 >= x) sim.rewind.allowed is false: useRewind() returns false, hurt() never auto-rewinds (he dies), reels give no charges and emit no charge event (they are simply not counted there). A rewind already running finishes; respawning before the line allows it again. No rewindStop: allowed is always true.
 // `life` objects (64 x 64): touching one gives +1 life (cap 9) and emits { type: life, x, y }; one-time pickups: a death does not bring them back (only a new sim, i.e. a restarted level, does). sim.lifeList = [{ x, y, w, h, got }].
+// v11 Past the rewindStop the rewind charges can be traded: sim.chargeToLife() -> boolean; only when !rewind.allowed, charges > 0, lives < 9 and state play; spends one charge for +1 life and emits { type: lifeTrade, x, y }.
+// v11 The climb also starts when he is within the trigger's x-range at any height above the street (landing on the tower from a roof); the static then starts at min(street, his feet + CLIMB_HIGH_LEAD).
+// v13 sim.reviveWithCharge() -> boolean: only when state is "over" and charges > 0; spends a charge, lives = 1, respawns at the last checkpoint like a death (frames, gate, bosses, lives found, stats kept), state "play", emits { type: revive } (between steps, like lifeTrade). Counted in stats.revives.
+// v12 sim.stats (survives deaths; a new sim starts at zero): { stomps (enemies stomped), enemiesTotal, falls (fatal falls, auto-rewound ones too), hits (other hurts), livesLost, rewinds (started, auto or manual), revives (charges spent after a game over), livesFound (life pickups), livesTotal, reelsTotal, reelsBest (most sim.coins reached; sim.coins resets on a death), frames, framesTotal, timeMs }. Fed to game/rating.mjs at the end of a level.
 // input: { left, right, run, jumpPressed, jumpHeld }. Events: { type: jump|coin|stomp|bump|break|hurt|win|over, x, y }.
 
 export const CHASE_DELAY_MS = 1200, CHASE_GAP = 700, CHASE_RAMP_MS = 6000, CHASE_MIN = 0.7;
@@ -31,7 +35,7 @@ export const CHASE_WAVE = { periodMs: 7000, surgeMs: 2500, surge: 1.05, lull: 0.
 export const STUMBLE = { ms: 700, slow: 0.3 };
 export const REWIND_MS = 700, REWIND_BACK_MS = 3000, SAFE_MS = 1000;
 export const BOSS = { hp: 3, w: 150, h: 220, walkSpeed: 110, chargeSpeed: 760, walkMs: 1500, windupMs: 600, stunMs: 1800, hurtMs: 800, faster: 1.25 };
-export const CLIMB_SPEED = 110, CLIMB_LEAD_MS = 1500, CLIMB_RESTART_MS = 1500; // CLIMB_SPEED: see the bot in test/sim.test.mjs
+export const CLIMB_SPEED = 95, CLIMB_LEAD_MS = 1500, CLIMB_RESTART_MS = 1500, CLIMB_HIGH_LEAD = 600; // CLIMB_SPEED: see the bot in test/sim.test.mjs
 // v8 The final boss, La Estatica, over the widened tower-top ledge. A `final` object marks her arena (props x0, x1, ledgeY) and
 // float spot. She wakes when he lands on the ledge (which also ends the climb: she faces him now). Phase per remaining hp:
 // cast (hover, sweep an interference wave across the ledge that he jumps) -> dip (sink to the ledge, harmless, vulnerable) ->
@@ -86,6 +90,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   const rw = sim.rewind = { enabled: !!powers.rewind, charges: powers.rewindCharges ?? 1, max: 3, reelsPerCharge: 10, active: false, progress: 0, allowed: true, t: 0, onlyPlayer: true };
   const ring = new Float64Array(RING * 8); // per sample: ts x y vx vy facing grounded skating
   let head = 0, count = 0, given = 0, fromIdx = [], autoFall = false;
+  const stats = sim.stats = { stomps: 0, enemiesTotal: objs("enemy").length, falls: 0, hits: 0, livesLost: 0, rewinds: 0, revives: 0, livesFound: 0, livesTotal: objs("life").length, reelsTotal: objs("coin").length + objs("reel").length, reelsBest: 0, frames: 0, framesTotal: objs("frame").length, timeMs: 0 };
   const lifeGot = new Set(); // life objects taken this run (survives deaths)
   const frameGot = new Set(); let gateOpened = false, bossDone = false, finalDone = false; // progress that survives deaths
   const said = new Set(); // talk / npc objects already announced this run (survives deaths)
@@ -172,18 +177,29 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
   const sample = (k) => ((head - 1 - k + 2 * RING) % RING) * 8; // k = 0 newest
 
   function startRewind(auto, fall) {
-    rw.charges--; rw.active = true; rw.t = 0; rw.progress = 0; autoFall = !!fall;
+    stats.rewinds++; rw.charges--; rw.active = true; rw.t = 0; rw.progress = 0; autoFall = !!fall;
     let n = 1; while (n < count && sim.timeMs - ring[sample(n)] <= REWIND_BACK_MS) n++;
     rw.n = n; // samples in the window, newest first
     const ev = { type: "rewindStart", x: p.x + p.w / 2, y: p.y }; if (auto) ev.auto = true;
     sim.events.push(ev);
   }
+  // v11: past the rewindStop a charge is worth a life.
+  sim.chargeToLife = () => {
+    if (canRewind() || rw.charges <= 0 || sim.lives >= 9 || sim.state !== "play") return false;
+    rw.charges--; sim.lives++; emit("lifeTrade", p.x + p.w / 2, p.y); sim.events.at(-1).between = true; return true; // called between steps: kept for the next step's events
+  };
+  // v13: after a game over, a charge buys one more life: back at the last checkpoint like any death, anywhere in the level.
+  sim.reviveWithCharge = () => {
+    if (sim.state !== "over" || rw.charges <= 0) return false;
+    rw.charges--; stats.revives++; reset(); sim.lives = 1;
+    emit("revive", p.x + p.w / 2, p.y); sim.events.at(-1).between = true; return true;
+  };
   sim.useRewind = () => {
     if (!rw.enabled || !canRewind() || rw.charges <= 0 || rw.active || sim.state !== "play") return false;
     startRewind(false, false); return true;
   };
   // A fatal hit or fall: rewind if a charge is left, else lose the life.
-  function hurt(hop, fall) { if (fall && p.skating) die(hop, fall); else if (rw.enabled && canRewind() && rw.charges > 0 && !rw.active && sim.state === "play") startRewind(true, fall); else die(hop, fall); }
+  function hurt(hop, fall) { if (sim.state === "play") stats[fall ? "falls" : "hits"]++; if (fall && p.skating) die(hop, fall); else if (rw.enabled && canRewind() && rw.charges > 0 && !rw.active && sim.state === "play") startRewind(true, fall); else die(hop, fall); }
 
   function rewindStep(dtMs) {
     rw.t += dtMs;
@@ -210,7 +226,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
 
   function die(hop, fall) {
     if (sim.state !== "play") return;
-    sim.state = "dying"; deathT = T.deathMs; sim.lives--;
+    sim.state = "dying"; deathT = T.deathMs; sim.lives--; stats.livesLost++;
     if (p.skating) { p.skating = false; emit("skateOff", p.x, p.y); }
     p.vx = 0; p.vy = hop ? -T.deathHop : 0;
     p.group = "ghost"; // matches no collider: gravity still moves it, the level no longer holds it
@@ -282,7 +298,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       if (p.vy > 0 && prevBottom <= e.y + T.stompGrace) {
         e.flat = T.flatMs; e.vx = 0;
         p.vy = inp0.jumpHeld ? -T.stompBounceHeld : -T.stompBounce; jumping = !!inp0.jumpHeld; p.grounded = false; p.contacts.ground = false;
-        emit("stomp", e.x + e.w / 2, e.y);
+        emit("stomp", e.x + e.w / 2, e.y); stats.stomps++;
       } else if (!(p.safe > 0)) hurt(true, false);
     }
     if (sim.state === "play" && !rw.active && !(p.safe > 0) && sim.hazards.some((h) => h.active && ov(p, h))) hurt(true, false);
@@ -345,8 +361,8 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
     if (!c || c.done || sim.state !== "play" || rw.active) return;
     if (!c.active) {
       if (gate) { climbIn = false; return; } // the gate is still shut
-      const inside = ov(p, cb);
-      if (inside && (!climbIn || (climbStand += dtMs) >= CLIMB_RESTART_MS)) { c.active = true; c.y = floorY; c.speed = 0; climbT = 0; climbStand = 0; emit("climbStart", cb.x + cb.w / 2, floorY); }
+      const inside = ov(p, cb) || (p.x + p.w > cb.x && p.x < cb.x + cb.w && p.y + p.h < floorY); // at the base, or anywhere above the street within the tower's width (he jumped on from a roof)
+      if (inside && (!climbIn || (climbStand += dtMs) >= CLIMB_RESTART_MS)) { c.active = true; c.y = Math.min(floorY, p.y + p.h + CLIMB_HIGH_LEAD); c.speed = 0; climbT = 0; climbStand = 0; emit("climbStart", cb.x + cb.w / 2, c.y); }
       else if (!inside) climbStand = 0;
       climbIn = inside;
       return;
@@ -453,7 +469,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
 
   sim.dispose = dispose;
   sim.step = (inp = {}, dtMs = 1000 / 60) => {
-    sim.events = [];
+    sim.events = sim.events.filter((e) => e.between).map(({ between, ...e }) => e); // what happened between steps (a trade) reaches the page
     const dt = dtMs / 1000;
     inp0 = inp;
     for (const b of blocks) b.hitT = Math.max(0, b.hitT - dtMs);
@@ -480,8 +496,8 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
       if (sim.state === "play" && !rw.active) {
         for (const k of sim.checkpoints) if (!k.on && ov(p, k)) { k.on = true; lastCp = k; emit("checkpoint", k.x + k.w / 2, k.y); }
         if (!p.skating) for (const q of sim.stumbles) if (!q.down && ov(p, q)) { q.down = true; p.stumbleT = STUMBLE.ms; emit("stumble", q.x + q.w / 2, q.y); }
-        for (const c of coins) if (!c.got && ov(p, c)) { c.got = true; sim.coins++; emit("coin", c.x + c.w / 2, c.y + c.h / 2); }
-        for (const l of lifeUps) if (!l.got && ov(p, l)) { l.got = true; lifeGot.add(l.src); sim.lives = Math.min(9, sim.lives + 1); emit("life", l.x + l.w / 2, l.y + l.h / 2); }
+        for (const c of coins) if (!c.got && ov(p, c)) { c.got = true; sim.coins++; stats.reelsBest = Math.max(stats.reelsBest, sim.coins); emit("coin", c.x + c.w / 2, c.y + c.h / 2); }
+        for (const l of lifeUps) if (!l.got && ov(p, l)) { l.got = true; lifeGot.add(l.src); stats.livesFound++; sim.lives = Math.min(9, sim.lives + 1); emit("life", l.x + l.w / 2, l.y + l.h / 2); }
         for (const f of frames) if (!f.got && ov(p, f)) {
           f.got = true; frameGot.add(f.src); sim.frames++; sim.events.push({ type: "frame", x: f.x + f.w / 2, y: f.y + f.h / 2, count: sim.frames });
           if (gate && sim.frames >= sim.framesTotal) { world.remove(gate); gate = sim.gate = null; gateOpened = true; sim.events.push({ type: "gateOpen" }); }
@@ -503,6 +519,7 @@ export function createSim(map, { viewW = 1920, parts, powers = {} } = {}) {
         if (sim.lives > 0) reset(); else { sim.state = "over"; emit("over", p.x, p.y); }
       }
     }
+    stats.frames = sim.frames; stats.timeMs = sim.timeMs;
     sim.cam.x += (camTarget() - sim.cam.x) * (1 - Math.exp(-T.camSmooth * dt));
     return sim.events;
   };

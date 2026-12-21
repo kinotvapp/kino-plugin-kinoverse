@@ -23,7 +23,34 @@ const sala = {
   ],
 };
 
-export const SONGS = { sala }; // the songs of the base game; a level brings its own (level.song)
+/** The results screen: a 1950s doo-wop rock'n'roll shuffle in C, I-vi-IV-V twice a bar each (16 bars, triplet feel, 150 bpm). */
+const results = (() => {
+  const prog = [["C2 G2 C3 G2", "C4 E4 G4"], ["A1 E2 A2 E2", "A3 C4 E4"], ["F2 C3 F2 C3", "A3 C4 F4"], ["G2 D3 G2 D3", "B3 D4 G4"]];
+  const form = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3]; // the chord of each bar
+  const bass = form.map((c) => prog[c][0].split(" ").map((n) => `${n} - -`).join(" "));
+  const stab = (i) => form.map((c) => rep(4, `${prog[c][1].split(" ")[i]} - ${prog[c][1].split(" ")[i]}`)); // long-short on every beat
+  const hook = ["G5 - - E5 - G5 C6 - - - - .", "A5 - - G5 - E5 C5 - - . . .", "A5 - - A5 - C6 A5 - - F5 - .", "G5 - - - - - D5 - G5 - - ."];
+  return {
+    bpm: 150, div: 3,
+    tracks: [
+      { wave: "square", duty: 0.25, vol: 0.14, vib: 0.12, notes: bars(
+        ...hook, hook[0], hook[1], "F5 - - A5 - C6 D6 - - C6 - .", "B5 - - G5 - D5 G5 - - - - .",
+        "C6 - - C6 - E6 D6 - C6 - G5 -", "A5 - - C6 - A5 G5 - - E5 - .", "F5 - A5 - C6 - A5 - F5 - . .", "G5 - - B5 - D6 B5 - - G5 - .", ...hook) },
+      { wave: "triangle", vol: 0.1, notes: bars(...stab(0)) }, { wave: "triangle", vol: 0.1, notes: bars(...stab(1)) }, { wave: "triangle", vol: 0.1, notes: bars(...stab(2)) },
+      { wave: "triangle", vol: 0.4, notes: bars(...bass) },
+      { drums: true, vol: 0.2, notes: rep(16, "k . . s . . k . . s . .") },
+      { drums: true, vol: 0.12, notes: rep(64, "h . h") },
+    ],
+  };
+})();
+
+/** The sound of an extra life: a short bright rising arpeggio, about half a second (a song of its own, played once). */
+export const ONE_UP = { bpm: 420, tracks: [
+  { wave: "square", duty: 0.25, vol: 0.3, notes: "C5 E5 G5 C6 - - - -" },
+  { wave: "triangle", vol: 0.25, notes: "C4 E4 G4 C5 - - - -" },
+] };
+
+export const SONGS = { sala, results }; // the songs of the base game; a level brings its own (level.song)
 
 const NOTE = { C: 0, "C#": 1, D: 2, "D#": 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, "A#": 10, B: 11 };
 /** "A4" -> 440 Hz; null for anything that is not a note. */

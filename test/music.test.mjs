@@ -34,3 +34,16 @@ test("a song renders to one loop of audible, unclipped samples, the same every t
   assert.equal(String.fromCharCode(...wav.slice(0, 4)), "RIFF");
   assert.equal(wav.length, 44 + a.length * 2);
 });
+
+test("the results tune and the 1-up jingle render, and the tune loops to the same length every pass", async () => {
+  const { ONE_UP } = await import("../game/music.mjs");
+  assert.ok(BASE.results, "results is a base song");
+  const a = renderSong(BASE.results), b = renderSong(BASE.results);
+  assert.equal(a.length, b.length);
+  assert.equal(a.length, steps(BASE.results) * Math.round((22050 * 60) / (BASE.results.bpm * BASE.results.div)));
+  assert.equal(steps(BASE.results), 16 * 12);
+  let energy = 0; for (const v of a) energy += v * v;
+  assert.ok(energy / a.length > 0.003, "audible");
+  const j = renderSong(ONE_UP), secs = j.length / 22050;
+  assert.ok(secs > 0.4 && secs < 0.7 && j.some((v) => Math.abs(v) > 0.2), `jingle ${secs}s`);
+});

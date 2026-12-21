@@ -85,7 +85,7 @@ RIDE.push({ x: TO_X - 1050, i: RIDE.length, kind: "trench" }); // the last jump 
 const CHASE_TRENCHES = RIDE.filter((o) => o.kind === "trench").map((o) => [Math.round(o.x / T), 2 + (o.i % 2)]);
 const TRENCHES = [[37, 3], [59, 2], ...CHASE_TRENCHES, [117 + D / T, 2]];
 for (const [x, offset] of [[1260, 0], [1880, 800], [14190 + E, 1500]]) add("hazard", x, FLOOR - 24, 160, 24, { kind: "spark", period: 2400, on: 1100, offset, warn: 800 }); // the middle one sits under the street frame
-[[2, 0], [4, 1400], [6, 2800]].forEach(([i, offset]) => { const q = B.towerClock.parts[i]; add("hazard", q.x, q.y - 200, q.w, 200, { kind: "bolt", period: 4200, on: 700, offset, warn: 1000 }); }); // balconies of floors 4, 2 and 0: the ones between are safe
+[[2, 0], [4, 1400], [6, 2800]].forEach(([i, offset]) => { const q = B.towerClock.parts[i]; add("hazard", q.x, q.y - 200, q.w, 200, { kind: "bolt", period: 4200, on: 600, offset, warn: 1800 }); }); // balconies of floors 4, 2 and 0: the ones between are safe
 
 // reels: lines along roofs, arcs over gaps, trails up the fire escapes
 const reel = (cx, cy) => small("reel", cx, cy);
@@ -167,7 +167,7 @@ add("final", B.towerClock.x + 210, LEDGE_Y - 300, 190, 170, { kind: "estatica", 
 // the Matón (tramo 4): a parking lot arena right after the chase; he stands at its right end
 add("boss", ARENA_X1 - 450 - 220, FLOOR - 260, 220, 260, { kind: "maton", x0: ARENA_X0, x1: ARENA_X1 });
 // the climb (tramo 5): entering this trigger at the tower base, with the gate open, starts the static rising
-add("climb", B.towerClock.x - 60, FLOOR - 200, 420, 200);
+add("climb", B.towerClock.x - 60, FLOOR - 200, B.towerClock.w + 120, 200); // the whole tower width: arriving from a rooftop onto either side starts the race
 
 // ---- validation (fails loudly)
 const rect = (o) => ({ x: o.x, y: o.y, w: o.width ?? o.w, h: o.height ?? o.h });
@@ -250,12 +250,12 @@ for (const o of sparks) {
 // bolts: one over each of three tower balconies (200 up), never two at once, and the balconies between them are free
 const balconies = B.towerClock.parts.slice(2, 2 + TOWER_FLOORS);
 for (const o of bolts) {
-  check(P(o, "period") === 4200 && P(o, "on") === 700 && P(o, "warn") === 1000 && o.height === 200, "bolt shape");
+  check(P(o, "period") === 4200 && P(o, "on") === 600 && P(o, "warn") === 1800 && o.height === 200, "bolt shape");
   const q = balconies.find((b) => b.x === o.x && b.w === o.width && b.y === o.y + 200); check(q, "bolt not over a balcony at " + o.x + "," + o.y);
   for (const s of solid) check(!ov(rect(o), s), "bolt overlaps a solid part of " + s.b);
 }
 check(balconies.filter((q) => bolts.some((o) => o.y + 200 === q.y)).length === 3, "three distinct balconies");
-for (let ms = 0; ms < 4200; ms += 50) check(bolts.filter((o) => (ms + P(o, "offset")) % 4200 >= 4200 - 700).length <= 1, "bolts strike together at " + ms);
+for (let ms = 0; ms < 4200; ms += 50) check(bolts.filter((o) => (ms + P(o, "offset")) % 4200 >= 4200 - 600).length <= 1, "bolts strike together at " + ms);
 
 // every reel and frame is within reach of something he can stand on (bottom at most 300 above it, within 250 sideways)
 const surfaces = [{ x: 0, y: FLOOR, w: W, h: 0 }, ...all];

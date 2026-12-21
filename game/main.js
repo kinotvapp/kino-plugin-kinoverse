@@ -16,16 +16,17 @@ import { kinoPose } from "./kino-sprite.mjs";
 import { POSTERS } from "./posters-art.mjs";
 import { TRAPS_ART } from "./traps-art.mjs";
 import { DOOR_SIGN, DVD_COVER, POSTER_TEXT, SHELF_BAND, SHELF_SLOTS, TITLE_ART, TV_KNOBS, TV_SCREEN } from "./title-art.mjs";
-import { LEVELS, checkLevel, levelStates, loadProgress, saveProgress, say } from "./levels.mjs";
+import { LEVELS, checkLevel, introCard, levelStates, loadProgress, saveProgress, say } from "./levels.mjs";
 import { heardLines, loadCharlas, OWN, rememberHeard, speaker } from "./charlas.mjs";
 import { loadHomage } from "./homage.mjs";
 import { comments, loadCartelera, recommend } from "./cartelera.mjs";
 import { smoke } from "./smoke.mjs";
 import { postfx } from "./kit/postfx.mjs";
-import { SONGS, renderSong } from "./music.mjs";
+import { SONGS, ONE_UP, renderSong } from "./music.mjs";
 import { KINDS, paintSky } from "./street-art.mjs";
 import { createStreet, createTraffic, FLOOR, LANES, rng } from "./street.mjs";
 import { padDir } from "./pad.mjs";
+import { rate, betterRank } from "./rating.mjs";
 import { autoRun, createSim, encodeScore, decodeScore, TUNING } from "./sim.mjs";
 
 const H = 864; // logical height = the 9 tile rows; the width follows the screen ratio
@@ -151,7 +152,7 @@ const playTune = (name, ms) => {
   gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(MUSIC_VOL, end);
   src.start(); tune = { name, src, gain };
 };
-const SCENE_TUNE = { get play() { return active?.level.id ?? null; }, pause: null, over: null, win: null }; // null: keep what is playing
+const SCENE_TUNE = { get play() { return active?.level.id ?? null; }, pause: null, over: null, win: "results" }; // null: keep what is playing
 let tunesReady = false;
 setTimeout(() => { try { renderTune("sala"); } catch { /* no music on this device */ } setTimeout(() => { for (const name of Object.keys(tuneData)) try { renderTune(name); } catch { /* idem */ } tunesReady = true; }, 400); }, 600);
 // Kino's WebView lets audio start on its own, so the sofa's song plays from the first second. A browser that wants a gesture
@@ -172,6 +173,13 @@ const blip = (hz) => {
   o.type = "square"; o.frequency.value = hz * (0.95 + Math.random() * 0.1);
   g.gain.setValueAtTime(0.05, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
   o.connect(g); g.connect(sound.sfx || ac.destination); o.start(now); o.stop(now + 0.06);
+};
+// The extra-life jingle: ONE_UP rendered once to a buffer, played over the effects.
+let oneUpBuf = null;
+const oneUp = () => {
+  if (!ac?.createBuffer || sound.muted || ac.state !== "running") return;
+  if (!oneUpBuf) { const pcm = renderSong(ONE_UP, RATE); oneUpBuf = ac.createBuffer(1, pcm.length, RATE); oneUpBuf.getChannelData(0).set(pcm); }
+  const src = ac.createBufferSource(); src.buffer = oneUpBuf; src.connect(sound.sfx || ac.destination); src.start();
 };
 const LOW_VOICES = /est[aá]tica|static|mat[oó]n|bully/i;
 const pitchOf = (who = "") => LOW_VOICES.test(who) ? 170 : 420 + ([...who].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 8) * 60;
@@ -231,7 +239,8 @@ const touchState = () => {
   }
   return out;
 };
-let charges = 0; // the rewind charges the touch button shows (set by the film being played)
+let charges = 0, tradeBtn = false, tradeOk = false; // the rewind charges the touch button shows; past the rewindStop it is the "+1 vida" button (tradeOk: a charge to spend and room for a life). Set by the film being played
+let pulse = 0; // ms left of the pulse on the +1 button (the level asks for it with S.pulse)
 let healCan = null; // a reused offscreen where the grey copy is masked to the un-healed zone
 const drawTouch = (s) => {
   if (!touchOn()) return;
@@ -242,7 +251,9 @@ const drawTouch = (s) => {
     ctx.globalAlpha = a * 0.4; ctx.fill();
     ctx.globalAlpha = 0.9;
     if (k === "rewind") { // the remote's own pixel button, and its charges as little lights under it
-      ctx.globalAlpha = charges > 0 ? 1 : 0.4; blit(thing.rewindIcon, c.x - 48, c.y - 56); ctx.globalAlpha = 1;
+      if (pulse > 0) { const u = (Date.now() % 500) / 500; ctx.globalAlpha = 1 - u; ctx.strokeStyle = "#ffc53d"; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(c.x, c.y, c.r * (1 + 0.5 * u), 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 6; ctx.globalAlpha = 0.9; }
+      if (tradeBtn) { ctx.globalAlpha = tradeOk ? 1 : 0.4; ensure(thing.photo); ctx.drawImage(thing.photo.img, c.x - 52, c.y - 56, 56, 67); ctx.fillStyle = "#ffc53d"; ctx.font = "bold 40px sans-serif"; ctx.fillText("+1", c.x + 30, c.y - 24); ctx.globalAlpha = 1; }
+      else { ctx.globalAlpha = charges > 0 ? 1 : 0.4; blit(thing.rewindIcon, c.x - 48, c.y - 56); ctx.globalAlpha = 1; }
       for (let i = 0; i < 3; i++) blit(i < charges ? thing.chargePip : thing.chargePipOff, c.x - 50 + i * 36, c.y + 44);
       ctx.fillStyle = "#fff"; continue;
     }
@@ -439,6 +450,35 @@ const title = (() => {
   };
 })();
 
+/** A choice in a dialogue as a little cinema sign, like the box below it: lit (gold rim, chasing bulbs, a pointer that sways
+ * just outside its left edge) when it has the focus, dim otherwise. Painted once per size and state; the bulbs move. */
+const chips = new Map();
+const choiceSign = (lit) => ({ w: 1, h: 1, draw(c2, x, y, w, h) {
+  const key = `${Math.round(w)}x${Math.round(h)}@${view.art}:${lit}`;
+  let b = chips.get(key);
+  if (!b) {
+    b = paint(Math.ceil(w * view.art), Math.ceil(h * view.art), (c) => {
+      const p = pen(c, view.art), RED = lit ? "#b4323f" : "#6e2a33";
+      p.volume(p.box(0, 0, w, h, RED, 10), RED, 3);
+      p.box(12, 12, w - 24, h - 24, lit ? "#ffc53d" : "#8a6a3a", 5, 0);
+      const v = p.box(16, 16, w - 32, h - 32, lit ? "#2a1532" : "#1c1022", 4, 3);
+      p.rows(v, (a, z, py, j) => { if (j < 2) p.rect(a, py, z - a, 1, lit ? "#4a2a52" : "#2e1a34"); }); // velvet sheen
+    });
+    chips.set(key, b);
+  }
+  c2.drawImage(b, snap(x), snap(y), b.width / view.art, b.height / view.art);
+  if (!lit) return;
+  const ak = `arrow@${view.art}`; let a = chips.get(ak);
+  if (!a) { a = paint(Math.ceil(30 * view.art), Math.ceil(40 * view.art), (c) => pen(c, view.art).poly([[2, 2], [2, 38], [28, 20]], "#ffc53d", 4)); chips.set(ak, a); }
+  c2.drawImage(a, snap(x - 40 + Math.round(Math.sin(performance.now() / 180) * 4)), snap(y + h / 2 - 20), a.width / view.art, a.height / view.art);
+  const step = 40, bulb = 3 / view.art, tick = Math.floor(performance.now() / 220), n = Math.max(1, Math.floor((w - 24) / step));
+  for (let i = 0; i <= n; i++) {
+    const bx = x + 12 + i * ((w - 24) / n);
+    for (const [by, k] of [[y + 6, i], [y + h - 6, n * 2 - i]]) { c2.fillStyle = (k + tick) % 3 ? "#ffe27a" : "#7a4a2a"; c2.fillRect(snap(bx) - bulb / 2, snap(by) - bulb / 2, bulb, bulb); }
+  }
+} });
+const CHOICE = { ...style, padding: 36, focusRing: false, color: "#e8d9c0", focused: { color: "#ffc53d" }, skin: skin({ normal: choiceSign(false), focused: choiceSign(true), pressed: choiceSign(true) }) };
+
 // --- Pause (an overlay on the scene whose name it gets) ---
 const pause = (() => {
   let scene = null;
@@ -457,7 +497,7 @@ const pause = (() => {
 const ending = (heading, lines) => {
   let data = null;
   const m = menu({ fit: view, style, anchor: "bottom", onBack: () => manager.switch("title") });
-  m.add(button(t({ es: "Continuar", en: "Continue" }), () => manager.switch("films", null, { type: "fade", duration: 250 })));
+  m.add(button(t({ es: "Continuar", en: "Continue" }), () => manager.switch("films", null, { type: "fade", duration: 250 }), { style: CHOICE }));
   return {
     enter(d) { data = d; },
     update: (dt) => m.update(dt),
@@ -470,11 +510,85 @@ const ending = (heading, lines) => {
     input: (e) => m.handle(e),
   };
 };
-const gameOver = ending(t({ es: "Fin del juego", en: "Game over" }), () => []);
-const win = ending(t({ es: "¡Lo lograste!", en: "You made it!" }), (d) => [
-  `${t({ es: "Latas", en: "Reels" })}: ${d?.coins ?? 0}`, `${t({ es: "Tiempo", en: "Time" })}: ${fmtTime(d?.timeMs ?? 0)}`,
-  ...(d?.rank === 1 ? [t({ es: "¡Nuevo récord!", en: "New best!" })] : []),
-]);
+// With charges left, the first button trades one for a life and goes back to the same play scene (data = the sim that ended).
+const gameOver = (() => {
+  let sim = null;
+  const back = () => manager.switch("films", null, { type: "fade", duration: 250 });
+  const plain = menu({ fit: view, style, anchor: "bottom", onBack: () => manager.switch("title") });
+  plain.add(button(t({ es: "Continuar", en: "Continue" }), back, { style: CHOICE }));
+  const trade = menu({ fit: view, style, anchor: "bottom", onBack: () => manager.switch("title") });
+  const swap = button("", () => {
+    if (!sim.reviveWithCharge()) return;
+    try { kino.haptics?.vibrate?.(30, { strength: 0.4 })?.catch?.(() => {}); } catch {}
+    oneUp(); manager.switch("play", { revive: sim }, { type: "fade", duration: 250 });
+  }, { style: CHOICE });
+  trade.add(swap);
+  trade.add(button(t({ es: "Continuar", en: "Continue" }), back, { style: CHOICE }));
+  let m = plain;
+  return {
+    enter(d) {
+      sim = d; m = sim?.rewind.charges > 0 ? trade : plain;
+      swap.text = t({ es: `Canjear una carga y seguir (te quedan ${sim?.rewind.charges})`, en: `Trade a charge and go on (${sim?.rewind.charges} left)` });
+      trade.focus(swap); // the trade is the default choice
+    },
+    update: (dt) => m.update(dt),
+    draw() { drawBackdrop(); ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(0, 0, view.viewW, H); drawText(t({ es: "Fin del juego", en: "Game over" }), view.viewW / 2, 250, 100, "center"); m.draw(ctx, view.viewW, H); },
+    input: (e) => m.handle(e),
+  };
+})();
+// The win screen: the level's statistics appear row by row, then the rank lands as a stamp.
+const RANK_COLOR = { S: "#ffc53d", A: "#9fc8ff", B: "#6fd08c", C: "#ff9a3d", D: "#9a9aa8" };
+const ROW_MS = 250, COUNT_MS = 450, STAMP_MS = 450;
+const win = (() => {
+  let data = null, clock = 0, shown = 0, stamped = false;
+  const m = menu({ fit: view, style, anchor: "bottom", onBack: () => manager.switch("title") });
+  m.add(button(t({ es: "Continuar", en: "Continue" }), () => manager.switch("films", null, { type: "fade", duration: 250 }), { style: CHOICE }));
+  const rows = () => {
+    const s = data.stats;
+    return [
+      [t({ es: "Tiempo", en: "Time" }), s.timeMs, fmtTime], [t({ es: "Latas", en: "Reels" }), s.reelsBest, (v) => `${v}/${s.reelsTotal}`],
+      [t({ es: "Cintas", en: "Tapes" }), s.frames, (v) => `${v}/${s.framesTotal}`], [t({ es: "Monstruos", en: "Monsters" }), s.stomps, (v) => `${v}/${s.enemiesTotal}`],
+      [t({ es: "Caídas", en: "Falls" }), s.falls], [t({ es: "Golpes", en: "Hits" }), s.hits], [t({ es: "Vidas perdidas", en: "Lives lost" }), s.livesLost],
+      [t({ es: "Rebobinados", en: "Rewinds" }), s.rewinds], [t({ es: "Vidas extra", en: "Extra lives" }), s.livesFound, (v) => `${v}/${s.livesTotal}`],
+    ];
+  };
+  return {
+    enter(d) { data = d; clock = 0; shown = 0; stamped = false; },
+    update(dt) {
+      clock += dt * 1000; m.update(dt);
+      const n = Math.min(rows().length, Math.floor(clock / ROW_MS) + 1);
+      while (shown < n) { blip(520 + shown * 45); shown++; } // a soft tick per row
+      if (!stamped && clock >= rows().length * ROW_MS + 400) {
+        stamped = true; sound.play("win");
+        try { kino.haptics?.vibrate?.([0, 40, 60, 40], { strength: 0.6 })?.catch?.(() => {}); } catch {}
+      }
+    },
+    draw() {
+      drawBackdrop(); ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(0, 0, view.viewW, H);
+      const W = Math.min(view.viewW - 80, 1100), x0 = (view.viewW - W) / 2, y0 = 130, h = 560;
+      drawText(t({ es: "¡Lo lograste!", en: "You made it!" }), view.viewW / 2, 100, 72, "center");
+      drawBoard(x0, y0, W, h);
+      rows().forEach(([label, v, f = String], i) => {
+        const k = (clock - i * ROW_MS) / COUNT_MS; if (k < 0) return;
+        const u = Math.min(1, k), y = y0 + 110 + i * 48;
+        drawText(label, x0 + 80, y, 34, "left", "#ffe9b8"); drawText(f(Math.round(v * (1 - (1 - u) ** 3))), x0 + 560, y, 34, "right");
+      });
+      const T0 = rows().length * ROW_MS + 400, u = (clock - T0) / STAMP_MS;
+      if (u >= 0) {
+        const e = Math.min(1, u), sc = 1 + 2.2 * (1 - e) ** 2, rot = -0.2 + 0.5 * (1 - e) ** 2, cx = x0 + W - 260, cy = y0 + 230;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(sc, sc); ctx.globalAlpha = Math.min(1, e * 2);
+        drawText(data.res.rank, 0, 90, 260, "center", RANK_COLOR[data.res.rank]);
+        ctx.restore();
+        if (e >= 1) {
+          drawText(`${data.res.score}/100`, cx, cy + 150, 36, "center", "#ffe9b8");
+          if (data.record) drawText(t({ es: "¡Nuevo récord!", en: "New best!" }), cx, cy + 200, 40, "center", "#ffc53d");
+        }
+      }
+      m.draw(ctx, view.viewW, H);
+    },
+    input: (e) => m.handle(e),
+  };
+})();
 
 const SCENES = ["walk", "play", "cine"]; // the scenes that can be paused
 const openPause = () => { if (SCENES.includes(manager.current)) manager.push("pause", manager.current, undefined, { overlay: true }); };
@@ -575,7 +689,8 @@ const films = (() => {
       const got = l.state === "saved", icon = thing[l.power];
       if (icon) blitAt(icon, cx - 300, y0 + 28);
       drawText(`${got ? t({ es: "Poder ganado", en: "Power earned" }) : t({ es: "Te enseñará", en: "Teaches you" })}: ${say(l.powerName)}`, cx - 210, y0 + 76, 32, "left", got ? "#ffc53d" : "#cfc8e0");
-      if (l.record) drawText(`${t({ es: "Fotogramas", en: "Frames" })} ${l.record.frames ?? 0}/${l.frames} · ${t({ es: "Latas", en: "Reels" })} ${l.record.reels ?? 0}${l.record.bestMs ? ` · ${t({ es: "Mejor", en: "Best" })} ${fmtTime(l.record.bestMs)}` : ""}`, cx, y0 + 126, 28, "center", "#ffe9b8");
+      if (l.record) drawText(`${t({ es: "Cintas", en: "Tapes" })} ${l.record.frames ?? 0}/${l.frames} · ${t({ es: "Latas", en: "Reels" })} ${l.record.reels ?? 0}${l.record.bestMs ? ` · ${t({ es: "Mejor", en: "Best" })} ${fmtTime(l.record.bestMs)}` : ""}`, cx, y0 + 126, 28, "center", "#ffe9b8");
+      if (l.record?.bestRank) { ctx.font = "bold 28px sans-serif"; const rw = ctx.measureText(`${t({ es: "Cintas", en: "Tapes" })} ${l.record.frames ?? 0}/${l.frames} · ${t({ es: "Latas", en: "Reels" })} ${l.record.reels ?? 0}${l.record.bestMs ? ` · ${t({ es: "Mejor", en: "Best" })} ${fmtTime(l.record.bestMs)}` : ""}`).width; drawText(l.record.bestRank, cx + rw / 2 + 36, y0 + 128, 44, "center", RANK_COLOR[l.record.bestRank] ?? "#fff"); }
       const label = { ready: t({ es: "▶  Jugar", en: "▶  Play" }), saved: t({ es: "▶  Jugar otra vez", en: "▶  Play again" }),
         download: `${t({ es: "Descargar", en: "Download" })}${l.bytes ? ` · ${Math.max(1, Math.round(l.bytes / 1e6))} MB` : ""}`,
         downloading: `${t({ es: "Descargando", en: "Downloading" })} ${Math.round(l.progress * 100)} % · ${t({ es: "toca para cancelar", en: "tap to cancel" })}`,
@@ -633,34 +748,6 @@ function drawBoard(x, y, w, h) {
   for (let i = 0; i <= nx; i++) { const bx = x + 15 + i * ((w - 30) / nx); dot(bx, y + 13, i); dot(bx, y + h - 13, nx * 2 - i); }
   for (let i = 1; i < ny; i++) { const by = y + 15 + i * ((h - 30) / ny); dot(x + 13, by, nx * 3 + ny - i); dot(x + w - 13, by, nx + i); }
 }
-/** A choice in a dialogue as a little cinema sign, like the box below it: lit (gold rim, chasing bulbs, a pointer that sways
- * just outside its left edge) when it has the focus, dim otherwise. Painted once per size and state; the bulbs move. */
-const chips = new Map();
-const choiceSign = (lit) => ({ w: 1, h: 1, draw(c2, x, y, w, h) {
-  const key = `${Math.round(w)}x${Math.round(h)}@${view.art}:${lit}`;
-  let b = chips.get(key);
-  if (!b) {
-    b = paint(Math.ceil(w * view.art), Math.ceil(h * view.art), (c) => {
-      const p = pen(c, view.art), RED = lit ? "#b4323f" : "#6e2a33";
-      p.volume(p.box(0, 0, w, h, RED, 10), RED, 3);
-      p.box(12, 12, w - 24, h - 24, lit ? "#ffc53d" : "#8a6a3a", 5, 0);
-      const v = p.box(16, 16, w - 32, h - 32, lit ? "#2a1532" : "#1c1022", 4, 3);
-      p.rows(v, (a, z, py, j) => { if (j < 2) p.rect(a, py, z - a, 1, lit ? "#4a2a52" : "#2e1a34"); }); // velvet sheen
-    });
-    chips.set(key, b);
-  }
-  c2.drawImage(b, snap(x), snap(y), b.width / view.art, b.height / view.art);
-  if (!lit) return;
-  const ak = `arrow@${view.art}`; let a = chips.get(ak);
-  if (!a) { a = paint(Math.ceil(30 * view.art), Math.ceil(40 * view.art), (c) => pen(c, view.art).poly([[2, 2], [2, 38], [28, 20]], "#ffc53d", 4)); chips.set(ak, a); }
-  c2.drawImage(a, snap(x - 40 + Math.round(Math.sin(performance.now() / 180) * 4)), snap(y + h / 2 - 20), a.width / view.art, a.height / view.art);
-  const step = 40, bulb = 3 / view.art, tick = Math.floor(performance.now() / 220), n = Math.max(1, Math.floor((w - 24) / step));
-  for (let i = 0; i <= n; i++) {
-    const bx = x + 12 + i * ((w - 24) / n);
-    for (const [by, k] of [[y + 6, i], [y + h - 6, n * 2 - i]]) { c2.fillStyle = (k + tick) % 3 ? "#ffe27a" : "#7a4a2a"; c2.fillRect(snap(bx) - bulb / 2, snap(by) - bulb / 2, bulb, bulb); }
-  }
-} });
-const CHOICE = { ...style, padding: 36, focusRing: false, color: "#e8d9c0", focused: { color: "#ffc53d" }, skin: skin({ normal: choiceSign(false), focused: choiceSign(true), pressed: choiceSign(true) }) };
 /** The dialogue box sits on a cinema sign: the kit draws only its text. */
 const BOX = { h: 260, margin: 30 };
 const boxStyle = { font: "bold 42px sans-serif", nameFont: "bold 34px sans-serif", nameColor: "#ffc53d", background: "rgba(0,0,0,0)", accent: "#ffc53d", padding: 50 };
@@ -861,7 +948,7 @@ const play = (() => {
   const REELS = [thing.reel, thing.reel1, thing.reel2, thing.reel3], gates = [1, 2, 3, 4].map((seed) => ({ kind: "gate", w: 96, h: 288, seed }));
   const box = dialogue({ speed: 45, lines: 2, margin: BOX.margin, h: BOX.h, fit: view, toLogical, style: boxStyle, choiceStyle: CHOICE, onChar: (ch, i) => { if (i % 2 === 0) blip(pitchOf(box.speaker)); } });
   const ROLLO = "Rollo";
-  let gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, ending = false, wasGround, charlas, voices, bubbles, bubbleQ, idleT, nextWhisper, reading, prevRewind, homage = null;
+  let card = null, gateNag = 0, camY = 0, boxLift = 0, sim, pops, clock, talking, said, rollo, flash, ending = false, wasGround, charlas, voices, bubbles, bubbleQ, idleT, nextWhisper, reading, prevRewind, homage = null;
   const CAM_LIFT = 170; // while the dialogue box is open, lift the scene so the speakers clear the box
   const fog = smoke({ max: 220 });
   const tell = (id) => { const c = lvl.lines.chat[id]; if (c && !said.has(id)) said.add(id), talking = talking.then(async () => { for (const [who, es, en, cue] of (typeof c === "function" ? c(S) : c)) { cue?.(S); await box.say(who, t({ es, en })); } }); return talking; };
@@ -877,6 +964,7 @@ const play = (() => {
     get sim() { return sim; }, get clock() { return clock; }, get said() { return said; }, get rollo() { return rollo; }, get voices() { return voices; },
     get flash() { return flash; }, set flash(v) { flash = v; },
     box, fx, fog, tell, pass, say, finish, map: null, cx: 0, cy: 0, W: 0,
+    pulse: 0, // ms the +1 button pulses (the level sets it, the scene counts it down)
     hold: null, // set by the level while something plays on its own (a finale): the world waits and the touch buttons hide
     hiss: 0, duck: 1, wind: 70, // the level's sound (the Static's hiss, how far the music steps back) and the steam's wind, read each frame
     queue: (fn) => { talking = talking.then(fn); return talking; }, // a conversation after the ones already queued
@@ -901,12 +989,20 @@ const play = (() => {
     for (const p of posters) { const pic = homage.pictures[p.n % Math.max(1, homage.pictures.length)]; if (pic) shrink(pic.thumb, 120, 180).then((b) => { p.img = b; p.pic = pic; }, () => {}); }
     homage.shrink = shrink;
   }
+  /** The card of a first pickup (see introCard): the world waits, Rollo's talk after it waits for it to close. */
+  const openCard = (c, n) => {
+    const m = menu({ fit: view, style, anchor: "bottom", padding: 204, onBack: closeCard });
+    m.add(button(t(c.ok ?? { es: "¡Vamos!", en: "Let's go!" }), closeCard, { style: CHOICE }));
+    card = { c, m, at: clock, n };
+    talking = talking.then(() => new Promise((r) => { if (card) card.done = r; else r(); }));
+  };
+  const closeCard = () => { const d = card?.done; card = null; prevJump = true; d?.(); };
   const onEvent = (e) => {
     const SFX = { frame: "coin", charge: "coin", bounce: "jump", rewindStart: "bump", jump: "jump", coin: "coin", stomp: "stomp", bump: "bump", break: "break", hurt: "hurt", win: "win", over: "over" };
     if (SFX[e.type]) sound.play(SFX[e.type]); // events with their own sound below (checkpoint, chase, hazards) play it there
     if (e.type === "coin") pops.push({ x: e.x, y: e.y, t: 0 });
-    else if (e.type === "life") { sound.play("coin"); pops.push({ x: e.x, y: e.y, t: 0 }); fx.burst(e.x, e.y, { count: 14, speed: [100, 300], life: [300, 700], size: [8, 14], colors: ["#ffffff", "#ffc53d", "#9fd3c7"], gravity: 200 }); }
-    else if (e.type === "frame") fx.burst(e.x, e.y, { count: 16, speed: [120, 420], life: [400, 800], size: [10, 18], colors: ["#ffd23f", "#ffffff", "#ef4444"], gravity: 300 });
+    else if (e.type === "life" || e.type === "lifeTrade") { if (e.type === "lifeTrade") try { kino.haptics?.vibrate?.(30, { strength: 0.4 })?.catch?.(() => {}); } catch {} oneUp(); pops.push({ x: e.x, y: e.y, t: 0 }); fx.burst(e.x, e.y, { count: 14, speed: [100, 300], life: [300, 700], size: [8, 14], colors: ["#ffffff", "#ffc53d", "#9fd3c7"], gravity: 200 }); }
+    else if (e.type === "frame") { fx.burst(e.x, e.y, { count: 16, speed: [120, 420], life: [400, 800], size: [10, 18], colors: ["#ffd23f", "#ffffff", "#ef4444"], gravity: 300 }); const c = introCard(lvl, e.count); if (c) openCard(c, sim.frameList.findIndex((f) => f.x + f.w / 2 === e.x) + 1 || 1); }
     else if (e.type === "gateOpen") tell("gateOpen");
     else if (e.type === "talk") { tell(e.line); if (e.line === "gate" && sim.frames < sim.framesTotal) tell("gateShut"); }
     else if (e.type === "npc") { const n = sim.npcs.find((x) => x.line === e.line); pass(voices[e.line]?.(), n.x + n.w / 2, n.y); }
@@ -934,8 +1030,24 @@ const play = (() => {
     await tell("end");
     if (lvl.power && !powers[lvl.power]) { powers[lvl.power] = true; await kino.storage.set("salta.powers", JSON.stringify(powers)).catch(() => {}); }
     await tell("power");
-    await saveProgress(kino.storage, lvl.id, { saved: true, frames: sim.frames, reels: sim.coins, bestMs: sim.timeMs }).catch(() => {});
-    manager.switch("win", { coins: sim.coins, timeMs: sim.timeMs, rank: await best.add(encodeScore(sim.coins, sim.timeMs)) }, { type: "fade", duration: 500 });
+    const stats = { ...sim.stats, reelsBest: Math.max(sim.stats.reelsBest, sim.coins) }, res = rate(stats, { parMs: lvl.parMs });
+    const was = (await loadProgress(kino.storage).catch(() => ({})))[lvl.id] || {};
+    const beaten = !was.saved || betterRank(res.rank, was.bestRank ?? "D") !== (was.bestRank ?? "D") || sim.timeMs < (was.bestMs ?? Infinity);
+    await saveProgress(kino.storage, lvl.id, { saved: true, frames: sim.frames, reels: sim.coins, bestMs: sim.timeMs, bestRank: res.rank, bestScore: res.score }).catch(() => {});
+    const place = await best.add(encodeScore(sim.coins, sim.timeMs));
+    manager.switch("win", { stats, res, record: place === 1 || beaten }, { type: "fade", duration: 500 });
+  }
+  /** The first-pickup card: a cinema sign with the collectible big on the left, what it is and a button. */
+  function drawCard() {
+    const { c } = card, W = Math.min(view.viewW - 80, 1200), x0 = (view.viewW - W) / 2, y0 = 90, h = 600, big = thing["tapeBig" + card.n];
+    ctx.fillStyle = "rgba(8,6,20,0.6)"; ctx.fillRect(0, 0, view.viewW + 4, H);
+    drawBoard(x0, y0, W, h);
+    ensure(big); blit(big, x0 + 90, y0 + 190 + Math.sin((clock - card.at) / 300) * 8); // the cassette at its card size, bobbing
+    const tx = x0 + 90 + 256 + 60, tw = x0 + W - tx - 90;
+    let y = y0 + 110;
+    ctx.font = "bold 52px sans-serif"; for (const l of wrapLines(t(c.title), tw)) { drawText(l, tx, y, 52, "left", "#ffc53d"); y += 62; }
+    y += 14; ctx.font = "bold 36px sans-serif"; for (const l of wrapLines(t(c.body), tw)) { drawText(l, tx, y, 36, "left", "#ffffff"); y += 46; }
+    card.m.draw(ctx, view.viewW, H);
   }
   /** The sign with a wall poster: the picture big, what it shows, and a movie fact from Rollo. Any tap closes it. */
   function drawReading(p) {
@@ -957,8 +1069,13 @@ const play = (() => {
     drawText(t({ es: "Toca para cerrar", en: "Tap to close" }), x0 + W - 70, y0 + h - 50, 26, "right", "#8f86a8");
   }
   return {
-    async enter() {
-      lvl = active.level; map = active.map; S.map = map;
+    async enter(d) {
+      if (d?.revive && sim === d.revive) { // back from the game over with a traded charge: same sim, same level state, he is already respawned
+        prevJump = true; prevRewind = false; bubbles = []; bubbleQ = []; card = null; S.hold = null; S.pulse = 0; flash = 0;
+        rollo.x = sim.player.x - 120; rollo.y = sim.player.y - 80;
+        return;
+      }
+      lvl = active.level; map = active.map; S.map = map; S.pulse = 0;
       if (built !== active) { // the lists made from this map, once per level (the posters keep their pictures between games)
         built = active; homage = null;
         trenches = [];
@@ -970,7 +1087,7 @@ const play = (() => {
       sim?.dispose(); camY = 0; boxLift = 0;
       sim = createSim(map, { viewW: view.viewW, parts: lvl.parts, powers: { rewind: true, rewindCharges: 3 } }); box.close(); // shortcut: every level so far has Rewind all through; when a level teaches another power, gate this on lvl.power
       prevJump = true; prevRewind = false; pops = []; clock = 0; anim.landT = 0; talking = Promise.resolve(); said = new Set(); flash = 0; S.hold = null;
-      bubbles = []; bubbleQ = []; idleT = 0; nextWhisper = 6000; reading = null; ending = false;
+      bubbles = []; bubbleQ = []; idleT = 0; nextWhisper = 6000; reading = null; card = null; ending = false;
       rollo = { x: sim.player.x - 120, y: sim.player.y - 80 }; wasGround = true;
       lvl.enter?.(S);
       const own = OWN();
@@ -986,8 +1103,8 @@ const play = (() => {
       if (!sim) return;
       // While someone speaks, or a poster is read, the whole town waits; a finale plays on its own.
       const rw = !!ts.rewind || keys.held("x");
-      if (!box.open && !S.hold && !reading) {
-        if (rw && !prevRewind && sim.useRewind()) sound.play("bump");
+      if (!box.open && !S.hold && !reading && !card) {
+        if (rw && !prevRewind && (sim.rewind.allowed ? sim.useRewind() : sim.chargeToLife())) { if (sim.rewind.allowed) sound.play("bump"); }
         for (const e of advance(sim, dt, SMALL)) onEvent(e);
       }
       if (runKick) { // the feel of breaking into a run: a buzz, a soft sound and dust at his feet
@@ -997,7 +1114,7 @@ const play = (() => {
         const q = sim.player; for (let i = 0; i < 5; i++) fog.puff(q.x + q.w / 2 - (q.vx < 0 ? -1 : 1) * 10 + (i - 2) * 14, q.y + q.h, { vx: (q.vx < 0 ? 1 : -1) * (60 + i * 30), vy: -30, size: 9, grow: 16, life: 450, color: "#d8c8b0" });
       }
       prevRewind = rw;
-      box.update(dt);
+      box.update(dt); card?.m.update(dt);
       for (const o of pops) o.t += dt;
       pops = pops.filter((o) => o.t < 450);
       for (const b of bubbles) b.t -= dt;
@@ -1017,7 +1134,7 @@ const play = (() => {
       camY += (toY - camY) * Math.min(1, dt / 160); // up to the top of the tower
       boxLift += ((box.open ? CAM_LIFT : 0) - boxLift) * Math.min(1, dt / 220); // raise the stage out from under the dialogue box
       // Rollo fills a pause with a movie fact; the static monsters whisper now and then.
-      idleT = p.grounded && Math.abs(p.vx) < 10 && !box.open && !reading ? idleT + dt : 0;
+      idleT = p.grounded && Math.abs(p.vx) < 10 && !box.open && !reading && !card ? idleT + dt : 0;
       if (idleT > 7000) { idleT = -20000; pass(voices.rollo?.(), rollo.x + 45, rollo.y, 6000); }
       if ((nextWhisper -= dt) <= 0) {
         nextWhisper = 9000 + Math.random() * 7000;
@@ -1028,9 +1145,10 @@ const play = (() => {
       wasGround = p.grounded;
       if (sim.state === "won") finish();
       lvl.update?.(S, dt);
+      pulse = S.pulse = Math.max(0, S.pulse - dt);
       hissLevel = S.hiss; musicDuck = S.duck;
       fog.update(dt, S.wind);
-      if (sim.state === "over") manager.switch("over", null, { type: "fade", duration: 300 });
+      if (sim.state === "over") manager.switch("over", sim, { type: "fade", duration: 300 });
     },
     draw() {
       if (!sim) return;
@@ -1051,7 +1169,7 @@ const play = (() => {
       }
       if (sim.gate && vis(sim.gate)) {
         blit(gates[Math.floor(clock / 90) % gates.length], sim.gate.x, sim.gate.y);
-        blit(thing.frame, sim.gate.x + 16, sim.gate.y + 60);
+        blit(thing.frame, sim.gate.x, sim.gate.y + 60);
         drawText(`${sim.frames}/${sim.framesTotal}`, sim.gate.x + 48, sim.gate.y + 190, 52, "center", "#ffc53d"); // the lock: frames found of the needed ones
       }
       const { npcs: NPC_ART, movers: MOVER } = lvl.cast;
@@ -1085,7 +1203,12 @@ const play = (() => {
             for (let i = 0; i < (z.active ? 7 : 2); i++) { let x = z.x + 10 + Math.random() * (z.w - 20), y = z.y + z.h - 4; for (let k = 0; k < 6; k++) { ctx.fillRect(snap(x), snap(y), 2 / view.art, 2 / view.art); x += (Math.random() - 0.5) * 24; y -= 10 + Math.random() * 12; } }
           }
         } else if (z.kind === "bolt") {
-          if (z.warn && Math.floor(clock / 120) % 2 === 0) { drawText("!", z.x + z.w / 2, z.y + 80, 90, "center", "#ffe27a"); ctx.fillStyle = "rgba(255,240,180,0.25)"; ctx.fillRect(snap(z.x), snap(z.y), z.w, z.h); }
+          if (z.warn) { // the whole warning: a glow that grows and flickers faster towards the strike, sparks and a "!"
+            const o = z.obj.properties, per = o.period ?? 3000, wn = o.warn ?? 800, u = Math.min(1, Math.max(0, (z.phase * per - (per - (o.on ?? 1000) - wn)) / wn)), fl = Math.floor(clock / (150 - 100 * u)) % 2 === 0;
+            ctx.fillStyle = `rgba(255,240,180,${(0.12 + 0.4 * u) * (fl ? 1 : 0.5)})`; ctx.fillRect(snap(z.x), snap(z.y), z.w, z.h);
+            ctx.fillStyle = "#fff6d0"; for (let i = 0; i < 2 + Math.round(8 * u); i++) { let x = z.x + Math.random() * z.w, y = z.y + z.h - 4; for (let k = 0; k < 5; k++) { ctx.fillRect(snap(x), snap(y), 3, 3); x += (Math.random() - 0.5) * 30; y -= 14 + Math.random() * 18; } }
+            if (fl) drawText("!", z.x + z.w / 2, z.y + 80, 90 + 40 * u, "center", "#ffe27a");
+          }
           if (z.active) blit(thing.bolt, z.x + z.w / 2 - 60, z.y + z.h - 700);
         }
       }
@@ -1097,7 +1220,7 @@ const play = (() => {
       const reel = REELS[Math.floor(clock / 110) % REELS.length];
       for (const k of sim.coinList) if (!k.got && vis(k)) blit(reel, k.x, k.y);
       for (const l of sim.lifeList) if (!l.got && vis(l)) { ensure(thing.photo); ctx.drawImage(thing.photo.img, snap(l.x), snap(l.y - 6 + Math.sin(clock / 260 + l.x) * 6), 56, 67); } // the HUD's photo of Kino, small and bobbing: an extra life
-      for (const f of sim.frameList) if (!f.got && vis(f)) blit(thing.frame, f.x, f.y + Math.round(Math.sin(clock / 300 + f.x) * 6));
+      sim.frameList.forEach((f, i) => { if (!f.got && vis(f)) { const by = f.y + 4 + Math.round(Math.sin(clock / 300 + f.x) * 6); ctx.globalAlpha = 0.45 + 0.4 * Math.sin(clock / 220 + i); blit(thing.tapeGlow, f.x - 20, by - 4); ctx.globalAlpha = 1; blit(thing["frame" + (i + 1)] ?? thing.frame, f.x - 16, by); } });
       for (const o of pops) { ctx.globalAlpha = 1 - o.t / 450; blit(reel, o.x - 32, o.y - 40 - o.t * 0.35); ctx.globalAlpha = 1; }
       drawRollo(rollo.x, rollo.y, P0.facing < 0, bubbles.some((b) => b.rollo) || (box.open && box.speaker === ROLLO), clock);
       if (P0.skating) blit(thing.skateboard, P0.x + P0.w / 2 - 45, P0.y + P0.h - 8);
@@ -1136,7 +1259,7 @@ const play = (() => {
         const missing = sim.frameList.filter((f) => !f.got), f = missing.sort((a, b) => Math.abs(a.x - P0.x) - Math.abs(b.x - P0.x))[0];
         if (f && !vis(f, -40)) {
           const left = f.x < cx, ax = left ? pad("left") + 60 : W - pad("right") - 60, ay = Math.max(220, Math.min(560, f.y - cy)), bob = Math.sin(clock / 160) * 10;
-          blit(thing.frame, ax - 32 + (left ? bob : -bob), ay - 90);
+          blit(thing.frame, ax - 48 + (left ? bob : -bob), ay - 90);
           drawText(left ? "◀" : "▶", ax + (left ? bob : -bob), ay + 30, 70, "center", "#ffe27a");
         }
       }
@@ -1145,16 +1268,18 @@ const play = (() => {
       // HUD: the photo fades with the lives, the frames, the reels, the time, the rewind charges.
       const L = pad("left"), base = pad("top") + 30;
       ctx.globalAlpha = Math.max(0.25, sim.lives / 3); blit(thing.photo, L, base - 70); ctx.globalAlpha = 1; drawText(`× ${sim.lives}`, L + 84, base + 6, 44);
-      blit(thing.frame, L + 200, base - 50); drawText(`${sim.frames}/${sim.framesTotal}`, L + 276, base + 6, 44, "left", "#ffc53d");
+      blit(thing.tapeHud, L + 222, base - 26); drawText(`${sim.frames}/${sim.framesTotal}`, L + 276, base + 6, 44, "left", "#ffc53d");
       blit(thing.reel, L + 410, base - 48); drawText(`× ${sim.coins}`, L + 476, base + 6, 44);
       drawText(fmtTime(sim.timeMs), W / 2, base + 6, 44, "center");
-      if (sim.rewind.enabled) for (let i = 0; i < sim.rewind.max; i++) blit(i < sim.rewind.charges && sim.rewind.allowed ? thing.chargePip : thing.chargePipOff, W / 2 + 120 + i * 40, base - 22);
+      if (sim.rewind.enabled) for (let i = 0; i < sim.rewind.max; i++) blit(i < sim.rewind.charges ? thing.chargePip : thing.chargePipOff, W / 2 + 120 + i * 40, base - 22);
       if (reading) drawReading(reading);
+      if (card) drawCard();
       boardUnder(box); box.draw(ctx, W, H);
-      charges = sim.rewind.allowed ? sim.rewind.charges : 0; // past the rewindStop the button and the lights look empty (useRewind refuses anyway)
-      if (!box.open && !S.hold && !reading) drawTouch(ts);
+      charges = sim.rewind.charges; tradeBtn = !sim.rewind.allowed; tradeOk = charges > 0 && sim.lives < 9; // past the rewindStop the button trades a charge for a life
+      if (!box.open && !S.hold && !reading && !card) drawTouch(ts);
     },
     input(e) {
+      if (card) { if (e.type === "down" && ["ok", "b", "a", "up"].includes(e.key)) closeCard(); else card.m.handle(e); return; }
       if (box.open) { box.handle(e); return; }
       if (reading) { if (e.type === "tap" || (e.type === "down" && (e.key === "ok" || e.key === "b"))) reading = null; return; }
       if (e.type === "tap" && sim) {

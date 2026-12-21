@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.kino ??= { device: { lang: "es" } };
-const { LEVELS, levelStates, loadProgress, saveProgress } = await import("../game/levels.mjs");
+const { LEVELS, levelStates, loadProgress, saveProgress, introCard } = await import("../game/levels.mjs");
 
 test("each film's place: built in, coming soon, to download, downloading, ready, saved", () => {
   const packs = [{ id: "barco", state: "absent", bytes: 12000000 }, { id: "colmillo", state: "downloading", progress: 0.4 }];
@@ -18,4 +18,19 @@ test("records keep the best of each number and remember the intro", async () => 
   await saveProgress(storage, "martes", { saved: true, frames: 5, reels: 30, bestMs: 200000 });
   await saveProgress(storage, "martes", { frames: 3, reels: 41, bestMs: 250000 });
   assert.deepEqual((await loadProgress(storage)).martes, { introSeen: true, saved: true, frames: 5, reels: 41, bestMs: 200000 });
+});
+
+test("saveProgress keeps the better rank and score", async () => {
+  const mem = new Map(), st = { get: async (k) => mem.get(k), set: async (k, v) => void mem.set(k, v) };
+  await saveProgress(st, "x", { saved: true, bestRank: "A", bestScore: 80 });
+  let all = await saveProgress(st, "x", { saved: true, bestRank: "C", bestScore: 50 });
+  assert.equal(all.x.bestRank, "A"); assert.equal(all.x.bestScore, 80);
+  all = await saveProgress(st, "x", { bestRank: "S", bestScore: 95 }); assert.equal(all.x.bestRank, "S");
+});
+
+test("the first pickup of a collectible opens a card with its count; later ones, or a level without one, do not", () => {
+  const d = { collectible: { total: 5, intro: { title: { es: "¡Una!", en: "One!" }, body: { es: "b", en: "b" }, ok: { es: "Ya", en: "Go" } } } };
+  assert.deepEqual(introCard(d, 1).title, { es: "¡Una! (1/5)", en: "One! (1/5)" });
+  assert.equal(introCard(d, 1).ok.en, "Go");
+  assert.equal(introCard(d, 2), null); assert.equal(introCard({}, 1), null);
 });

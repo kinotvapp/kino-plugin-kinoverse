@@ -2,6 +2,7 @@
 // soon) and the player's own record in each. Film 1 ships inside the game; every later film is a downloadable pack (kino.packs)
 // that a game update adds: it shows here as soon as Kino knows the pack, and fills with colour while it downloads.
 import { t } from "./kit/index.mjs";
+import { betterRank } from "./rating.mjs";
 
 // load(): the level module, a default-export factory level(engine) (game/levels/<id>/level.mjs). Film 1 is bundled; a pack's lives at
 // /packs/<id>/level.mjs and is only imported once the pack is ready.
@@ -51,9 +52,18 @@ export async function saveProgress(storage, id, patch) {
   all[id] = { ...was, ...patch,
     frames: Math.max(was.frames ?? 0, patch.frames ?? 0), reels: Math.max(was.reels ?? 0, patch.reels ?? 0),
     bestMs: patch.bestMs != null ? Math.min(was.bestMs ?? Infinity, patch.bestMs) : was.bestMs, saved: !!(was.saved || patch.saved) };
+  if (patch.bestRank || was.bestRank) all[id].bestRank = betterRank(patch.bestRank ?? "D", was.bestRank ?? "D");
+  if (patch.bestScore != null || was.bestScore != null) all[id].bestScore = Math.max(was.bestScore ?? 0, patch.bestScore ?? 0);
   if (all[id].bestMs === undefined) delete all[id].bestMs;
   await storage.set(KEY, JSON.stringify(all));
   return all;
+}
+
+/** The card shown the first time a collectible is picked up (count 1), or null: { title, body, ok } as {es, en} texts, the title with its count. */
+export function introCard(d, count) {
+  const c = d?.collectible; if (count !== 1 || !c?.intro) return null;
+  const n = (x) => ({ es: x.es + ` (${count}/${c.total})`, en: x.en + ` (${count}/${c.total})` });
+  return { title: n(c.intro.title), body: c.intro.body, ok: c.intro.ok };
 }
 
 /** Checks the shape of what a level module returns (see docs/superpowers/specs/2026-12-20-ficha-de-nivel-design.md); throws on the first problem. */
